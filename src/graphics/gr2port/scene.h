@@ -1392,9 +1392,9 @@ inline constexpr u32 UiDrawAnchored = 2;
 inline constexpr u32 UiDrawFinder = 4;
 /// A movie's frame copied over the whole picture: a movie the game plays on the screen.
 inline constexpr u32 UiDrawMovie = 8;
-/// A Transform program's draw whose matrix gives no depth, its third row zero: a comic page's
-/// camera, which keeps the 16:9 shape.
-inline constexpr u32 UiDrawNoDepth = 16;
+/// A Transform program's draw by a camera that keeps the game's 16:9 shape whatever the screen's: a
+/// comic page's, whose matrix gives no depth or projects at 16:9.
+inline constexpr u32 UiDrawCanvasCamera = 16;
 /// A piece of a marker that follows an object on the screen, which may lie past the 16:9 canvas.
 inline constexpr u32 UiDrawMarker = 32;
 /// The photo filter's view in the viewfinder, whose blur fetches each texel it reads once.

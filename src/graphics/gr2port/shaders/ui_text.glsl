@@ -16,12 +16,13 @@
 // shape, and text keeps its place in it. A corner at the target's edge along a scaled axis stays
 // there, so a layer that reaches the edge, such as a backdrop, a fade or the vignette's sides,
 // still reaches it. A triangle drawn in perspective, such as a pause menu button, stays as drawn:
-// its camera already has the screen's shape. A comic page's camera keeps the 16:9 shape and gives
-// no depth, so a triangle in perspective with no depth fits too. Its panels slide past the screen's
-// edges, so there a corner stays at the edge only on an axis where the triangle reaches both edges,
-// as the page's paper does. A movie the game plays on the screen keeps its 16:9 shape too, its
-// sides included. A marker follows an object into the screen's sides, past the 16:9 canvas, so it
-// fits with no corner kept at the edge. The viewfinder narrows as before, by the fit scale.
+// its camera already has the screen's shape. A comic page's camera keeps the 16:9 shape, with depth
+// or without, so a triangle in perspective by such a camera fits too. Its panels slide past the
+// screen's edges, so there a corner stays at the edge only on an axis where the triangle reaches
+// both edges, as the page's paper does. A movie the game plays on the screen keeps its 16:9 shape
+// too, its sides included. A marker follows an object into the screen's sides, past the 16:9
+// canvas, so it fits with no corner kept at the edge. The viewfinder narrows as before, by the fit
+// scale.
 
 #ifdef TEXT_STAGE
 
@@ -30,7 +31,7 @@ const uint DrawText = 1u;
 const uint DrawAnchored = 2u;
 const uint DrawFinder = 4u;
 const uint DrawMovie = 8u;
-const uint DrawNoDepth = 16u;
+const uint DrawCanvasCamera = 16u;
 const uint DrawMarker = 32u;
 // The viewfinder's window: the middle 1024 x 1024 of the game's 1920 x 1080 canvas.
 const vec2 FinderEdge = vec2(512.0 / 960.0, 512.0 / 540.0);
@@ -81,12 +82,12 @@ vec4 TextCorner(UiDraw draw, vec4 positions[3], uint corner) {
     const bool finder = (flags & DrawFinder) != 0u;
     const bool scaled = any(lessThan(fit_scale, vec2(1.0)));
     bool affine = true;
-    bool depthless = (flags & DrawNoDepth) != 0u;
+    bool canvas_camera = (flags & DrawCanvasCamera) != 0u;
     for (int i = 0; i < 3; i++) {
         affine = affine && abs(positions[i].w - 1.0) < 1.0e-3;
-        depthless = depthless && positions[i].w > 0.0;
+        canvas_camera = canvas_camera && positions[i].w > 0.0;
     }
-    const bool fit = scaled && !finder && (affine || depthless);
+    const bool fit = scaled && !finder && (affine || canvas_camera);
     // The axes on which the triangle reaches both of the target's edges.
     bvec2 spans = bvec2(true);
     if (fit && !affine) {

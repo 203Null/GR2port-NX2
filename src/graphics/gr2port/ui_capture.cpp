@@ -349,6 +349,23 @@ void SetCommands(u32 draw, u32 vertices, u32 topology, u32 corners) {
     g_list_commands[draw].vertex_count = corners * triangles;
 }
 
+// Whether a Transform program's matrix is a camera that keeps the game's 16:9 shape whatever the
+// screen's, as a comic page's does: one that gives no depth, its third row zero, or a perspective
+// one whose projection has the 16:9 shape. That shape is the length of the matrix's second row
+// over its first, the projection's y and x scales whatever the page's turn; a comic page projects
+// at the shape of 1920x1088.
+bool KeepsCanvasShape(const std::array<float, 16>& m) {
+    if (m[2] == 0.0f && m[6] == 0.0f && m[10] == 0.0f && m[14] == 0.0f) {
+        return true;
+    }
+    if (m[3] == 0.0f && m[7] == 0.0f && m[11] == 0.0f) {
+        return false;
+    }
+    const float x = std::hypot(m[0], m[4], m[8]);
+    const float y = std::hypot(m[1], m[5], m[9]);
+    return x > 0.0f && std::abs(y / x / (16.0f / 9.0f) - 1.0f) < 0.02f;
+}
+
 class Writer {
 public:
     Writer(u8* packet_, u64 address_, Scene::UiHeader& ui_)
@@ -626,9 +643,8 @@ void Writer::Draw(const UiItems::Draw& item) {
         if (transform || item.vertex == Scene::UiVertexProgram::Skinned ||
             item.vertex == Scene::UiVertexProgram::SkinnedB) {
             const auto matrix = Load<std::array<float, 16>>(item.vs_constants);
-            if (transform && matrix[2] == 0.0f && matrix[6] == 0.0f && matrix[10] == 0.0f &&
-                matrix[14] == 0.0f) {
-                draw.flags |= Scene::UiDrawNoDepth;
+            if (transform && KeepsCanvasShape(matrix)) {
+                draw.flags |= Scene::UiDrawCanvasCamera;
             }
             if (matrix[14] == MarkerFit::DrawTag) {
                 draw.flags |= Scene::UiDrawMarker;
