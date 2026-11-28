@@ -331,6 +331,8 @@ constexpr std::array<std::string_view, 5> UpscaleQualityChoices{"Native AA", "Qu
 // In the order of Settings::LowLatency.
 constexpr std::array<std::string_view, 4> LowLatencyChoices{"Off", "NVIDIA Reflex",
                                                             "AMD Anti-Lag 2", "Universal"};
+// Off, then the FSR 3.1 versions in the order of Settings::FrameGenerationVersion.
+constexpr std::array<std::string_view, 3> FrameGenerationChoices{"Off", "FSR 3.1.4", "FSR 3.1.6"};
 
 // The Graphics tab: the preset across the top, each pass's choice in two columns of rows 26
 // pixels apart, then the note. The page scrolls to the note's end, down to GraphicsPageBottom.
@@ -1058,7 +1060,8 @@ void ShowUpscaler(const Dialog& dialog, const Settings::Graphics& graphics) {
     dialog.upscale_quality->setCurrentIndex(static_cast<int>(graphics.upscale_quality));
     dialog.upscale_sharpening->setValue(
         static_cast<int>(graphics.upscale_sharpening / Settings::UpscaleSharpeningStep));
-    dialog.frame_generation->setCurrentIndex(graphics.frame_generation ? 0 : 1);
+    dialog.frame_generation->setCurrentIndex(
+        graphics.frame_generation ? 1 + static_cast<int>(graphics.frame_generation_version) : 0);
     dialog.low_latency->setCurrentIndex(static_cast<int>(graphics.low_latency));
 }
 
@@ -1102,7 +1105,14 @@ Settings::Graphics ReadGraphics(const Dialog& dialog) {
     }
     graphics.upscale_sharpening =
         static_cast<u32>(dialog.upscale_sharpening->value()) * Settings::UpscaleSharpeningStep;
-    graphics.frame_generation = dialog.frame_generation->currentIndex() == 0;
+    // Off keeps the version.
+    const int frame_generation = dialog.frame_generation->currentIndex();
+    graphics.frame_generation = frame_generation > 0;
+    if (graphics.frame_generation &&
+        frame_generation < static_cast<int>(FrameGenerationChoices.size())) {
+        graphics.frame_generation_version =
+            static_cast<Settings::FrameGenerationVersion>(frame_generation - 1);
+    }
     const int low_latency = dialog.low_latency->currentIndex();
     if (low_latency >= 0 && low_latency < static_cast<int>(LowLatencyChoices.size())) {
         graphics.low_latency = static_cast<Settings::LowLatency>(low_latency);
@@ -2117,7 +2127,7 @@ void Build(Dialog& dialog) {
     for (const std::string_view name : UpscaleQualityChoices) {
         AddText(dialog, dialog.upscale_quality, name);
     }
-    for (const std::string_view name : SwitchChoices) {
+    for (const std::string_view name : FrameGenerationChoices) {
         AddText(dialog, dialog.frame_generation, name);
     }
     for (const std::string_view name : LowLatencyChoices) {

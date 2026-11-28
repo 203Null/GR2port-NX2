@@ -312,6 +312,7 @@ void ApplyPreset(Values& values, const Settings::Preset& preset) {
     graphics.upscale_quality = values.graphics.upscale_quality;
     graphics.upscale_sharpening = values.graphics.upscale_sharpening;
     graphics.frame_generation = values.graphics.frame_generation;
+    graphics.frame_generation_version = values.graphics.frame_generation_version;
     graphics.low_latency = values.graphics.low_latency;
     graphics.hud_gravity_meter = values.graphics.hud_gravity_meter;
     graphics.hud_health_bar = values.graphics.hud_health_bar;
@@ -615,9 +616,21 @@ const std::array<Setting, 37> Table{{
      [](Values& values, int choice) {
          values.graphics.upscale_sharpening = Settings::UpscaleSharpeningLevels[choice];
      }},
-    {"Frame Generation", &SwitchNames,
-     [](const Values& values) { return values.graphics.frame_generation ? 0 : 1; },
-     [](Values& values, int choice) { values.graphics.frame_generation = choice == 0; }},
+    // Off, then the FSR 3.1 versions in the order of Settings::FrameGenerationVersion. Off keeps
+    // the version.
+    {"Frame Generation", [](const Values&) { return Choices({"Off", "FSR 3.1.4", "FSR 3.1.6"}); },
+     [](const Values& values) {
+         return values.graphics.frame_generation
+                    ? 1 + static_cast<int>(values.graphics.frame_generation_version)
+                    : 0;
+     },
+     [](Values& values, int choice) {
+         values.graphics.frame_generation = choice != 0;
+         if (choice != 0) {
+             values.graphics.frame_generation_version =
+                 static_cast<Settings::FrameGenerationVersion>(choice - 1);
+         }
+     }},
     {"Low Latency",
      [](const Values&) {
          Names names;

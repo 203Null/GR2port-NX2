@@ -565,6 +565,8 @@ constexpr std::array<const wchar_t*, 5> UpscaleQualityChoices{L"Native AA", L"Qu
 // In the order of Settings::LowLatency.
 constexpr std::array<const wchar_t*, 4> LowLatencyChoices{L"Off", L"NVIDIA Reflex",
                                                           L"AMD Anti-Lag 2", L"Universal"};
+// Off, then the FSR 3.1 versions in the order of Settings::FrameGenerationVersion.
+constexpr std::array<const wchar_t*, 3> FrameGenerationChoices{L"Off", L"FSR 3.1.4", L"FSR 3.1.6"};
 
 // The Graphics tab: the preset across the top, each pass's choice in two columns of rows 26
 // pixels apart, then the note. The page scrolls to the note's end, down to GraphicsPageBottom.
@@ -1607,7 +1609,8 @@ void ShowUpscaler(const Dialog& dialog, const Settings::Graphics& graphics) {
                  graphics.upscale_sharpening / Settings::UpscaleSharpeningStep);
     SetWindowTextW(Item(dialog, IdUpscaleSharpeningValue),
                    Percent(graphics.upscale_sharpening).c_str());
-    Select(Item(dialog, IdFrameGeneration), graphics.frame_generation ? 0 : 1);
+    Select(Item(dialog, IdFrameGeneration),
+           graphics.frame_generation ? 1 + static_cast<int>(graphics.frame_generation_version) : 0);
     Select(Item(dialog, IdLowLatency), static_cast<int>(graphics.low_latency));
 }
 
@@ -1655,7 +1658,14 @@ Settings::Graphics ReadGraphics(const Dialog& dialog) {
     graphics.upscale_sharpening =
         static_cast<u32>(SendMessageW(Item(dialog, IdUpscaleSharpening), TBM_GETPOS, 0, 0)) *
         Settings::UpscaleSharpeningStep;
-    graphics.frame_generation = Selected(Item(dialog, IdFrameGeneration)) == 0;
+    // Off keeps the version.
+    const int frame_generation = Selected(Item(dialog, IdFrameGeneration));
+    graphics.frame_generation = frame_generation > 0;
+    if (graphics.frame_generation &&
+        frame_generation < static_cast<int>(FrameGenerationChoices.size())) {
+        graphics.frame_generation_version =
+            static_cast<Settings::FrameGenerationVersion>(frame_generation - 1);
+    }
     const int low_latency = Selected(Item(dialog, IdLowLatency));
     if (low_latency >= 0 && low_latency < static_cast<int>(LowLatencyChoices.size())) {
         graphics.low_latency = static_cast<Settings::LowLatency>(low_latency);
@@ -2506,7 +2516,7 @@ void Build(HWND window, Dialog& dialog) {
     for (const wchar_t* name : UpscaleQualityChoices) {
         AddText(Item(dialog, IdUpscaleQuality), name);
     }
-    for (const wchar_t* name : SwitchChoices) {
+    for (const wchar_t* name : FrameGenerationChoices) {
         AddText(Item(dialog, IdFrameGeneration), name);
     }
     for (const wchar_t* name : LowLatencyChoices) {

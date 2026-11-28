@@ -118,6 +118,13 @@ enum class LowLatency : u32 {
     Universal,
 };
 
+/// The FSR 3.1 that makes frame generation's frames. FSR 3.1.6 takes derivatives in compute
+/// shaders; where the device lacks them, FSR 3.1.4 runs.
+enum class FrameGenerationVersion : u32 {
+    Fsr314,
+    Fsr316,
+};
+
 /// The upscaler's ratio of output to scene size: Native 1, Quality 1.5, Balanced 1.7, Performance
 /// 2, Ultra Performance 3.
 enum class UpscaleQuality : u32 {
@@ -223,10 +230,11 @@ struct Graphics {
     /// How strongly the upscaled picture is sharpened, in percent, an UpscaleSharpeningLevels
     /// entry. 0 leaves the upscaler's picture as it is. Presets leave it.
     u32 upscale_sharpening{0};
-    /// If frame_generation is true, FSR 3.1 makes a frame between each two of the game's, which
-    /// the window shows half a frame before the later one where the screen refreshes at least
-    /// twice for each of the game's frames. The renderer reads it when it starts. Presets leave it.
+    /// If frame_generation is true, the FSR 3.1 of frame_generation_version makes a frame between
+    /// each two of the game's, which the window shows half a frame before the later one while it
+    /// is SDR. The renderer reads them when it starts. Presets leave them.
     bool frame_generation{false};
+    FrameGenerationVersion frame_generation_version{FrameGenerationVersion::Fsr316};
     /// How the game keeps its latency low; Reflex and Anti-Lag 2 fall back to Universal where the
     /// GPU lacks them. Presets leave it.
     LowLatency low_latency{LowLatency::Off};

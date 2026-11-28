@@ -76,6 +76,11 @@ constexpr std::pair<LowLatency, std::string_view> LowLatencyNames[] = {
     {LowLatency::Universal, "universal"},
 };
 
+constexpr std::pair<FrameGenerationVersion, std::string_view> FrameGenerationVersionNames[] = {
+    {FrameGenerationVersion::Fsr314, "fsr_3_1_4"},
+    {FrameGenerationVersion::Fsr316, "fsr_3_1_6"},
+};
+
 constexpr std::pair<UpscaleQuality, std::string_view> UpscaleQualityNames[] = {
     {UpscaleQuality::Native, "native"},
     {UpscaleQuality::Quality, "quality"},
@@ -170,6 +175,9 @@ void ReadGraphics(const json& section, Graphics& graphics) {
     graphics.upscale_quality =
         ReadName(section, "upscale_quality", graphics.upscale_quality, UpscaleQualityNames);
     graphics.frame_generation = ReadBool(section, "frame_generation", graphics.frame_generation);
+    graphics.frame_generation_version =
+        ReadName(section, "frame_generation_version", graphics.frame_generation_version,
+                 FrameGenerationVersionNames);
     graphics.low_latency = ReadName(section, "low_latency", graphics.low_latency, LowLatencyNames);
     graphics.texture_streaming_mb =
         ReadU32(section, "texture_streaming_mb", graphics.texture_streaming_mb);
@@ -324,6 +332,8 @@ json ToJson(const Values& values) {
         {"upscale_quality", NameOf(values.graphics.upscale_quality, UpscaleQualityNames)},
         {"upscale_sharpening", values.graphics.upscale_sharpening},
         {"frame_generation", values.graphics.frame_generation},
+        {"frame_generation_version",
+         NameOf(values.graphics.frame_generation_version, FrameGenerationVersionNames)},
         {"low_latency", NameOf(values.graphics.low_latency, LowLatencyNames)},
         {"hud_gravity_meter", values.graphics.hud_gravity_meter},
         {"hud_health_bar", values.graphics.hud_health_bar},

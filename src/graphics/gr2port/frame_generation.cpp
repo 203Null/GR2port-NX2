@@ -483,11 +483,13 @@ void Start(const Device& device, Memory& memory, vk::Extent2D render, vk::Extent
                                    "generation; it stays off");
         return;
     }
-    g_fsr316 = Upscaler::ComputeDerivatives();
-    if (!g_fsr316) {
+    const bool fsr316_chosen = Settings::Get().graphics.frame_generation_version ==
+                               Settings::FrameGenerationVersion::Fsr316;
+    g_fsr316 = fsr316_chosen && Upscaler::ComputeDerivatives();
+    if (fsr316_chosen && !g_fsr316) {
         LOG_INFO(Render_Vulkan, "GR2port frame generation: the device takes no derivatives in "
                                 "compute shaders, which FSR 3.1.6 needs; FSR 3.1.4 runs");
-    } else if (!MakeDepthPass(device)) {
+    } else if (g_fsr316 && !MakeDepthPass(device)) {
         g_fsr316 = false;
         LOG_ERROR(Render_Vulkan,
                   "GR2port frame generation: FSR 3.1.6's depth pass was not made; FSR 3.1.4 runs");
