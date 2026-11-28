@@ -97,6 +97,9 @@ void Mark(const Device& device, vk::CommandBuffer cmd, Pass pass,
 /// Render thread, after the frame's first mark: the frame draws packet, which starts with header.
 void Note(const Scene::Header& header, const u8* packet);
 
+/// Render thread, before the memory of packet goes: the reports read it no more.
+void Forget(const u8* packet);
+
 /// Render thread: the frame went to the GPU.
 void Submitted();
 

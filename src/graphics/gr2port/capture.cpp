@@ -11,6 +11,7 @@
 #include <limits>
 #include <span>
 #include <utility>
+#include <vector>
 
 #include <fmt/format.h>
 #include <fmt/ranges.h>
@@ -847,15 +848,14 @@ bool ByMesh(const ClipUnit& a, const ClipUnit& b) {
 
 // The frame's commands, which reach the packet in one go. Written item by item, they would leave
 // half-full write-combined lines in several places for the reads between items to evict.
-alignas(64) std::array<std::array<Scene::Command, 2 * Scene::MaxDraws>,
-                       static_cast<u32>(Scene::DrawList::Count)> g_commands;
+std::array<std::vector<Scene::Command>, static_cast<u32>(Scene::DrawList::Count)> g_commands;
 // The world draws' lists, which CopyCommands writes nearest first: a pixel of what is drawn later
 // fails the depth test before it is shaded. A view distance has a step, 32 to each doubling from
 // 1/8, so that a list sorts by step in one pass. A list's steps are kept beside its commands.
 constexpr u32 WorldLists = static_cast<u32>(Scene::DrawList::Alpha) + 1;
 constexpr u32 DepthSteps = 640;
-alignas(64) std::array<std::array<u16, 2 * Scene::MaxDraws>, WorldLists> g_command_steps;
-alignas(64) std::array<u32, 2 * Scene::MaxDraws> g_command_order;
+std::array<std::vector<u16>, WorldLists> g_command_steps;
+std::vector<u32> g_command_order;
 
 u32 DepthStep(float distance) {
     constexpr float Nearest = 0.125f;
@@ -883,8 +883,36 @@ u32 LeafVertices(VAddr hull, u32 control_points) {
     return control_points / 3 * count(Load<float>(hull + 4)) * count(Load<float>(hull)) * 6;
 }
 
-alignas(64) std::array<std::array<Scene::Command, Scene::MaxCasterCommands>,
-                       Scene::Cascades * Scene::CasterLists> g_caster_commands;
+std::array<std::vector<Scene::Command>, Scene::Cascades * Scene::CasterLists> g_caster_commands;
+
+// Sizes the arrays above for packets with room: a list of draw commands holds at most two per
+// draw, and a cascade's lists of caster commands at most two per caster.
+void HoldCommands(const Scene::Room& room) {
+    const size_t draws = size_t{2} * room.draws;
+    if (g_command_order.size() < draws) {
+        for (auto& list : g_commands) {
+            list.resize(draws);
+        }
+        for (auto& steps : g_command_steps) {
+            steps.resize(draws);
+        }
+        g_command_order.resize(draws);
+    }
+    const size_t casters = Scene::CasterCommands(room);
+    if (g_caster_commands[0].size() < casters) {
+        for (auto& list : g_caster_commands) {
+            list.resize(casters);
+        }
+    }
+}
+
+// The next room of a count: doubled until it holds wanted.
+u32 Grown(u32 room, u32 wanted) {
+    while (room < wanted) {
+        room *= 2;
+    }
+    return room;
+}
 alignas(64) std::array<Scene::VertexCommand, Scene::MaxContours> g_contour_commands;
 alignas(64) std::array<Scene::VertexCommand, Scene::MaxLeaves> g_leaf_commands;
 alignas(
@@ -995,28 +1023,53 @@ u32 PointLightCount(VAddr view) {
 // the writer only stores to it, and counts in its own members.
 class Writer {
 public:
-    /// packet is at address on the GPU; frame is the capture's, which began at start.
-    Writer(u8* packet, u64 address, u64 frame, std::chrono::steady_clock::time_point start)
-        : frame{frame}, part_start{start}, packet{packet},
+    /// packet is at address on the GPU, with room; frame is the capture's, which began at start.
+    Writer(u8* packet, u64 address, const Scene::Room& room, u64 frame,
+           std::chrono::steady_clock::time_point start)
+        : room{room}, frame{frame}, part_start{start}, packet{packet},
           draws{reinterpret_cast<Scene::Draw*>(packet + Scene::DrawsOffset)},
-          casters{reinterpret_cast<Scene::Caster*>(packet + Scene::CastersOffset())},
+          casters{reinterpret_cast<Scene::Caster*>(packet + Scene::CastersOffset(room))},
           palettes{packet + Scene::PalettesOffset},
           palettes_address{address + Scene::PalettesOffset},
           skin_jobs{reinterpret_cast<Scene::SkinJob*>(packet + Scene::SkinJobsOffset)},
           soft_body_jobs{reinterpret_cast<Scene::SoftBodyJob*>(packet + Scene::SoftBodyJobsOffset)},
           decals{reinterpret_cast<Scene::Decal*>(packet + Scene::DecalsOffset)},
-          materials{reinterpret_cast<Scene::Material*>(packet + Scene::MaterialsOffset())},
+          materials{reinterpret_cast<Scene::Material*>(packet + Scene::MaterialsOffset(room))},
           characters{reinterpret_cast<Scene::Character*>(packet + Scene::CharactersOffset)},
           contours{reinterpret_cast<Scene::Contour*>(packet + Scene::ContoursOffset)},
           leaves{reinterpret_cast<Scene::Leaf*>(packet + Scene::LeavesOffset)},
           layer_materials{
-              reinterpret_cast<Scene::LayerMaterial*>(packet + Scene::LayerMaterialsOffset())},
+              reinterpret_cast<Scene::LayerMaterial*>(packet + Scene::LayerMaterialsOffset(room))},
           grass{reinterpret_cast<Scene::Grass*>(packet + Scene::GrassOffset)},
           branch_jobs{reinterpret_cast<Scene::BranchJob*>(packet + Scene::BranchJobsOffset)},
           branches{reinterpret_cast<Scene::Branch*>(packet + Scene::BranchesOffset)},
           world_decals{reinterpret_cast<Scene::WorldDecal*>(packet + Scene::WorldDecalsOffset)},
           glass_materials{
-              reinterpret_cast<Scene::GlassMaterial*>(packet + Scene::GlassMaterialsOffset)} {}
+              reinterpret_cast<Scene::GlassMaterial*>(packet + Scene::GlassMaterialsOffset)} {
+        header.room = room;
+        HoldCommands(room);
+    }
+
+    // The room the frame wants: in each count, the packet's doubled until a quarter of it is spare
+    // with what the frame had, so that frames which grow a little at a time never fill it.
+    Scene::Room WantedRoom() const {
+        const auto wanted = [](u32 room, u32 used, u32 past) {
+            return Grown(room, (used + past) / 3 * 4 + (used + past) % 3 + 1);
+        };
+        return {
+            .draws = wanted(room.draws, header.draws, past_room.draws),
+            .casters = wanted(room.casters, header.casters, past_room.casters),
+            .materials = wanted(room.materials, header.materials, past_room.materials),
+            .layer_materials =
+                wanted(room.layer_materials, header.layer_materials, past_room.layer_materials),
+        };
+    }
+
+    // The items that found no room in the packet.
+    u32 PastRoom() const {
+        return past_room.draws + past_room.casters + past_room.materials +
+               past_room.layer_materials;
+    }
 
     // Ends a part of the capture's time.
     void EndPart(Scene::CapturePart part) {
@@ -1079,7 +1132,7 @@ public:
         constexpr u64 Bytes = sizeof(Scene::Command);
         std::memcpy(packet + Scene::WaterCommandsOffset, g_water_commands.data(),
                     header.effects.water_draws * Bytes);
-        u8* out = packet + Scene::CommandsOffset();
+        u8* out = packet + Scene::CommandsOffset(room);
         for (u32 list = 0; list < g_commands.size(); list++) {
             const u32 count = header.draw_commands[list];
             if (list < WorldLists) {
@@ -1105,7 +1158,7 @@ public:
         }
         for (u32 c = 0; c < Scene::Cascades; c++) {
             for (u32 list = 0; list < Scene::CasterLists; list++) {
-                std::memcpy(packet + Scene::CasterCommandsOffset() +
+                std::memcpy(packet + Scene::CasterCommandsOffset(room) +
                                 Scene::FirstCasterCommand(header, c, list) * Bytes,
                             g_caster_commands[c * Scene::CasterLists + list].data(),
                             header.caster_commands[c][list] * Bytes);
@@ -1197,8 +1250,13 @@ public:
         const VAddr constants = Load<VAddr>(item + category.constants);
         const VAddr shape = index_buffer - ShapeIndexBuffer;
         if (submesh == 0 || index_buffer == 0 || constants == 0 ||
-            Load<u16>(submesh + SubmeshRanges) == 0 || header.draws == Scene::g_room.draws) {
+            Load<u16>(submesh + SubmeshRanges) == 0) {
             header.dropped++;
+            return;
+        }
+        if (header.draws == room.draws) {
+            header.dropped++;
+            past_room.draws++;
             return;
         }
         const Meshes::Mesh* mesh = Meshes::Get(shape);
@@ -1499,7 +1557,7 @@ public:
             }
         }
         // Past the room for runs, one command draws from the first run to the last.
-        if (run_count > 1 && header.view_runs + run_count - 1 > Scene::g_room.draws) {
+        if (run_count > 1 && header.view_runs + run_count - 1 > room.draws) {
             runs[0][1] = runs[run_count - 1][1];
             run_count = 1;
         }
@@ -2400,9 +2458,13 @@ public:
         const VAddr world = Load<VAddr>(item + CasterWorld);
         const VAddr range = Load<VAddr>(item + category.range);
         const VAddr shape = index_buffer - ShapeIndexBuffer;
-        if (submesh == 0 || index_buffer == 0 || world == 0 ||
-            header.casters == Scene::g_room.casters) {
+        if (submesh == 0 || index_buffer == 0 || world == 0) {
             header.dropped_casters++;
+            return;
+        }
+        if (header.casters == room.casters) {
+            header.dropped_casters++;
+            past_room.casters++;
             return;
         }
         u32 first = 0;
@@ -2614,9 +2676,9 @@ public:
         if (run_count == 0) {
             return true;
         }
-        // Past the region's room for runs, one command draws from the first run to the last.
-        u32& extra = caster_runs[c][Scene::g_room.packed_casters ? 0 : list];
-        if (extra + run_count - 1 > Scene::g_room.casters) {
+        // Past the cascade's room for runs, one command draws from the first run to the last.
+        u32& extra = caster_runs[c][0];
+        if (extra + run_count - 1 > room.casters) {
             runs[0][1] = runs[run_count - 1][1];
             run_count = 1;
         }
@@ -2929,8 +2991,9 @@ private:
     // packet is full.
     u32 AddMainMaterial(VAddr item, u32 flags, VAddr vertex_constants, VAddr pixel_constants,
                         const Meshes::Mesh& mesh) {
-        if (header.materials == Scene::g_room.materials) {
+        if (header.materials == room.materials) {
             header.dropped_materials++;
+            past_room.materials++;
             return 0;
         }
         const auto handle = [item](u64 field) { return Textures::Get(Load<VAddr>(item + field)); };
@@ -2954,9 +3017,10 @@ private:
     // Writes a G2_BG_Layer item's layers to the packet, and a material that names them and holds
     // its gradation and hatching. Returns the material's index plus 1; 0 when the packet is full.
     u32 AddLayers(VAddr item, VAddr vertex_constants, VAddr pixel_constants) {
-        if (header.materials == Scene::g_room.materials ||
-            header.layer_materials == Scene::g_room.layer_materials) {
+        if (header.materials == room.materials || header.layer_materials == room.layer_materials) {
             header.dropped_materials++;
+            past_room.materials += header.materials == room.materials ? 1 : 0;
+            past_room.layer_materials += header.layer_materials == room.layer_materials ? 1 : 0;
             return 0;
         }
         const auto handles = [item](u64 first, u32(&out)[4]) {
@@ -2983,9 +3047,10 @@ private:
     // Writes a G2_BG_Gem item's constants and maps to the packet and returns the index of its
     // Material plus 1.
     u32 AddGem(VAddr item, VAddr pixel_constants) {
-        if (header.materials == Scene::g_room.materials ||
-            header.layer_materials == Scene::g_room.layer_materials) {
+        if (header.materials == room.materials || header.layer_materials == room.layer_materials) {
             header.dropped_materials++;
+            past_room.materials += header.materials == room.materials ? 1 : 0;
+            past_room.layer_materials += header.layer_materials == room.layer_materials ? 1 : 0;
             return 0;
         }
         const auto handle = [item](u64 field) { return Textures::Get(Load<VAddr>(item + field)); };
@@ -3004,9 +3069,10 @@ private:
     // Writes a G2_BG_Interior item's constants, eye and maps to the packet and returns the index
     // of its Material plus 1. A room cube map not converted yet has handle 0.
     u32 AddRooms(VAddr item, VAddr vertex_constants, VAddr pixel_constants) {
-        if (header.materials == Scene::g_room.materials ||
-            header.layer_materials == Scene::g_room.layer_materials) {
+        if (header.materials == room.materials || header.layer_materials == room.layer_materials) {
             header.dropped_materials++;
+            past_room.materials += header.materials == room.materials ? 1 : 0;
+            past_room.layer_materials += header.layer_materials == room.layer_materials ? 1 : 0;
             return 0;
         }
         const auto handle = [item](u64 field) { return Textures::Get(Load<VAddr>(item + field)); };
@@ -3307,9 +3373,12 @@ private:
     }
 
     std::array<CasterClip, Scene::Cascades * Scene::CasterTables> caster_clips{};
-    // The commands each cascade's list holds beyond one per caster; the lists of a cascade that
-    // share a region count in its first.
+    // The commands each cascade's list holds beyond one per caster; the lists of a cascade share
+    // one region and count in its first.
     std::array<std::array<u32, Scene::CasterLists>, Scene::Cascades> caster_runs{};
+    // The packet's room, and in each count the items that found none.
+    Scene::Room room;
+    Scene::Room past_room{};
     Scene::Header header{};
     u64 frame;
     std::chrono::steady_clock::time_point part_start;
@@ -4198,7 +4267,7 @@ void OnFrame(VAddr frame_graph, VAddr view) {
         // The low word came round: the entries of 2^32 frames ago go.
         g_known_palettes.fill({});
     }
-    Writer writer{packet, SceneRing::Address(packet), frame, start};
+    Writer writer{packet, SceneRing::Address(packet), SceneRing::WritingRoom(), frame, start};
     WriteShadows(view, packet, writer);
     WriteSky(frame_graph, view, packet, writer);
     WriteGrade(view, packet);
@@ -4267,7 +4336,7 @@ void OnFrame(VAddr frame_graph, VAddr view) {
     writer.EndPart(Scene::CapturePart::Casters);
     const auto add_category = [&](const Category& category) {
         const s32 count = std::min(Load<s32>(view + ViewCategoryCount + category.index * 4),
-                                   static_cast<s32>(Scene::MaxDraws));
+                                   static_cast<s32>(Scene::MaxListItems));
         ForEachItem(
             count, category.constants, category.material, keyed(category.index),
             [&](VAddr item) { writer.Add(item, category); }, AheadOf(category));
@@ -4276,7 +4345,7 @@ void OnFrame(VAddr frame_graph, VAddr view) {
     const VAddr batch = Load<VAddr>(view + ViewBatchList);
     if (batch != 0) {
         const VAddr entries = Load<VAddr>(batch);
-        const s32 count = std::min(Load<s32>(batch + 8), static_cast<s32>(Scene::MaxDraws));
+        const s32 count = std::min(Load<s32>(batch + 8), static_cast<s32>(Scene::MaxListItems));
         ForEachItem(
             count, MainCategory.constants, MainCategory.material,
             [items, entries](s32 i) {
@@ -4371,6 +4440,13 @@ void OnFrame(VAddr frame_graph, VAddr view) {
     writer.CopyCommands();
     writer.EndPart(Scene::CapturePart::Characters);
     Scene::Header header = writer.Header();
+    header.past_room = writer.PastRoom();
+    const Scene::Room wanted = writer.WantedRoom();
+    if (wanted.draws != header.room.draws || wanted.casters != header.room.casters ||
+        wanted.materials != header.room.materials ||
+        wanted.layer_materials != header.room.layer_materials) {
+        SceneRing::Want(wanted);
+    }
     header.frame = frame;
     header.game_time = game_time;
     header.frame_gap_ns = FrameGap(start);
@@ -4430,6 +4506,7 @@ void OnFrameEnd() {
         g_pending = {.packet = packet, .frame = frame};
         LowLatency::Draws(frame);
         g_pending.header.frame = frame;
+        g_pending.header.room = SceneRing::WritingRoom();
         g_pending.header.game_time = AdvanceGameTime();
         g_pending.header.ui.only = 1;
         g_pending.header.frame_gap_ns = FrameGap(start);

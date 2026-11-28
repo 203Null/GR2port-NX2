@@ -140,10 +140,17 @@ constexpr u32 ReportFrames = 600;
 constexpr vk::Format DepthFormat = vk::Format::eD32Sfloat;
 // The game's own picture: the scene's size when the chosen one finds no room.
 constexpr vk::Extent2D DefaultSceneExtent{1920, 1080};
-// A frame with more indices than this is not drawn: its items are not what the capture expects.
-u64 MaxFrameIndices() {
-    return Scene::g_room.frame_indices;
-}
+// A frame with more indices than the guard is not drawn: its items are not what the capture
+// expects. The guard doubles past each such frame's indices, so the next frame of that size is
+// drawn. It starts above the 76 million indices Far Environment LOD at 400% sends from the edge
+// of Jirga Para Lhao.
+constexpr u64 StartFrameIndices = u64{192} << 20;
+// The tail keeps a program's fixed reads past a short copy at the end of a slot inside its buffer;
+// the furthest of them is the photo program's 2048 constants, 8 KB.
+constexpr u64 SlotTail = 64 * 1024;
+constexpr vk::BufferUsageFlags SlotUsage = vk::BufferUsageFlagBits::eStorageBuffer |
+                                           vk::BufferUsageFlagBits::eIndirectBuffer |
+                                           vk::BufferUsageFlagBits::eTransferSrc;
 
 struct CharacterPush {
     u64 draws;
@@ -273,6 +280,7 @@ struct Stats {
     u64 view_culled_indices = 0;
     u32 max_indices = 0;
     u32 refused = 0;
+    u32 held_back = 0;
     std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
 };
 
@@ -291,6 +299,7 @@ private:
                       bool generated);
     void ReadTimes(u32 slot_index);
     void LogScene(const Scene::Header& header, const SceneRing::Packet& packet);
+    void GrowSlots();
     void LogShadows(const Scene::Header& header, const SceneRing::Packet& packet);
     void LogDecals(const Scene::Header& header, const SceneRing::Packet& packet);
     void LogLight(const SceneRing::Packet& packet);
@@ -312,7 +321,15 @@ private:
 
     Device d;
     std::unique_ptr<Memory> memory;
-    Buffer scene_ring;
+    // Each scene ring slot's buffer.
+    std::array<Buffer, SceneRing::Slots> scene_slots;
+    // Set while a slot found no memory for more room: every frame takes the least room of the
+    // slots, and the slots try to grow again from frame growth_retry.
+    bool slots_capped = false;
+    u64 growth_retry = 0;
+    // The frames held back in a row because items found no room in them.
+    u32 held_back = 0;
+    u64 frame_indices = StartFrameIndices;
     std::unique_ptr<Swapchain> swapchain;
     std::array<Slot, FramesInFlight> slots;
     vk::QueryPool timestamps;
@@ -428,25 +445,24 @@ bool Thread::Init() {
     swapchain = std::make_unique<Swapchain>(d);
     Splash::Show(d, *memory, *swapchain, slots[0].pool, slots[0].commands, slots[0].done,
                  slots[0].acquired);
-    // A level of detail setting at its finest, or a longer shadow distance, puts more items in the
-    // game's frame.
-    Scene::g_room = Settings::MoreItems(graphics) ? Scene::MostRoom : Scene::BaseRoom;
+    // The slots start with the room of the game's frame at its own level of detail and grow
+    // when a frame wants more (GrowSlots).
+    constexpr Scene::Room room = Scene::StartRoom;
     LOG_INFO(Render_Vulkan,
              "GR2port scene ring: {} slots of {} MB, each with room for {} draws, {} casters, {} "
-             "materials and {} layer materials",
-             SceneRing::Slots, SceneRing::SlotBytes() >> 20, Scene::g_room.draws,
-             Scene::g_room.casters, Scene::g_room.materials, Scene::g_room.layer_materials);
-    // The tail keeps a program's fixed reads past a short copy at the end of the last slot inside
-    // the ring; the furthest of them is the photo program's 2048 constants, 8 KB.
-    constexpr u64 RingTail = 64 * 1024;
-    scene_ring = memory->CreateBuffer(SceneRing::Slots * SceneRing::SlotBytes() + RingTail,
-                                      vk::BufferUsageFlagBits::eStorageBuffer |
-                                          vk::BufferUsageFlagBits::eIndirectBuffer |
-                                          vk::BufferUsageFlagBits::eTransferSrc,
-                                      Placement::Upload);
+             "materials and {} layer materials, more when a frame wants it",
+             SceneRing::Slots, SceneRing::SlotBytes(room) >> 20, room.draws, room.casters,
+             room.materials, room.layer_materials);
+    for (Buffer& slot : scene_slots) {
+        slot = memory->CreateBuffer(SceneRing::SlotBytes(room) + SlotTail, SlotUsage,
+                                    Placement::Upload);
+        if (slot.mapped == nullptr) {
+            return false;
+        }
+    }
     const GamePatches::Picture picture = GamePatches::ChosenPicture();
     first_extent = vk::Extent2D{picture.width, picture.height};
-    if (scene_ring.mapped == nullptr || !Upscaler::Start(d, *memory, first_extent)) {
+    if (!Upscaler::Start(d, *memory, first_extent)) {
         return false;
     }
     FrameGeneration::Start(d, *memory, Upscaler::RenderExtent(first_extent), first_extent);
@@ -599,7 +615,10 @@ bool Thread::Init() {
         (Velocity::CharacterMotion() && !character_motion_pipeline.pipeline)) {
         return false;
     }
-    SceneRing::Attach(scene_ring.mapped, scene_ring.address);
+    for (u32 slot = 0; slot < SceneRing::Slots; slot++) {
+        SceneRing::Attach(slot,
+                          {scene_slots[slot].mapped, scene_slots[slot].address, Scene::StartRoom});
+    }
     needs_swapchain = true;
     SavePipelineCache(d);
     return true;
@@ -785,8 +804,8 @@ void Thread::DrawCharacters(vk::CommandBuffer cmd, Scene::DrawList list, const P
     cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
                       &push, dl);
     cmd.bindIndexBuffer(Meshes::IndexBuffer(), 0, vk::IndexType::eUint16, dl);
-    cmd.drawIndexedIndirect(scene_ring.buffer,
-                            offset + Scene::CommandsOffset() +
+    cmd.drawIndexedIndirect(scene_slots[packet.slot].buffer,
+                            offset + Scene::CommandsOffset(header.room) +
                                 u64{Scene::FirstCommand(header, list)} * sizeof(Scene::Command),
                             count, sizeof(Scene::Command), dl);
 }
@@ -885,11 +904,58 @@ void Thread::SaveSnapshot() {
     }).detach();
 }
 
+// Gives each free slot with less room than the frames want a buffer with that room. The buffer is
+// made before the slot is touched, and the slot takes it only while it is still free, so a kept
+// frame always finds the free slot other frames leave it. A free slot's frames are done on the
+// GPU, so its old buffer goes at once. When no memory is left for a buffer, every frame takes the
+// least room of the slots, so that all of them leave out the same items, until a try a report
+// later finds memory for every slot.
+void Thread::GrowSlots() {
+    if (frame < growth_retry) {
+        return;
+    }
+    Scene::Room room{};
+    for (u32 slot; (slot = SceneRing::Outgrown(room)) != SceneRing::Slots;) {
+        Buffer grown = memory->CreateBuffer(SceneRing::SlotBytes(room) + SlotTail, SlotUsage,
+                                            Placement::Upload);
+        if (grown.mapped == nullptr) {
+            memory->Destroy(grown);
+            growth_retry = frame + ReportFrames;
+            if (!slots_capped) {
+                slots_capped = true;
+                SceneRing::Cap();
+                LOG_ERROR(Render_Vulkan,
+                          "GR2port scene ring: no memory for a slot of {} MB; every frame takes "
+                          "the least room of the slots until there is",
+                          SceneRing::SlotBytes(room) >> 20);
+            }
+            return;
+        }
+        if (!SceneRing::Replace(slot, {grown.mapped, grown.address, room})) {
+            // The draw thread took the slot first; a later take grows it.
+            memory->Destroy(grown);
+            return;
+        }
+        DeviceLost::Forget(scene_slots[slot].mapped);
+        memory->Destroy(scene_slots[slot]);
+        scene_slots[slot] = grown;
+        LOG_INFO(Render_Vulkan,
+                 "GR2port scene ring: slot {} grew to {} MB, with room for {} draws, {} casters, "
+                 "{} materials and {} layer materials",
+                 slot, SceneRing::SlotBytes(room) >> 20, room.draws, room.casters, room.materials,
+                 room.layer_materials);
+    }
+    if (slots_capped && SceneRing::Uncap()) {
+        slots_capped = false;
+        LOG_INFO(Render_Vulkan, "GR2port scene ring: every slot has the room the frames want");
+    }
+}
+
 // Logs the first packet with draws, and the first one too large to draw.
 void Thread::LogScene(const Scene::Header& header, const SceneRing::Packet& packet) {
     LogShadows(header, packet);
     LogDecals(header, packet);
-    const bool refused = header.indices > MaxFrameIndices();
+    const bool refused = header.indices > frame_indices;
     if (header.draws == 0 || (logged_scene && (!refused || logged_refusal))) {
         return;
     }
@@ -901,7 +967,7 @@ void Thread::LogScene(const Scene::Header& header, const SceneRing::Packet& pack
              refused ? "; too many indices, not drawn" : "");
     const auto* draws = reinterpret_cast<const Scene::Draw*>(packet.data + Scene::DrawsOffset);
     const auto* commands =
-        reinterpret_cast<const Scene::Command*>(packet.data + Scene::CommandsOffset());
+        reinterpret_cast<const Scene::Command*>(packet.data + Scene::CommandsOffset(header.room));
     u32 command_count = 0;
     for (const u32 list_commands : header.draw_commands) {
         command_count += list_commands;
@@ -990,7 +1056,7 @@ void Thread::LogShadows(const Scene::Header& header, const SceneRing::Packet& pa
                  vp[11], vp[12], vp[13], vp[14], vp[15]);
     }
     const auto* casters =
-        reinterpret_cast<const Scene::Caster*>(packet.data + Scene::CastersOffset());
+        reinterpret_cast<const Scene::Caster*>(packet.data + Scene::CastersOffset(header.room));
     for (u32 i = 0; i < std::min(header.casters, 2u); i++) {
         const float* w = casters[i].world;
         LOG_INFO(
@@ -1095,8 +1161,17 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                          float game_step) {
     const auto& dl = d.dispatch;
     const vk::Extent2D extent = render_extent;
-    const bool drawn = header.draws != 0 && header.indices <= MaxFrameIndices();
-    stats.refused += header.indices > MaxFrameIndices();
+    const bool drawn = header.draws != 0 && header.indices <= frame_indices;
+    if (header.indices > frame_indices) {
+        stats.refused++;
+        while (frame_indices < header.indices) {
+            frame_indices *= 2;
+        }
+        LOG_INFO(Render_Vulkan,
+                 "GR2port: a frame of {} indices was not drawn; frames of up to {} "
+                 "are drawn from here on",
+                 header.indices, frame_indices);
+    }
     Upscaler::SetFrame(frame, FramesInFlight);
     if (drawn) {
         MeasureMotion(packet);
@@ -1114,16 +1189,16 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         }
         PassTimes::Mark(cmd, PassTimes::Pass::Kernels);
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Simulation);
-        Particles::RecordSimulation(cmd, header, packet.data, packet.address, scene_ring.buffer,
-                                    offset, game_frames);
+        Particles::RecordSimulation(cmd, header, packet.data, packet.address,
+                                    scene_slots[packet.slot].buffer, offset, game_frames);
         PassTimes::Mark(cmd, PassTimes::Pass::Simulation);
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::PointLights);
         PointLights::Record(cmd, header, packet.address);
         Glass::Prepare(cmd);
         PassTimes::Mark(cmd, PassTimes::Pass::PointLights);
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::SelfTranslucent);
-        SelfTranslucent::Record(cmd, header, packet.data, packet.address, scene_ring.buffer,
-                                offset);
+        SelfTranslucent::Record(cmd, header, packet.data, packet.address,
+                                scene_slots[packet.slot].buffer, offset);
         PassTimes::Mark(cmd, PassTimes::Pass::SelfTranslucent);
     }
     if (timestamps) {
@@ -1132,8 +1207,8 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     }
     if (drawn) {
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Shadows);
-        Shadows::Record(cmd, header, packet.data, packet.address, scene_ring.buffer, offset,
-                        timestamps, Timestamps * slot_index + 3);
+        Shadows::Record(cmd, header, packet.data, packet.address, scene_slots[packet.slot].buffer,
+                        offset, timestamps, Timestamps * slot_index + 3);
     } else if (timestamps) {
         for (u32 c = 0; c < Scene::Cascades; c++) {
             cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, timestamps,
@@ -1175,8 +1250,8 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                   depth_tests | vk::PipelineStageFlagBits2::eFragmentShader,
                   vk::AccessFlagBits2::eNone, depth_tests, depth_writes);
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Surfaces);
-    World::RecordSurfaces(cmd, header, packet.data, drawn, packet.address, scene_ring.buffer,
-                          offset, depth);
+    World::RecordSurfaces(cmd, header, packet.data, drawn, packet.address,
+                          scene_slots[packet.slot].buffer, offset, depth);
     if (timestamps) {
         cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, timestamps,
                             Timestamps * slot_index + SurfacesTimestamp, dl);
@@ -1215,7 +1290,8 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         const std::array depth_sets{Textures::Set()};
         DrawCharacters(cmd, Scene::DrawList::Lambert, lambert_depth_pipeline, depth_sets, header,
                        packet, offset, extent);
-        Enemies::RecordDepth(cmd, header, packet.address, scene_ring.buffer, offset, extent);
+        Enemies::RecordDepth(cmd, header, packet.address, scene_slots[packet.slot].buffer, offset,
+                             extent);
         // The screens' depth takes the interiors' pipeline: the same vertex program and state.
         DrawCharacters(cmd, Scene::DrawList::Vision, interior_depth_pipeline, depth_sets, header,
                        packet, offset, extent);
@@ -1329,7 +1405,8 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         DrawCharacters(cmd, Scene::DrawList::Lambert, lambert_pipeline, sets, header, packet,
                        offset, extent);
         PassTimes::Mark(cmd, PassTimes::Pass::Lambert);
-        Enemies::RecordForward(cmd, header, packet.address, scene_ring.buffer, offset, extent);
+        Enemies::RecordForward(cmd, header, packet.address, scene_slots[packet.slot].buffer, offset,
+                               extent);
         PassTimes::Mark(cmd, PassTimes::Pass::EnemiesForward);
         DrawCharacters(cmd, Scene::DrawList::Vision, vision_pipeline, sets, header, packet, offset,
                        extent);
@@ -1345,14 +1422,16 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     }
     PassTimes::Mark(cmd, PassTimes::Pass::Sky);
     if (drawn) {
-        Enemies::RecordAlpha(cmd, header, packet.address, scene_ring.buffer, offset, extent);
+        Enemies::RecordAlpha(cmd, header, packet.address, scene_slots[packet.slot].buffer, offset,
+                             extent);
         PassTimes::Mark(cmd, PassTimes::Pass::EnemiesAlpha);
-        CharacterGlass::Record(cmd, header, packet.data, packet.address, scene_ring.buffer, offset,
-                               extent);
+        CharacterGlass::Record(cmd, header, packet.data, packet.address,
+                               scene_slots[packet.slot].buffer, offset, extent);
         PassTimes::Mark(cmd, PassTimes::Pass::CharacterGlass);
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Contours, rendering);
         if (graphics.outlines) {
-            Contours::Record(cmd, header, packet.address, scene_ring.buffer, offset, extent);
+            Contours::Record(cmd, header, packet.address, scene_slots[packet.slot].buffer, offset,
+                             extent);
         }
     }
     cmd.endRendering(dl);
@@ -1370,8 +1449,9 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                       vk::AccessFlagBits2::eDepthStencilAttachmentRead |
                           vk::AccessFlagBits2::eShaderSampledRead |
                           vk::AccessFlagBits2::eTransferRead);
-        Particles::RecordDraws(cmd, header, packet.data, packet.address, scene_ring.buffer, offset,
-                               Look::SceneView(), depth, extent, group);
+        Particles::RecordDraws(cmd, header, packet.data, packet.address,
+                               scene_slots[packet.slot].buffer, offset, Look::SceneView(), depth,
+                               extent, group);
         depth_barrier(vk::ImageLayout::eDepthStencilReadOnlyOptimal,
                       vk::ImageLayout::eDepthStencilAttachmentOptimal,
                       depth_tests | vk::PipelineStageFlagBits2::eFragmentShader,
@@ -1381,20 +1461,22 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     PassTimes::Mark(cmd, PassTimes::Pass::LowOpaque);
     if (drawn) {
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::EffectsBehind);
-        Effects::RecordTransparentBg(cmd, header, packet.data, packet.address, scene_ring.buffer,
-                                     offset, Look::SceneView(), depth, extent);
+        Effects::RecordTransparentBg(cmd, header, packet.data, packet.address,
+                                     scene_slots[packet.slot].buffer, offset, Look::SceneView(),
+                                     depth, extent);
         PassTimes::Mark(cmd, PassTimes::Pass::EffectsBg);
         low_particles(Particles::Group::LowTransparent);
         PassTimes::Mark(cmd, PassTimes::Pass::LowTransparent);
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Glass);
-        Glass::Record(cmd, header, packet.address, scene_ring.buffer, offset, depth, extent);
+        Glass::Record(cmd, header, packet.address, scene_slots[packet.slot].buffer, offset, depth,
+                      extent);
         PassTimes::Mark(cmd, PassTimes::Pass::Glass);
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Water);
         if (Catcher::On) {
             Catcher::Test::Gpu(d, cmd, header.frame);
         }
-        Water::Record(cmd, header, packet.address, scene_ring.buffer, offset, Look::SceneView(),
-                      depth, extent);
+        Water::Record(cmd, header, packet.address, scene_slots[packet.slot].buffer, offset,
+                      Look::SceneView(), depth, extent);
         PassTimes::Mark(cmd, PassTimes::Pass::Water);
     }
     if (timestamps) {
@@ -1409,8 +1491,9 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                       vk::AccessFlagBits2::eShaderSampledRead);
     if (drawn) {
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::EffectsInFront);
-        Effects::RecordTransparentFg(cmd, header, packet.data, packet.address, scene_ring.buffer,
-                                     offset, Look::SceneView(), depth.view, extent);
+        Effects::RecordTransparentFg(cmd, header, packet.data, packet.address,
+                                     scene_slots[packet.slot].buffer, offset, Look::SceneView(),
+                                     depth.view, extent);
         PassTimes::Mark(cmd, PassTimes::Pass::EffectsFg);
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::FogApply);
         // The fog blends over the forward draws' colour.
@@ -1438,12 +1521,14 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         PassTimes::Mark(cmd, PassTimes::Pass::FogApply);
         // The game's particle passes, after its fog.
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Particles);
-        Particles::RecordDraws(cmd, header, packet.data, packet.address, scene_ring.buffer, offset,
-                               Look::SceneView(), depth, extent, Particles::Group::AfterFog);
+        Particles::RecordDraws(cmd, header, packet.data, packet.address,
+                               scene_slots[packet.slot].buffer, offset, Look::SceneView(), depth,
+                               extent, Particles::Group::AfterFog);
         PassTimes::Mark(cmd, PassTimes::Pass::Particles);
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::EffectsTopMost);
-        Effects::RecordTopMost(cmd, header, packet.data, packet.address, scene_ring.buffer, offset,
-                               Look::SceneView(), depth.view, extent);
+        Effects::RecordTopMost(cmd, header, packet.data, packet.address,
+                               scene_slots[packet.slot].buffer, offset, Look::SceneView(),
+                               depth.view, extent);
         PassTimes::Mark(cmd, PassTimes::Pass::EffectsTopMost);
     }
     if (timestamps) {
@@ -1466,7 +1551,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     }
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Bloom);
     const std::array glow_sets{Textures::Set(), Shadows::Set(), SelfTranslucent::Set()};
-    Look::RecordBloom(cmd, header, packet.address, scene_ring.buffer, offset,
+    Look::RecordBloom(cmd, header, packet.address, scene_slots[packet.slot].buffer, offset,
                       [&](vk::CommandBuffer glow_cmd, vk::Extent2D glow_extent) {
                           DrawCharacters(glow_cmd, Scene::DrawList::CharacterGlow,
                                          character_glow_pipeline, glow_sets, header, packet, offset,
@@ -1535,7 +1620,8 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
     Textures::Update(cmd, frame, frame - FramesInFlight);
     Deformers::Update(cmd, frame, frame - FramesInFlight, header.frame);
     LogScene(header, packet);
-    const u64 offset = u64{packet.slot} * SceneRing::SlotBytes();
+    // Each slot is a buffer of its own, where its packet starts.
+    const u64 offset = 0;
     Ui::Prepare(cmd, header, packet.data, frame);
     Textures::Refresh(cmd, frame,
                       std::span{header.dynamic}.first(
@@ -1573,11 +1659,11 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
     // Frame generation moves the picture without the HUD: the back buffer before the HUD's first
     // run on it, which the later runs that are not the HUD's draw into too.
     const u32 hud = generated ? Ui::HudRun(header, packet.data) : Scene::MaxUiRuns;
-    Ui::Record(cmd, header, packet.data, packet.address, scene_ring.buffer, offset, 0, hud);
+    Ui::Record(cmd, header, packet.data, packet.address, scene_slots[packet.slot].buffer, offset, 0, hud);
     if (generated) {
         FrameGeneration::CopyHudless(cmd, Ui::TargetImage(header.ui.picture),
                                      Ui::TargetExtent(header.ui.picture));
-        Ui::Record(cmd, header, packet.data, packet.address, scene_ring.buffer, offset, hud,
+        Ui::Record(cmd, header, packet.data, packet.address, scene_slots[packet.slot].buffer, offset, hud,
                    Scene::MaxUiRuns, FrameGeneration::Hudless());
     }
     Photo::Record(*memory, cmd, header, slot_index);
@@ -1710,6 +1796,17 @@ void Thread::Frame(const SceneRing::Packet& packet) {
     // One read of the header: the packet is write-combined.
     Scene::Header header;
     std::memcpy(&header, packet.data, sizeof(header));
+    // A frame with items that found no room is not drawn while the slots can grow: the last
+    // picture stays a frame longer instead of one with items missing, and the draw thread's next
+    // frames take the slots GrowSlots gave more room. A kept frame is always drawn, and so is the
+    // frame after as many held back as there are slots, by when each slot was free to grow.
+    if (header.past_room != 0 && !packet.keep && !slots_capped && held_back < SceneRing::Slots) {
+        held_back++;
+        stats.held_back++;
+        SceneRing::Release(packet.slot);
+        return;
+    }
+    held_back = 0;
     // The catcher's line of this frame ends wherever the frame does.
     struct Caught {
         bool submitted = false;
@@ -1965,7 +2062,8 @@ void Thread::Report() {
         "copy, {:.0f} indices (largest draw {}, {:.0f} outside the view left out), {:.3f} ms of "
         "capture on the game's draw "
         "thread (median {:.3f}, shortest {:.3f}; constants {:.3f}, deformers {:.3f}, casters "
-        "{:.3f}, world {:.3f}, characters {:.3f}), {} frames not drawn for too many indices; {} "
+        "{:.3f}, world {:.3f}, characters {:.3f}), {} frames not drawn for too many indices, {} "
+        "held back for room; {} "
         "meshes ({} skinned) in {:.1f} "
         "MB, {} waiting, {:.1f} MB uploaded, {} not drawable ({} with indices past their "
         "vertices), {} missed unloads, {} lost handles, {:.1f} of {} million indices held",
@@ -1987,8 +2085,8 @@ void Thread::Report() {
         static_cast<double>(*std::ranges::min_element(captures)) * 1e-6,
         capture_part(Scene::CapturePart::Constants), capture_part(Scene::CapturePart::Deformers),
         capture_part(Scene::CapturePart::Casters), capture_part(Scene::CapturePart::World),
-        capture_part(Scene::CapturePart::Characters), stats.refused, meshes.meshes, meshes.skinned,
-        static_cast<double>(meshes.resident_bytes) / (1 << 20), meshes.pending,
+        capture_part(Scene::CapturePart::Characters), stats.refused, stats.held_back, meshes.meshes,
+        meshes.skinned, static_cast<double>(meshes.resident_bytes) / (1 << 20), meshes.pending,
         static_cast<double>(meshes.uploaded_bytes) / (1 << 20), meshes.skipped, meshes.bad_indices,
         meshes.missed_unloads, meshes.lost_handles,
         static_cast<double>(meshes.indices_held) / (1 << 20), meshes.index_capacity >> 20);
@@ -2173,6 +2271,7 @@ void Thread::Run() {
             continue;
         }
         seen = packet.frame;
+        GrowSlots();
         // The splash has the queue and the swapchain until the first frame.
         Splash::End();
         Frame(packet);

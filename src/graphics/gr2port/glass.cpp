@@ -396,7 +396,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk:
         .materials = address + Scene::GlassMaterialsOffset,
         .light = address + Scene::LightOffset,
     };
-    const u64 commands = offset + Scene::CommandsOffset() +
+    const u64 commands = offset + Scene::CommandsOffset(header.room) +
                          u64{Scene::FirstCommand(header, List)} * sizeof(Scene::Command);
     const std::span<const Pipeline> passes = g_refraction
                                                  ? std::span<const Pipeline>{&g_refracting, 1}

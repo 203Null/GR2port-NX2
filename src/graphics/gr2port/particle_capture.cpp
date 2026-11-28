@@ -1184,9 +1184,17 @@ std::atomic<u32> g_freed{0};
 // be all zeros. A slot's packet keeps what the last frame in it wrote.
 struct HeldTable {
     const u8* packet = nullptr;
+    u32 generation = 0;
     u64 bytes = 0;
     TableLines lines;
 };
+
+// Whether held is for the packet the draw thread writes: its slot's memory, as the ring's
+// generation tells, since a slot's new memory may come at an old one's address.
+bool Holds(const HeldTable& held, const u8* packet, u64 bytes) {
+    return held.packet == packet && held.generation == SceneRing::WritingGeneration() &&
+           held.bytes == bytes;
+}
 std::array<HeldTable, SceneRing::Slots> g_held_owners;
 std::array<HeldTable, SceneRing::Slots> g_held_effects;
 
@@ -1195,10 +1203,11 @@ std::array<HeldTable, SceneRing::Slots> g_held_effects;
 // longer. The packet is write-combined, and most of what it would take is zeros it holds already.
 void CopyTable(HeldTable& held, const u8* packet, u8* out, VAddr source, u64 bytes) {
     const auto* const in = reinterpret_cast<const u8*>(source);
-    if (held.packet != packet || held.bytes != bytes) {
+    if (!Holds(held, packet, bytes)) {
         // What the packet holds is not known: any line of the table may hold something.
         std::memcpy(out, in, bytes);
         held.packet = packet;
+        held.generation = SceneRing::WritingGeneration();
         held.bytes = bytes;
         held.lines.fill(0);
         if (bytes != 0) {
@@ -1230,9 +1239,10 @@ void CopyTable(HeldTable& held, const u8* packet, u8* out, VAddr source, u64 byt
 void CopyTable(HeldTable& held, const u8* packet, u8* out, VAddr source, u64 bytes,
                const TableLines& written) {
     const auto* const in = reinterpret_cast<const u8*>(source);
-    if (held.packet != packet || held.bytes != bytes) {
+    if (!Holds(held, packet, bytes)) {
         std::memcpy(out, in, bytes);
         held.packet = packet;
+        held.generation = SceneRing::WritingGeneration();
         held.bytes = bytes;
         held.lines = written;
         return;

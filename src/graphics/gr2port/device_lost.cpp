@@ -231,7 +231,6 @@ constexpr std::array<Field, 3> MeshFields(u64 offset, u64 vertices, u64 skin, u6
 Checked CheckPacket(const FrameNote& note) {
     using namespace Scene;
     const Header& header = note.header;
-    const u8* const packet = note.packet;
     static constexpr auto draw = MeshFields(0, offsetof(Draw, vertices), offsetof(Draw, skin),
                                             offsetof(Draw, palette), offsetof(Draw, bones));
     static constexpr auto caster = MeshFields(0, offsetof(Caster, vertices), offsetof(Caster, skin),
@@ -296,7 +295,12 @@ Checked CheckPacket(const FrameNote& note) {
 
     Checked checked;
     {
+        // Forget clears a packet whose memory goes, under the same lock.
         const std::scoped_lock lock{g_buffers_mutex};
+        const u8* const packet = note.packet;
+        if (packet == nullptr) {
+            return checked;
+        }
         if (g_ranges_stale) {
             g_ranges_stale = false;
             g_ranges.clear();
@@ -309,9 +313,9 @@ Checked CheckPacket(const FrameNote& note) {
             CheckList(note, checked, name, packet + offset, std::min(count, room), stride, fields);
         };
         if (header.ui.only == 0) {
-            check("draw", DrawsOffset, header.draws, g_room.draws, sizeof(Draw), draw);
-            check("caster", CastersOffset(), header.casters, g_room.casters, sizeof(Caster),
-                  caster);
+            check("draw", DrawsOffset, header.draws, header.room.draws, sizeof(Draw), draw);
+            check("caster", CastersOffset(header.room), header.casters, header.room.casters,
+                  sizeof(Caster), caster);
             check("skin job", SkinJobsOffset, header.skin_jobs, MaxSkinJobs, sizeof(SkinJob),
                   skin_job);
             check("soft body job", SoftBodyJobsOffset, header.soft_body_jobs, MaxSoftBodyJobs,
@@ -390,6 +394,8 @@ void ReportPackets(u64 frame) {
 void ReportRecords(u64 frame) {
     for (u64 f = frame < g_frames_in_flight ? 1 : frame - g_frames_in_flight + 1; f <= frame; f++) {
         const FrameNote& note = g_frames[f % KeptFrames];
+        // Forget clears a packet whose memory goes, under the same lock.
+        const std::scoped_lock lock{g_buffers_mutex};
         if (note.frame != f || note.packet == nullptr || note.header.ui.only != 0) {
             continue;
         }
@@ -678,6 +684,8 @@ void Mark(const Device& device, vk::CommandBuffer cmd, Pass pass) {
     if (pass == Pass::FrameStart) {
         frame++;
         g_frame.store(frame, std::memory_order_relaxed);
+        // The reports read a note under the same lock: its frame, header and packet go together.
+        const std::scoped_lock lock{g_buffers_mutex};
         FrameNote& fresh = g_frames[frame % KeptFrames];
         fresh.frame = frame;
         fresh.marks = 0;
@@ -720,10 +728,23 @@ void Mark(const Device& device, vk::CommandBuffer cmd, Pass pass,
     cmd.beginRendering(rendering, device.dispatch);
 }
 
+void Forget(const u8* packet) {
+    const std::scoped_lock lock{g_buffers_mutex};
+    for (FrameNote& note : g_frames) {
+        if (note.packet == packet) {
+            note.packet = nullptr;
+        }
+    }
+}
+
 void Note(const Scene::Header& header, const u8* packet) {
     FrameNote& note = g_frames[g_frame.load(std::memory_order_relaxed) % KeptFrames];
-    note.header = header;
-    note.packet = packet;
+    {
+        // The reports read a note under the same lock: its frame, header and packet go together.
+        const std::scoped_lock lock{g_buffers_mutex};
+        note.header = header;
+        note.packet = packet;
+    }
     if (!g_check_frames) {
         return;
     }

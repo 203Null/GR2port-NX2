@@ -276,7 +276,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
                vk::AccessFlagBits2::eDepthStencilAttachmentRead |
                    vk::AccessFlagBits2::eDepthStencilAttachmentWrite);
     PushConstants push{
-        .casters = address + Scene::CastersOffset(),
+        .casters = address + Scene::CastersOffset(header.room),
         .shadows = address + Scene::ShadowsOffset,
     };
     for (u32 c = 0; c < Scene::Cascades; c++) {
@@ -323,9 +323,10 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
                               sizeof(push), &push, dl);
             cmd.bindIndexBuffer(Meshes::IndexBuffer(), 0, vk::IndexType::eUint16, dl);
             const u64 first = Scene::FirstCasterCommand(header, c, list);
-            cmd.drawIndexedIndirect(
-                buffer, offset + Scene::CasterCommandsOffset() + first * sizeof(Scene::Command),
-                count, sizeof(Scene::Command), dl);
+            cmd.drawIndexedIndirect(buffer,
+                                    offset + Scene::CasterCommandsOffset(header.room) +
+                                        first * sizeof(Scene::Command),
+                                    count, sizeof(Scene::Command), dl);
         }
         MarkPart(cmd, c, 1);
         if (g_draw_casters) {

@@ -9,35 +9,24 @@
 namespace Gr2Port::Scene {
 
 /// The draws, shadow casters, world draws with a material and world draws of four mixed layers
-/// that a packet has room for, and whether the caster command lists of a cascade share one region.
-/// Each count is a multiple of 1024, which keeps the arrays aligned. A frame whose draws hold more
-/// than frame_indices indices is not drawn: its items are not what the capture expects.
+/// that a packet has room for. Each count is a multiple of 1024, which keeps the arrays aligned.
+/// A packet's room is its slot's, which grows when a frame wants more (SceneRing).
 struct Room {
     u32 draws;
     u32 casters;
     u32 materials;
     u32 layer_materials;
-    bool packed_casters;
-    u64 frame_indices;
 };
-/// The room at the game's own level of detail, and the room with a level of detail setting at its
-/// finest, where the game's frame holds several times the items. Far Environment LOD at 400% sends
-/// frames of more than 76 million indices from the edge of Jirga Para Lhao. At the game's own level
-/// of detail, parts of Jirga Para Lhao cast shadows from about 4700 items in a frame; with every
-/// level of detail at 400% and Shadow Draw Distance at 200%, a dense spot from about 25300, which
-/// the most room holds 2.6 times.
-inline constexpr Room BaseRoom{32768, 8192, 8192, 1024, false, u64{48} << 20};
-inline constexpr Room MostRoom{49152, 65536, 49152, 4096, true, u64{192} << 20};
-/// The room of this run's packets. The renderer sets it before it hands out the scene ring.
-inline Room g_room = BaseRoom;
-/// The most room, which the capture's own arrays hold.
-inline constexpr u32 MaxDraws = MostRoom.draws;
-inline constexpr u32 MaxCasters = MostRoom.casters;
-/// The commands of a region of caster commands: one per caster, and as many more for the casters
+/// The room the slots start with, which holds a frame of Jirga Para Lhao at the game's own
+/// settings (about 3000 draws). A frame with more items grows it.
+inline constexpr Room StartRoom{4096, 4096, 4096, 1024};
+/// The most items the capture reads from one of the game's lists, a bound on a count read from
+/// the game's memory.
+inline constexpr u32 MaxListItems = 49152;
+/// The commands of a cascade's caster commands: one per caster, and as many more for the casters
 /// drawn as several runs of their indices.
-inline constexpr u32 MaxCasterCommands = 2 * MaxCasters;
-inline u32 CasterCommands() {
-    return 2 * g_room.casters;
+inline u32 CasterCommands(const Room& room) {
+    return 2 * room.casters;
 }
 inline constexpr u32 Cascades = 3;
 /// The view-projections of each cascade: the plain one, and two that push casters along the light
@@ -414,6 +403,10 @@ static_assert(sizeof(BranchTiming) == 16);
 /// The start of each packet.
 struct Header {
     u64 frame;
+    /// The room of the packet's slot, and the items that found none in it: draws, casters,
+    /// materials and layer materials.
+    Room room;
+    u32 past_room;
     /// The length of the game's frames up to this one, in 30 fps frames.
     double game_time;
     /// The index count of all draws, and of the largest.
@@ -1453,18 +1446,10 @@ inline u32 FirstCommand(const Header& header, DrawList list) {
     return first;
 }
 
-/// The regions of caster commands a cascade has: one for each of its lists, or one that its lists
-/// share, each list after the one before.
-inline u32 CasterRegions() {
-    return g_room.packed_casters ? 1 : CasterLists;
-}
-
-/// The index of the first command of a cascade's list in the packet's caster commands.
+/// The index of the first command of a cascade's list in the packet's caster commands: a cascade's
+/// lists share one region, each list after the one before.
 inline u32 FirstCasterCommand(const Header& header, u32 cascade, u32 list) {
-    if (!g_room.packed_casters) {
-        return (cascade * CasterLists + list) * CasterCommands();
-    }
-    u32 first = cascade * CasterCommands();
+    u32 first = cascade * CasterCommands(header.room);
     for (u32 i = 0; i < list; i++) {
         first += header.caster_commands[cascade][i];
     }
@@ -1567,29 +1552,28 @@ inline constexpr u64 ShadowTraceOffset =
 inline constexpr u64 MotionBlurOffset = ShadowTraceOffset + sizeof(ShadowTrace);
 inline constexpr u64 CameraOffset = MotionBlurOffset + sizeof(MotionBlur);
 /// The arrays that take the packet's room come last, each after the one before: the draws, their
-/// commands, the casters, CasterRegions() regions of CasterCommands() commands per cascade, the
-/// world materials and the layer materials.
+/// commands, the casters, CasterCommands() commands per cascade, the world materials and the layer
+/// materials.
 inline constexpr u64 DrawsOffset = (CameraOffset + sizeof(Camera) + 63) & ~u64{63};
-inline u64 CommandsOffset() {
-    return DrawsOffset + u64{g_room.draws} * sizeof(Draw);
+inline u64 CommandsOffset(const Room& room) {
+    return DrawsOffset + u64{room.draws} * sizeof(Draw);
 }
 /// A draw has a command, none, or a command for each run of its chunks in the view; the room
 /// holds as many again as draws for the runs.
-inline u64 CastersOffset() {
-    return CommandsOffset() + u64{g_room.draws} * 2 * sizeof(Command);
+inline u64 CastersOffset(const Room& room) {
+    return CommandsOffset(room) + u64{room.draws} * 2 * sizeof(Command);
 }
-inline u64 CasterCommandsOffset() {
-    return CastersOffset() + u64{g_room.casters} * sizeof(Caster);
+inline u64 CasterCommandsOffset(const Room& room) {
+    return CastersOffset(room) + u64{room.casters} * sizeof(Caster);
 }
-inline u64 MaterialsOffset() {
-    return CasterCommandsOffset() +
-           u64{Cascades} * CasterRegions() * CasterCommands() * sizeof(Command);
+inline u64 MaterialsOffset(const Room& room) {
+    return CasterCommandsOffset(room) + u64{Cascades} * CasterCommands(room) * sizeof(Command);
 }
-inline u64 LayerMaterialsOffset() {
-    return MaterialsOffset() + u64{g_room.materials} * sizeof(Material);
+inline u64 LayerMaterialsOffset(const Room& room) {
+    return MaterialsOffset(room) + u64{room.materials} * sizeof(Material);
 }
-inline u64 PacketBytes() {
-    return LayerMaterialsOffset() + u64{g_room.layer_materials} * sizeof(LayerMaterial);
+inline u64 PacketBytes(const Room& room) {
+    return LayerMaterialsOffset(room) + u64{room.layer_materials} * sizeof(LayerMaterial);
 }
 static_assert(sizeof(Header) <= ShadowsOffset &&
               ShadowsOffset + sizeof(Shadows) <= PalettesOffset && DrawsOffset % 16 == 0 &&
