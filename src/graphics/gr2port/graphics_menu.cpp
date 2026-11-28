@@ -399,8 +399,8 @@ std::vector<Window::Size> Resolutions(const Values& values) {
     return sizes;
 }
 
-constexpr std::array<Quality, 5> ShadowQualities{Quality::Max, Quality::Original, Quality::Medium,
-                                                 Quality::Low, Quality::Off};
+constexpr std::array<Quality, 6> ShadowQualities{Quality::Max,    Quality::High, Quality::Original,
+                                                 Quality::Medium, Quality::Low,  Quality::Off};
 constexpr std::array<Quality, 3> OcclusionQualities{Quality::Original, Quality::Medium,
                                                     Quality::Off};
 constexpr std::array<Quality, 3> BlurQualities{Quality::Original, Quality::Low, Quality::Off};
@@ -463,8 +463,8 @@ const std::array<Setting, 37> Table{{
      [](const Values& values) { return values.graphics.hud_crosshair ? 0 : 1; },
      [](Values& values, int choice) { values.graphics.hud_crosshair = choice == 0; }},
     {"Shadows",
-     [](const Values&) { return Choices({"Max", "PS4 Original", "Medium", "Low", "Off"}); },
-     [](const Values& values) { return IndexOf(ShadowQualities, values.graphics.shadows, 1); },
+     [](const Values&) { return Choices({"Max", "High", "PS4 Original", "Medium", "Low", "Off"}); },
+     [](const Values& values) { return IndexOf(ShadowQualities, values.graphics.shadows, 2); },
      [](Values& values, int choice) { values.graphics.shadows = ShadowQualities[choice]; }},
     {"Shadow Draw Distance",
      [](const Values&) {

@@ -347,11 +347,11 @@ constexpr int GraphicsPageBottom = 514;
 // driver's budget, as Auto does.
 constexpr std::array<u32, 13> TextureStreamingSizes{1024,  1536,  2048,  3072,  4096,  6144, 8192,
                                                     10240, 11264, 12288, 16384, 24576, 32768};
-constexpr std::array<std::string_view, 5> ShadowChoices{"Max", "PS4 Original", "Medium", "Low",
-                                                        "Off"};
-constexpr std::array ShadowQualities{Settings::Quality::Max, Settings::Quality::Original,
-                                     Settings::Quality::Medium, Settings::Quality::Low,
-                                     Settings::Quality::Off};
+constexpr std::array<std::string_view, 6> ShadowChoices{"Max",    "High", "PS4 Original",
+                                                        "Medium", "Low",  "Off"};
+constexpr std::array ShadowQualities{Settings::Quality::Max,      Settings::Quality::High,
+                                     Settings::Quality::Original, Settings::Quality::Medium,
+                                     Settings::Quality::Low,      Settings::Quality::Off};
 constexpr std::array<std::string_view, 3> FogChoices{"PS4 Original", "Medium", "Low"};
 constexpr std::array<std::string_view, 2> SwitchChoices{"On", "Off"};
 // Ambient occlusion and motion blur offer three qualities each, in the order of their choices.
@@ -1016,7 +1016,7 @@ void ReadChoice(const QComboBox* combo, const std::array<Value, Count>& values, 
 
 // A value the choices lack shows as the choice the renderer draws it as.
 void ShowGraphics(const Dialog& dialog, const Settings::Graphics& graphics) {
-    dialog.shadows->setCurrentIndex(IndexOf(ShadowQualities, graphics.shadows, 1));
+    dialog.shadows->setCurrentIndex(IndexOf(ShadowQualities, graphics.shadows, 2));
     dialog.fog->setCurrentIndex(
         std::min(static_cast<int>(graphics.fog), static_cast<int>(FogChoices.size()) - 1));
     dialog.fog_shadows->setCurrentIndex(graphics.fog_shadows ? 0 : 1);

@@ -89,13 +89,14 @@ struct Mouse {
 };
 
 /// A pass's quality: Original draws it as the game does, the lower ones cost less and show less.
-/// Max, which only the shadows offer, draws finer than the game.
+/// High and Max, which only the shadows offer, draw finer than the game.
 enum class Quality : u32 {
     Original,
     Medium,
     Low,
     Off,
     Max,
+    High,
 };
 
 /// The temporal upscaler that replaces the game's antialiasing. With one on, the scene draws at the
@@ -163,10 +164,10 @@ inline constexpr std::array<u32, 8> HdrPaperWhiteLevels{80, 100, 120, 150, 200, 
 /// What the renderer draws and how finely. A preset sets them all; "custom" is any other mix.
 struct Graphics {
     std::string preset{"ps4"};
-    /// The sun's shadow maps: Max 4096, 4096 and 8192 texels a side, Original 2048, 2048 and 4096,
-    /// Medium 2048 for each, Low 1024, 1024 and 2048; Off draws no shadows. Medium keeps three
-    /// quarters of the game's casting distances and Low half, so smaller and farther objects cast
-    /// no shadow.
+    /// The sun's shadow maps: Max and High 4096, 4096 and 8192 texels a side, Original 2048, 2048
+    /// and 4096, Medium 2048 for each, Low 1024, 1024 and 2048; Off draws no shadows. Medium keeps
+    /// three quarters of the game's casting distances and Low half, so smaller and farther objects
+    /// cast no shadow. Max also lets a small object cast four times as far as the others do.
     Quality shadows{Quality::Original};
     /// How far the sun's shadows reach, in percent of the game's distances for the scene, a
     /// ShadowDistanceLevels entry: every casting distance, and above 100 the far shadow map's end.

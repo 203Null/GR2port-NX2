@@ -58,10 +58,10 @@ constexpr std::pair<Quality, std::string_view> QualityNames[] = {
     {Quality::Off, "off"},
 };
 
-// The shadows also take Max.
+// The shadows also take High and Max.
 constexpr std::pair<Quality, std::string_view> ShadowQualityNames[] = {
     {Quality::Original, "original"}, {Quality::Medium, "medium"}, {Quality::Low, "low"},
-    {Quality::Off, "off"},           {Quality::Max, "max"},
+    {Quality::Off, "off"},           {Quality::Max, "max"},       {Quality::High, "high"},
 };
 
 constexpr std::pair<Upscaler, std::string_view> UpscalerNames[] = {

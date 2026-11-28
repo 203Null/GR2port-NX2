@@ -37,6 +37,9 @@ constexpr float FarthestSquared = 360000.0f;
 constexpr Hooks::Entry Radius{0x14de166, 8, {0xc5, 0xfa, 0x59, 0x05, 0x16, 0x75, 0x3e, 0x00}};
 constexpr VAddr RadiusNext = 0x14de16e;
 constexpr float RadiusSquared = 400.0f;
+// The shadows of small props appear only near the camera at 20 radii: Max casts them this many
+// times as far.
+constexpr float MaxRadiusReach = 4.0f;
 
 // The stubs and their values take about 120 bytes.
 constexpr size_t StubBytes = 192;
@@ -129,11 +132,12 @@ void SetQuality(Settings::Quality quality) {
         return;
     }
     const float share = g_distance * CastingShare(quality);
+    const float reach = quality == Settings::Quality::Max ? MaxRadiusReach : 1.0f;
     std::atomic_ref<float>(g_values->casting).store(share, std::memory_order_relaxed);
     std::atomic_ref<float>(g_values->farthest)
         .store(FarthestSquared * share * share, std::memory_order_relaxed);
     std::atomic_ref<float>(g_values->radius)
-        .store(RadiusSquared * share * share, std::memory_order_relaxed);
+        .store(RadiusSquared * share * share * reach * reach, std::memory_order_relaxed);
 }
 
 } // namespace Gr2Port::ShadowDistance

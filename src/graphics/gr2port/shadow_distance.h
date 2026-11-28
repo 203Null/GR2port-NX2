@@ -16,7 +16,8 @@ class CodeGenerator;
 // from its parameters: where the far shadow map ends, and how far objects of casting mode 2 cast.
 // FUN_014de070 then drops a caster past 600 m, and one of casting mode 0 past 20 times its radius.
 // Shadow Draw Distance scales every casting distance, and above 100% the end too. The lower shadow
-// qualities scale the casting distances down again, so smaller and farther objects cast no shadow.
+// qualities scale the casting distances down again, so smaller and farther objects cast no shadow;
+// Max lets those of casting mode 0 cast four times as far.
 namespace Gr2Port::ShadowDistance {
 
 /// Hooks the copy of the scene's shadow distances and the two casting tests, at the distance of

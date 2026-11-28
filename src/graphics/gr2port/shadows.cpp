@@ -24,10 +24,10 @@ namespace {
 
 // A map for each of the first two cascades and a map for the last, their sides by shadow quality
 // in the order of Settings::Quality: the game's 2048 and 4096, then 2048 and 2048, then 1024 and
-// 2048 for Low and for Off, and twice the game's for Max.
+// 2048 for Low and for Off, and twice the game's for Max and for High.
 constexpr u32 LastCascade = Scene::Cascades - 1;
-constexpr std::array<std::array<u32, 2>, 5> MapSides{
-    {{2048, 4096}, {2048, 2048}, {1024, 2048}, {1024, 2048}, {4096, 8192}}};
+constexpr std::array<std::array<u32, 2>, 6> MapSides{
+    {{2048, 4096}, {2048, 2048}, {1024, 2048}, {1024, 2048}, {4096, 8192}, {4096, 8192}}};
 u32 g_array_size = MapSides[0][0];
 u32 g_last_size = MapSides[0][1];
 // With shadows off the maps stay clear: every point is lit.

@@ -583,11 +583,11 @@ constexpr int TextureStreamingListWidth = 280;
 // driver's budget, as Auto does.
 constexpr std::array<u32, 13> TextureStreamingSizes{1024,  1536,  2048,  3072,  4096,  6144, 8192,
                                                     10240, 11264, 12288, 16384, 24576, 32768};
-constexpr std::array<const wchar_t*, 5> ShadowChoices{L"Max", L"PS4 Original", L"Medium", L"Low",
-                                                      L"Off"};
-constexpr std::array ShadowQualities{Settings::Quality::Max, Settings::Quality::Original,
-                                     Settings::Quality::Medium, Settings::Quality::Low,
-                                     Settings::Quality::Off};
+constexpr std::array<const wchar_t*, 6> ShadowChoices{L"Max",    L"High", L"PS4 Original",
+                                                      L"Medium", L"Low",  L"Off"};
+constexpr std::array ShadowQualities{Settings::Quality::Max,      Settings::Quality::High,
+                                     Settings::Quality::Original, Settings::Quality::Medium,
+                                     Settings::Quality::Low,      Settings::Quality::Off};
 constexpr std::array<const wchar_t*, 3> FogChoices{L"PS4 Original", L"Medium", L"Low"};
 constexpr std::array<const wchar_t*, 2> SwitchChoices{L"On", L"Off"};
 // Ambient occlusion and motion blur offer three qualities each, in the order of their choices.
@@ -1565,7 +1565,7 @@ void ReadChoice(HWND combo, const std::array<Value, Count>& values, Value& value
 
 // A value the choices lack shows as the choice the renderer draws it as.
 void ShowGraphics(const Dialog& dialog, const Settings::Graphics& graphics) {
-    Select(Item(dialog, IdShadows), IndexOf(ShadowQualities, graphics.shadows, 1));
+    Select(Item(dialog, IdShadows), IndexOf(ShadowQualities, graphics.shadows, 2));
     Select(Item(dialog, IdFog),
            std::min(static_cast<int>(graphics.fog), static_cast<int>(FogChoices.size()) - 1));
     Select(Item(dialog, IdFogShadows), graphics.fog_shadows ? 0 : 1);
