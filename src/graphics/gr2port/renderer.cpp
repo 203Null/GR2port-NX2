@@ -1672,12 +1672,13 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
     // Frame generation moves the picture without the HUD: the back buffer before the HUD's first
     // run on it, which the later runs that are not the HUD's draw into too.
     const u32 hud = generated ? Ui::HudRun(header, packet.data) : Scene::MaxUiRuns;
-    Ui::Record(cmd, header, packet.data, packet.address, scene_slots[packet.slot].buffer, offset, 0, hud);
+    Ui::Record(cmd, header, packet.data, packet.address, scene_slots[packet.slot].buffer, offset, 0,
+               hud);
     if (generated) {
         FrameGeneration::CopyHudless(cmd, Ui::TargetImage(header.ui.picture),
                                      Ui::TargetExtent(header.ui.picture));
-        Ui::Record(cmd, header, packet.data, packet.address, scene_slots[packet.slot].buffer, offset, hud,
-                   Scene::MaxUiRuns, FrameGeneration::Hudless());
+        Ui::Record(cmd, header, packet.data, packet.address, scene_slots[packet.slot].buffer,
+                   offset, hud, Scene::MaxUiRuns, FrameGeneration::Hudless());
     }
     Photo::Record(*memory, cmd, header, slot_index);
     Screenshot::Record(*memory, cmd, header, slot_index);
