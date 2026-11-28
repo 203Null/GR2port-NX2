@@ -819,9 +819,21 @@ std::atomic<u64> g_saves{0};
 std::mutex g_records_mutex;
 std::map<std::string, std::vector<u8>, std::less<>> g_records;
 
-// The scale of a plate's width on the canvas, 1 where the screen drawing keeps its 16:9 shape.
+// The scale of a plate's width on the canvas. Where the screen drawing keeps its 16:9 shape the fit
+// squeezes the canvas, and its texts, but not the plates, drawn in perspective with the screen's
+// shape; on a screen taller than 16:9 the texts then spread by its inverse to stay on them.
 float PlateScale() {
-    return Ui::FitsScreen() ? 1.0f : g_plate_scale;
+    return Ui::FitsScreen() ? std::max(1.0f, g_plate_scale) : g_plate_scale;
+}
+
+// As PlateScale, a plate's height on the canvas: 1 where the game stretches its canvas.
+float PlateHeightScale() {
+    return Ui::FitsScreen() ? std::max(1.0f, g_plate_scale) : 1.0f;
+}
+
+// A canvas height spread about the canvas's middle by PlateHeightScale.
+float PlateY(float y) {
+    return 0.5f * CanvasHeight + (y - 0.5f * CanvasHeight) * PlateHeightScale();
 }
 
 VAddr Object(const OwnRow& row) {
@@ -972,7 +984,7 @@ void PlaceTexts(const OwnRow& row) {
         if (text == 0) {
             continue;
         }
-        Write<float>(text + TextCanvasY, Read<float>(text + TextCanvasY) - ValueRise);
+        Write<float>(text + TextCanvasY, PlateY(Read<float>(text + TextCanvasY) - ValueRise));
         if ((i == 0) != selected) {
             Write<u8>(text + TextShown, 0);
         }
@@ -981,6 +993,7 @@ void PlaceTexts(const OwnRow& row) {
         const float middle = 0.5f * CanvasWidth + row.place.world[12] * UnitPixels;
         Write<float>(caption + TextCanvasX,
                      middle + (Read<float>(caption + TextCanvasX) - middle) * PlateScale());
+        Write<float>(caption + TextCanvasY, PlateY(Read<float>(caption + TextCanvasY)));
     }
 }
 
@@ -1445,8 +1458,8 @@ void ShowBar() {
     g_thumb_time = now;
     const Node& first = g_slots.front().place;
     const Node& last = g_slots.back().place;
-    const float top = 0.5f * CanvasHeight - first.world[13] * UnitPixels - BarAbove;
-    const float bottom = 0.5f * CanvasHeight - last.world[13] * UnitPixels + BarBelow;
+    const float top = PlateY(0.5f * CanvasHeight - first.world[13] * UnitPixels - BarAbove);
+    const float bottom = PlateY(0.5f * CanvasHeight - last.world[13] * UnitPixels + BarBelow);
     const float thumb = std::max(MinThumb, (bottom - top) * shown / count);
     const float thumb_top = top + (bottom - top - thumb) * g_thumb;
     UiCapture::SetScrollBar({
