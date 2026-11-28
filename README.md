@@ -115,7 +115,7 @@ Generally, a GPU with **Vulkan 1.3** support is required. For NVIDIA GPUs, a GPU
 
 | Button | Function |
 |-------------|-------------|
-F10 | FPS Counter
+F10 | FPS Counter (press repeatedly to cycle through off, small, medium, large font size)
 Ctrl+F10 | Video Debug Info
 F11 | Fullscreen
 F1 | Trophy list
