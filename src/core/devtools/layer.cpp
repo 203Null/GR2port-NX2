@@ -4,6 +4,8 @@
 
 #include "layer.h"
 
+#include <array>
+
 #include <SDL3/SDL_events.h>
 #include <imgui.h>
 
@@ -28,6 +30,9 @@ using namespace ::Core::Devtools;
 using L = ::Core::Devtools::Layer;
 
 static bool show_simple_fps = false;
+// The F10 counter's font: small, medium or large, the scales of FpsScales.
+static u32 fps_size = 0;
+static constexpr std::array<float, 3> FpsScales{1.0f, 1.5f, 2.0f};
 static bool visibility_toggled = false;
 static bool fps_pinned = false;
 static bool show_quit_window = false;
@@ -218,6 +223,7 @@ void L::Draw() {
                 fps_pinned = true;
                 visibility_toggled = false;
             }
+            SetWindowFontScale(FpsScales[fps_size]);
             if (GetCurrentContext()->MovingWindow == GetCurrentWindowRead() &&
                 IsMouseDragging(ImGuiMouseButton_Left)) {
                 fps_pinned = false;
@@ -303,13 +309,22 @@ void TextCentered(const std::string& text) {
     Text("%s", text.c_str());
 }
 
+// Off, then the counter in small, medium and large font, then off again.
 void ToggleSimpleFps() {
-    show_simple_fps = !show_simple_fps;
+    if (!show_simple_fps) {
+        show_simple_fps = true;
+        fps_size = 0;
+    } else if (fps_size + 1 < FpsScales.size()) {
+        fps_size++;
+    } else {
+        show_simple_fps = false;
+    }
     visibility_toggled = true;
 }
 
 void SetSimpleFps(bool enabled) {
     show_simple_fps = enabled;
+    fps_size = 0;
     visibility_toggled = true;
 }
 
