@@ -43,6 +43,9 @@
 #elif defined(__APPLE__)
 #include <sys/sysctl.h>
 #include "launcher/launcher.h"
+#elif defined(__ANDROID__)
+// SDL's Java side starts the game at SDL_main, the name this gives main.
+#include <SDL3/SDL_main.h>
 #elif defined(__linux__)
 #include "launcher/launcher.h"
 #endif
@@ -251,9 +254,10 @@ int main(int argc, char* argv[]) {
     }
     PromptPacks::InstallBundled();
 
-#if defined(ENABLE_RECOMPILED_MODE) && !defined(ARCH_X86_64)
+#if defined(ENABLE_RECOMPILED_MODE) && !defined(ARCH_X86_64) && !defined(__ANDROID__)
     // The libraries of recompiled mode, made from the game on this machine before the launcher
-    // opens: the first time, for another generator and for new hook code.
+    // opens: the first time, for another generator and for new hook code. Android has no
+    // compiler; a desktop makes its libraries.
     if (const std::optional<Core::Recompiled::Build::Job> job = Core::Recompiled::Build::Needed()) {
         if (!Gr2Port::Launcher::Recompile(*job)) {
             return 0;
@@ -261,7 +265,7 @@ int main(int argc, char* argv[]) {
     }
 #endif
 
-#if defined(_WIN32) || defined(__linux__) || defined(__APPLE__)
+#if (defined(_WIN32) || defined(__linux__) || defined(__APPLE__)) && !defined(__ANDROID__)
     if (!noLauncher && !IPC::Instance().IsEnabled() && !Gr2Port::Launcher::Run()) {
         return 0;
     }

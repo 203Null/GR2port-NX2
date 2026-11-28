@@ -9,7 +9,6 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED True)
 
 if(APPLE)
-    list(APPEND ADDITIONAL_LANGUAGES OBJC)
     # Minimum OS version for KosmicKrisp
     set(CMAKE_OSX_DEPLOYMENT_TARGET 26.0 CACHE STRING "")
 endif()
@@ -18,7 +17,30 @@ if (NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
 endif()
 
-project(GR2port CXX C ASM ${ADDITIONAL_LANGUAGES})
+project(GR2port CXX C ASM)
+
+# Objective-C for the macOS sources. Before project() APPLE names the machine that builds, which
+# an Android build made on a Mac shares; from here it names the target.
+if(APPLE)
+    enable_language(OBJC)
+endif()
+
+# A cross build (Android) runs the code generators of a build for the machine that builds:
+# GR2PORT_HOST_BUILD names that build's folder, whose glslang, spirv-opt, protoc and font embedder
+# come from the same sources as this build's.
+if (CMAKE_CROSSCOMPILING)
+    set(GR2PORT_HOST_BUILD "" CACHE PATH "A build of GR2port for the machine that builds")
+    set(GR2PORT_HOST_GLSLANG "${GR2PORT_HOST_BUILD}/externals/glslang/StandAlone/glslang")
+    set(GR2PORT_HOST_SPIRV_OPT "${GR2PORT_HOST_BUILD}/externals/spirv-tools/tools/spirv-opt")
+    set(GR2PORT_HOST_PROTOC "${GR2PORT_HOST_BUILD}/externals/protobuf/protoc")
+    set(GR2PORT_HOST_FONT_EMBED "${GR2PORT_HOST_BUILD}/src/imgui/renderer/Dear_ImGui_FontEmbed")
+    foreach(tool ${GR2PORT_HOST_GLSLANG} ${GR2PORT_HOST_SPIRV_OPT} ${GR2PORT_HOST_PROTOC}
+            ${GR2PORT_HOST_FONT_EMBED})
+        if (NOT EXISTS ${tool})
+            message(FATAL_ERROR "A cross build needs GR2PORT_HOST_BUILD, with ${tool}")
+        endif()
+    endforeach()
+endif()
 
 include(FetchContent)
 
@@ -1087,11 +1109,16 @@ set(EMULATOR src/GR2port.cpp
 # shadNet protobuf generation
 set(SHADNET_PROTO_OUT "${CMAKE_CURRENT_BINARY_DIR}/shadnet_proto_gen")
 file(MAKE_DIRECTORY "${SHADNET_PROTO_OUT}")
+if (CMAKE_CROSSCOMPILING)
+    set(GR2PORT_PROTOC ${GR2PORT_HOST_PROTOC})
+else()
+    set(GR2PORT_PROTOC protobuf::protoc)
+endif()
 add_custom_command(
     OUTPUT
         "${SHADNET_PROTO_OUT}/shadnet.pb.cc"
         "${SHADNET_PROTO_OUT}/shadnet.pb.h"
-    COMMAND protobuf::protoc
+    COMMAND ${GR2PORT_PROTOC}
         "--proto_path=${CMAKE_CURRENT_SOURCE_DIR}/src/shadnet"
         "--cpp_out=${SHADNET_PROTO_OUT}"
         "${CMAKE_CURRENT_SOURCE_DIR}/src/shadnet/shadnet.proto"
@@ -1113,7 +1140,7 @@ endif()
 
 if(NOT ENABLE_TESTS)
 
-add_executable(gr2port
+set(GR2PORT_SOURCES
     ${AUDIO_CORE}
     ${IMGUI}
     ${INPUT}
@@ -1124,6 +1151,13 @@ add_executable(gr2port
     ${SHADNET}
     src/main.cpp
 )
+if (ANDROID)
+    # SDL's Java side loads the game as libmain.so and calls its SDL_main.
+    add_library(gr2port SHARED ${GR2PORT_SOURCES})
+    set_target_properties(gr2port PROPERTIES OUTPUT_NAME main)
+else()
+    add_executable(gr2port ${GR2PORT_SOURCES})
+endif()
 
 create_target_directory_groups(gr2port)
 

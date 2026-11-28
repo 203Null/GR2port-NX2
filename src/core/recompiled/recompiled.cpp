@@ -112,17 +112,18 @@ RecompiledFiberStart:
     callq *%r13
     ud2
 )");
-#elif defined(ENABLE_RECOMPILED_MODE) && defined(__APPLE__) && defined(__aarch64__)
+#elif defined(ENABLE_RECOMPILED_MODE) && defined(__aarch64__)
 // Saves the callee-saved registers (x19-x30 and d8-d15, 160 bytes) on the calling stack, stores
-// its pointer in *save, and goes on with the registers saved on the stack at load.
-extern "C" void RecompiledSwitchStack(void** save, void* load);
+// its pointer in *save, and goes on with the registers saved on the stack at load. The asm labels
+// name both functions the same on Mach-O, which prefixes C names with _, and on ELF.
+extern "C" void RecompiledSwitchStack(void** save, void* load) asm("RecompiledSwitchStack");
 // A fiber's first code on its own stack: calls entry (x20) with arg (x19).
-extern "C" void RecompiledFiberStart();
+extern "C" void RecompiledFiberStart() asm("RecompiledFiberStart");
 asm(R"(
 .text
 .p2align 2
-.globl _RecompiledSwitchStack
-_RecompiledSwitchStack:
+.globl RecompiledSwitchStack
+RecompiledSwitchStack:
     sub sp, sp, #160
     stp x19, x20, [sp, #0]
     stp x21, x22, [sp, #16]
@@ -150,8 +151,8 @@ _RecompiledSwitchStack:
     add sp, sp, #160
     ret
 
-.globl _RecompiledFiberStart
-_RecompiledFiberStart:
+.globl RecompiledFiberStart
+RecompiledFiberStart:
     mov x0, x19
     blr x20
     brk #1

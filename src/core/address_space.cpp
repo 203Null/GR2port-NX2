@@ -56,7 +56,11 @@ constexpr VAddr USER_MIN = 0x7000000000ULL;
 constexpr VAddr SYSTEM_RESERVED_MAX = LayoutOffset + 0xFFFFFFFFFULL;
 constexpr VAddr USER_MIN = LayoutOffset + 0x1000000000ULL;
 #endif
-#if defined(__linux__)
+#if defined(__ANDROID__)
+// A 64 GiB user area, which the game leaves empty, keeps the guest's space at 128 GiB of the 512
+// GiB that a 39-bit address space holds.
+constexpr VAddr USER_MAX = LayoutOffset + 0x1FFFFFFFFFULL;
+#elif defined(__linux__)
 // Linux maps the GR2port executable around here, so limit the user maximum
 constexpr VAddr USER_MAX = 0x54FFFFFFFFFFULL;
 #elif defined(__FreeBSD__)
@@ -765,6 +769,20 @@ struct AddressSpace::Impl {
             throw std::bad_alloc{};
         }
         system_managed_base = reinterpret_cast<u8*>(SYSTEM_MANAGED_MIN);
+        system_reserved_base = reinterpret_cast<u8*>(SYSTEM_RESERVED_MIN);
+        user_base = reinterpret_cast<u8*>(USER_MIN);
+#elif defined(__ANDROID__)
+        // The raised layout's place, as one range. MAP_FIXED_NOREPLACE fails where the host has a
+        // mapping already, which MAP_FIXED would replace.
+        const auto virtual_base = static_cast<u8*>(
+            mmap(reinterpret_cast<void*>(SYSTEM_MANAGED_MIN), virtual_size, protection_flags,
+                 (map_flags & ~MAP_FIXED) | MAP_FIXED_NOREPLACE, -1, 0));
+        if (virtual_base != reinterpret_cast<u8*>(SYSTEM_MANAGED_MIN)) {
+            LOG_CRITICAL(Kernel_Vmm, "The guest's addresses from {:#x}, {:#x} bytes, are taken: {}",
+                         SYSTEM_MANAGED_MIN, virtual_size, strerror(errno));
+            throw std::bad_alloc{};
+        }
+        system_managed_base = virtual_base;
         system_reserved_base = reinterpret_cast<u8*>(SYSTEM_RESERVED_MIN);
         user_base = reinterpret_cast<u8*>(USER_MIN);
 #else

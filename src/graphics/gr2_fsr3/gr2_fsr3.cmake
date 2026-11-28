@@ -177,7 +177,9 @@ if (ENABLE_GR2_FSR3)
     set_target_properties(gr2_ffx_fsr4_lite gr2_fsr4_bridge PROPERTIES C_STANDARD 11)
 
     # Helper shaders, compiled like the host shaders.
-    if (TARGET glslang-standalone)
+    if (CMAKE_CROSSCOMPILING)
+        set(GR2_FSR3_GLSLANG ${GR2PORT_HOST_GLSLANG})
+    elseif (TARGET glslang-standalone)
         set(GR2_FSR3_GLSLANG glslang-standalone)
     elseif (TARGET glslang::glslang-standalone)
         set(GR2_FSR3_GLSLANG glslang::glslang-standalone)
@@ -249,8 +251,9 @@ if (ENABLE_GR2_FSR3)
         ${GR2_FSR3_DIR}/xess_vulkan.h)
     # The NGX headers and NGX's static library of the DLSS SDK 310.9.16, which loads the driver's NGX
     # core; the DLSS library loads at run time from the dlss folder of the user folder. NVIDIA
-    # ships NGX for Windows and Linux on x86-64: on macOS dlss_ngx.h's empty functions stand in.
-    if (NOT APPLE)
+    # ships NGX for Windows and Linux on x86-64: on macOS and Android dlss_ngx.h's empty functions
+    # stand in.
+    if (NOT APPLE AND NOT ANDROID)
         target_sources(gr2port PRIVATE ${GR2_FSR3_DIR}/dlss_ngx.cpp)
         set(GR2_DLSS_ROOT ${PROJECT_SOURCE_DIR}/third_party/dlss)
         target_include_directories(gr2port PRIVATE ${GR2_DLSS_ROOT}/include)

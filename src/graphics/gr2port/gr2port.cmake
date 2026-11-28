@@ -211,7 +211,11 @@ target_sources(gr2port PRIVATE
 # The renderer's shaders: glslang compiles each to a SPIR-V module, spirv-opt optimises the module
 # for speed, and the module's words become a header. A driver's compiler can take minutes over
 # a module glslang leaves as it is.
-if (TARGET glslang-standalone)
+set(GR2PORT_SPIRV_OPT spirv-opt)
+if (CMAKE_CROSSCOMPILING)
+    set(GR2PORT_GLSLANG ${GR2PORT_HOST_GLSLANG})
+    set(GR2PORT_SPIRV_OPT ${GR2PORT_HOST_SPIRV_OPT})
+elseif (TARGET glslang-standalone)
     set(GR2PORT_GLSLANG glslang-standalone)
 elseif (TARGET glslang::glslang-standalone)
     set(GR2PORT_GLSLANG glslang::glslang-standalone)
@@ -233,10 +237,10 @@ function(gr2port_add_shader FILENAME SHADER_NAME)
         COMMAND ${GR2PORT_GLSLANG} --target-env vulkan1.3 ${ARGN}
                 -o ${SPIRV_FILE} --depfile ${DEPFILE}
                 ${GR2PORT_DIR}/shaders/${FILENAME}
-        COMMAND spirv-opt -O ${SPIRV_FILE} -o ${SPIRV_FILE}
+        COMMAND ${GR2PORT_SPIRV_OPT} -O ${SPIRV_FILE} -o ${SPIRV_FILE}
         COMMAND ${CMAKE_COMMAND} "-DSPIRV_FILE=${SPIRV_FILE}" "-DHEADER_FILE=${HEADER_FILE}"
                 "-DSYMBOL=${SYMBOL}" -P ${GR2PORT_HEADER_SCRIPT}
-        DEPENDS ${GR2PORT_GLSLANG} spirv-opt ${GR2PORT_DIR}/shaders/${FILENAME}
+        DEPENDS ${GR2PORT_GLSLANG} ${GR2PORT_SPIRV_OPT} ${GR2PORT_DIR}/shaders/${FILENAME}
                 ${GR2PORT_HEADER_SCRIPT}
         DEPFILE ${DEPFILE}
         BYPRODUCTS ${DEPFILE}

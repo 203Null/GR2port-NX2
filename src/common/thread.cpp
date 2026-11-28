@@ -424,11 +424,19 @@ bool SetCurrentThreadAffinityMask(u64 mask) {
             CPU_SET(cpu, &set);
         }
     }
+#ifdef __ANDROID__
+    // Bionic has no pthread_setaffinity_np; thread 0 is the calling thread.
+    if (sched_setaffinity(0, sizeof(set), &set) != 0) {
+        LOG_WARNING(Common, "sched_setaffinity({:#x}) failed: errno={}", mask, errno);
+        return false;
+    }
+#else
     const int rc = pthread_setaffinity_np(pthread_self(), sizeof(set), &set);
     if (rc != 0) {
         LOG_WARNING(Common, "pthread_setaffinity_np({:#x}) failed: errno={}", mask, rc);
         return false;
     }
+#endif
     return true;
 #else
     return false;

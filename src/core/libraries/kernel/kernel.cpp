@@ -33,6 +33,8 @@
 
 #ifdef _WIN64
 #include <Rpc.h>
+#elif defined(__ANDROID__)
+#include <stdlib.h>
 #else
 #include <uuid/uuid.h>
 #endif
@@ -184,6 +186,12 @@ s32 PS4_SYSV_ABI sceKernelUuidCreate(OrbisKernelUuid* orbisUuid) {
     if (UuidCreate(&uuid) != RPC_S_OK) {
         return ORBIS_KERNEL_ERROR_EFAULT;
     }
+#elif defined(__ANDROID__)
+    // Android has no libuuid: a random (version 4) UUID, the kind uuid_generate makes.
+    u8 uuid[16];
+    arc4random_buf(uuid, sizeof(uuid));
+    uuid[6] = (uuid[6] & 0x0f) | 0x40;
+    uuid[8] = (uuid[8] & 0x3f) | 0x80;
 #else
     uuid_t uuid;
     uuid_generate(uuid);

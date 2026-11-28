@@ -8,6 +8,7 @@
 #ifdef _WIN32
 #include "common/ntapi.h"
 #else
+#include <bit>
 #include <csignal>
 #include <pthread.h>
 #ifdef __APPLE__
@@ -721,7 +722,8 @@ void InterruptPthreadForCancellation(Pthread* thread) noexcept {
         LOG_ERROR(Lib_Kernel, "Failed to deliver pthread cancellation APC: {:#x}", result);
     }
 #else
-    const auto native_thread = reinterpret_cast<pthread_t>(thread->native_thr->GetHandle());
+    // pthread_t is a pointer on macOS and an integer on Linux and Android.
+    const auto native_thread = std::bit_cast<pthread_t>(thread->native_thr->GetHandle());
     const int result = pthread_kill(native_thread, HostPthreadCancelSignal());
     if (result != 0) {
         LOG_ERROR(Lib_Kernel, "Failed to deliver pthread cancellation signal: {}", result);
@@ -989,7 +991,7 @@ void Pthread::WakeForSignal() {
                                  ExceptionHandler, nullptr, nullptr, nullptr);
     ASSERT(res == 0);
 #else
-    pthread_kill(reinterpret_cast<pthread_t>(native_thr->GetHandle()), SIGUSR1);
+    pthread_kill(std::bit_cast<pthread_t>(native_thr->GetHandle()), SIGUSR1);
 #endif
 }
 
@@ -1250,7 +1252,7 @@ int PS4_SYSV_ABI posix_pthread_suspend_user_context_np(PthreadT thread) {
     }
 #else
     if (thread->native_thr && thread != g_curthread) {
-        pthread_t pthr = reinterpret_cast<pthread_t>(thread->native_thr->GetHandle());
+        pthread_t pthr = std::bit_cast<pthread_t>(thread->native_thr->GetHandle());
         if (pthr) {
             pthread_kill(pthr, SIGSLEEP);
             for (int i = 0; i < 1000 && !thread->is_suspended_in_signal; ++i) {
@@ -1291,7 +1293,7 @@ int PS4_SYSV_ABI posix_pthread_resume_user_context_np(PthreadT thread) {
     }
 #else
     if (thread->native_thr && thread != g_curthread) {
-        pthread_t pthr = reinterpret_cast<pthread_t>(thread->native_thr->GetHandle());
+        pthread_t pthr = std::bit_cast<pthread_t>(thread->native_thr->GetHandle());
         if (pthr) {
             pthread_kill(pthr, SIGSLEEP);
         }
