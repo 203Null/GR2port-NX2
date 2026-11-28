@@ -9,6 +9,7 @@
 #include "common/logging/log.h"
 #include "core/recompiled/recompiled.h"
 #include "graphics/gr2port/hooks.h"
+#include "graphics/gr2port/hud_items.h"
 #include "graphics/gr2port/ui_items.h"
 #include "graphics/gr2port/ui_items_internal.h"
 
@@ -59,6 +60,7 @@ u32 g_arena_used = 0;
 bool g_started = false;
 VAddr g_target = 0;
 bool g_kept = false;
+bool g_hud = false;
 VAddr g_vtable = 0;
 std::vector<Kind> g_kinds;
 u32 g_unknown_logged = 0;
@@ -133,6 +135,7 @@ void PS4_SYSV_ABI OnResolve(u32, const Hooks::Registers* registers, u64) {
 
 void Add(Draw draw) {
     draw.kept = g_kept;
+    draw.hud = g_hud;
     draw.item = g_vtable;
     g_draws.push_back(draw);
 }
@@ -209,6 +212,7 @@ void RunItem(VAddr item, bool kept) {
     Begin(PoolOf(item));
     const VAddr vtable = Load<VAddr>(item);
     g_kept = kept;
+    g_hud = HudItems::Holds(item);
     g_vtable = vtable;
     const size_t first = g_draws.size();
     const auto kind = std::ranges::lower_bound(g_kinds, vtable, {}, &Kind::vtable);
@@ -227,6 +231,7 @@ void RunItem(VAddr item, bool kept) {
     }
     Settle(first);
     g_kept = false;
+    g_hud = false;
     g_vtable = 0;
 }
 

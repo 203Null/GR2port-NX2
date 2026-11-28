@@ -1560,10 +1560,6 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
         if (world.width != 0) {
             Look::RecordComposite(cmd, packet.address, world, Ui::WorldGain() ? hdr_peak : 0.0f);
             Ui::EndWorld(cmd);
-            // Frame generation moves the world without the screen drawing.
-            if (generated && header.ui.world == header.ui.picture) {
-                FrameGeneration::CopyHudless(cmd, Ui::TargetImage(header.ui.picture), world);
-            }
         }
         PassTimes::Mark(cmd, PassTimes::Pass::Composite);
     } else if (timestamps) {
@@ -1574,7 +1570,16 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
         }
     }
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Ui);
-    Ui::Record(cmd, header, packet.data, packet.address, scene_ring.buffer, offset);
+    // Frame generation moves the picture without the HUD: the back buffer before the HUD's first
+    // run on it, which the later runs that are not the HUD's draw into too.
+    const u32 hud = generated ? Ui::HudRun(header, packet.data) : Scene::MaxUiRuns;
+    Ui::Record(cmd, header, packet.data, packet.address, scene_ring.buffer, offset, 0, hud);
+    if (generated) {
+        FrameGeneration::CopyHudless(cmd, Ui::TargetImage(header.ui.picture),
+                                     Ui::TargetExtent(header.ui.picture));
+        Ui::Record(cmd, header, packet.data, packet.address, scene_ring.buffer, offset, hud,
+                   Scene::MaxUiRuns, FrameGeneration::Hudless());
+    }
     Photo::Record(*memory, cmd, header, slot_index);
     Screenshot::Record(*memory, cmd, header, slot_index);
     ImGuiRelay::Update(cmd, frame, frame - FramesInFlight);
@@ -1586,7 +1591,8 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::FrameGeneration);
         const bool made = FrameGeneration::Record(
             cmd, frame, frame - FramesInFlight, depth.image, Velocity::MotionImage(),
-            Ui::TargetImage(header.ui.picture), Ui::TargetExtent(header.ui.picture));
+            Ui::TargetImage(header.ui.picture), Ui::TargetExtent(header.ui.picture),
+            header.ui.only == 0 && header.ui.world == header.ui.picture);
         RecordWindow(cmd, header, *generated, made);
         ImageBarrier(d, cmd, swapchain->Image(*generated), vk::ImageLayout::eColorAttachmentOptimal,
                      vk::ImageLayout::ePresentSrcKHR,

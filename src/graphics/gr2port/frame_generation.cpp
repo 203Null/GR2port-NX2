@@ -73,15 +73,20 @@ FfxVkPortableFrameGenerationContext* g_context = nullptr;
 FfxVkPortableFrameGenerationCreateInfo g_create{};
 vk::Extent2D g_render;
 vk::Extent2D g_picture;
-// The back buffer as the composite left it, without the screen drawing.
+// The back buffer without the HUD.
 Image g_hudless;
+// What frame generation reads for a frame whose back buffer holds no world of its own: no motion,
+// and a depth at the far plane, as the version reads depth.
+Image g_still_motion;
+Image g_still_depth;
+bool g_still_cleared = false;
 // The generated picture.
 Image g_output;
 u32 g_frame_rate = 30;
 u64 g_frame_id = 0;
 // The next frame starts the history again.
 bool g_reset = true;
-// This frame's world was copied.
+// This frame's picture without the HUD was copied.
 bool g_copied = false;
 // Whether the last frame took a generated present, as the log last said.
 std::optional<bool> g_logged_presents;
@@ -121,6 +126,8 @@ void Free() {
     g_memory->Destroy(g_depth);
     g_memory->Destroy(g_hudless);
     g_memory->Destroy(g_output);
+    g_memory->Destroy(g_still_motion);
+    g_memory->Destroy(g_still_depth);
 }
 
 // Makes FSR 3.1.6's context and its depth for a scene of render and a picture of picture.
@@ -196,16 +203,28 @@ bool Make(vk::Extent2D render, vk::Extent2D picture) {
     if (!g_fsr316 && !MakeFsr314(render, picture)) {
         return false;
     }
-    g_hudless = g_memory->CreateImage(Ui::TargetFormat, picture,
-                                      vk::ImageUsageFlagBits::eSampled |
-                                          vk::ImageUsageFlagBits::eTransferSrc |
-                                          vk::ImageUsageFlagBits::eTransferDst,
-                                      vk::ImageAspectFlagBits::eColor);
+    g_hudless = g_memory->CreateImage(
+        Ui::TargetFormat, picture,
+        vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled |
+            vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eTransferDst,
+        vk::ImageAspectFlagBits::eColor);
     g_output =
         g_memory->CreateImage(Ui::TargetFormat, picture,
                               vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eStorage,
                               vk::ImageAspectFlagBits::eColor);
-    if (!g_hudless.image || !g_output.image || (g_fsr316 && !g_depth.image)) {
+    constexpr vk::ImageUsageFlags StillUsage = vk::ImageUsageFlagBits::eSampled |
+                                               vk::ImageUsageFlagBits::eStorage |
+                                               vk::ImageUsageFlagBits::eTransferDst;
+    g_still_motion =
+        g_memory->CreateImage(MotionFormat, render, StillUsage, vk::ImageAspectFlagBits::eColor);
+    g_still_depth = g_fsr316 ? g_memory->CreateImage(Fsr316DepthFormat, render, StillUsage,
+                                                     vk::ImageAspectFlagBits::eColor)
+                             : g_memory->CreateImage(DepthFormat, render,
+                                                     vk::ImageUsageFlagBits::eSampled |
+                                                         vk::ImageUsageFlagBits::eTransferDst,
+                                                     vk::ImageAspectFlagBits::eDepth);
+    if (!g_hudless.image || !g_output.image || (g_fsr316 && !g_depth.image) ||
+        !g_still_motion.image || !g_still_depth.image) {
         LOG_ERROR(Render_Vulkan, "GR2port frame generation: no images for a {}x{} picture",
                   picture.width, picture.height);
         Free();
@@ -215,6 +234,7 @@ bool Make(vk::Extent2D render, vk::Extent2D picture) {
     g_picture = picture;
     g_reset = true;
     g_copied = false;
+    g_still_cleared = false;
     g_logged_issues = 0;
     g_failed_logged = false;
     LOG_INFO(Render_Vulkan, "GR2port frame generation: FSR {} {}x{} -> {}x{}, made in {} ms",
@@ -273,10 +293,44 @@ bool MakeDepthPass(const Device& device) {
     return static_cast<bool>(g_depth_pass.pipeline);
 }
 
+// Outside rendering: clears the still motion and depth.
+void ClearStill(vk::CommandBuffer cmd) {
+    const auto& dl = g_device->dispatch;
+    constexpr auto Clear = vk::PipelineStageFlagBits2::eClear;
+    constexpr auto Compute = vk::PipelineStageFlagBits2::eComputeShader;
+    constexpr auto Write = vk::AccessFlagBits2::eTransferWrite;
+    constexpr auto TransferDst = vk::ImageLayout::eTransferDstOptimal;
+    constexpr vk::ImageSubresourceRange ColorRange{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
+    ImageBarrier(*g_device, cmd, g_still_motion.image, vk::ImageLayout::eUndefined,
+                 vk::ImageLayout::eGeneral, Compute, vk::AccessFlagBits2::eNone, Clear, Write);
+    cmd.clearColorImage(g_still_motion.image, vk::ImageLayout::eGeneral,
+                        vk::ClearColorValue{std::array{0.0f, 0.0f, 0.0f, 0.0f}}, ColorRange, dl);
+    ImageBarrier(*g_device, cmd, g_still_motion.image, vk::ImageLayout::eGeneral,
+                 vk::ImageLayout::eGeneral, Clear, Write, Compute,
+                 vk::AccessFlagBits2::eShaderSampledRead | vk::AccessFlagBits2::eShaderStorageRead);
+    // FSR 3.1.6's depth is 1 at the far plane, the scene's reversed depth 0.
+    const vk::ImageAspectFlags aspect =
+        g_fsr316 ? vk::ImageAspectFlagBits::eColor : vk::ImageAspectFlagBits::eDepth;
+    ImageBarrier(*g_device, cmd, g_still_depth.image, vk::ImageLayout::eUndefined, TransferDst,
+                 Compute, vk::AccessFlagBits2::eNone, Clear, Write, aspect);
+    if (g_fsr316) {
+        cmd.clearColorImage(g_still_depth.image, TransferDst,
+                            vk::ClearColorValue{std::array{1.0f, 1.0f, 1.0f, 1.0f}}, ColorRange,
+                            dl);
+    } else {
+        cmd.clearDepthStencilImage(g_still_depth.image, TransferDst,
+                                   vk::ClearDepthStencilValue{0.0f, 0},
+                                   vk::ImageSubresourceRange{aspect, 0, 1, 0, 1}, dl);
+    }
+    ImageBarrier(*g_device, cmd, g_still_depth.image, TransferDst,
+                 vk::ImageLayout::eShaderReadOnlyOptimal, Clear, Write, Compute,
+                 vk::AccessFlagBits2::eShaderSampledRead, aspect);
+}
+
 // FSR 3.1.6's frame generation from motion and picture, and from the depth its pass first writes
-// from the scene's.
+// from the scene's. If world is false, from the still depth instead.
 bool RecordFsr316(vk::CommandBuffer cmd, vk::Image motion, vk::Image picture,
-                  const Upscaler::View& view, Upscaler::Offset jitter, bool reset) {
+                  const Upscaler::View& view, Upscaler::Offset jitter, bool reset, bool world) {
     const auto& dl = g_device->dispatch;
     constexpr auto Compute = vk::PipelineStageFlagBits2::eComputeShader;
     constexpr auto General = vk::ImageLayout::eGeneral;
@@ -285,16 +339,19 @@ bool RecordFsr316(vk::CommandBuffer cmd, vk::Image motion, vk::Image picture,
     constexpr auto Storage = vk::ImageUsageFlagBits::eStorage;
     constexpr vk::ImageUsageFlags Transfer =
         vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eTransferDst;
-    // The last frame's interpolation read the depth.
-    ImageBarrier(*g_device, cmd, g_depth.image, vk::ImageLayout::eUndefined, General, Compute,
-                 vk::AccessFlagBits2::eNone, Compute, vk::AccessFlagBits2::eShaderStorageWrite);
-    cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_depth_pass.pipeline, dl);
-    cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_depth_pass.layout, 0, g_set, {}, dl);
-    cmd.dispatch((g_render.width + GroupPixels - 1) / GroupPixels,
-                 (g_render.height + GroupPixels - 1) / GroupPixels, 1, dl);
-    ImageBarrier(*g_device, cmd, g_depth.image, General, ReadOnly, Compute,
-                 vk::AccessFlagBits2::eShaderStorageWrite, Compute,
-                 vk::AccessFlagBits2::eShaderSampledRead);
+    if (world) {
+        // The last frame's interpolation read the depth.
+        ImageBarrier(*g_device, cmd, g_depth.image, vk::ImageLayout::eUndefined, General, Compute,
+                     vk::AccessFlagBits2::eNone, Compute, vk::AccessFlagBits2::eShaderStorageWrite);
+        cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_depth_pass.pipeline, dl);
+        cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_depth_pass.layout, 0, g_set, {},
+                               dl);
+        cmd.dispatch((g_render.width + GroupPixels - 1) / GroupPixels,
+                     (g_render.height + GroupPixels - 1) / GroupPixels, 1, dl);
+        ImageBarrier(*g_device, cmd, g_depth.image, General, ReadOnly, Compute,
+                     vk::AccessFlagBits2::eShaderStorageWrite, Compute,
+                     vk::AccessFlagBits2::eShaderSampledRead);
+    }
     const auto image = [](vk::Image image, vk::Format format, vk::Extent2D extent,
                           vk::ImageLayout layout, vk::ImageUsageFlags usage) {
         return FfxVkFsr3_3_1_6FrameGenerationImage{
@@ -314,7 +371,8 @@ bool RecordFsr316(vk::CommandBuffer cmd, vk::Image motion, vk::Image picture,
         .color = color,
         .hudlessColor =
             image(g_hudless.image, Ui::TargetFormat, g_picture, ReadOnly, Sampled | Transfer),
-        .depth = image(g_depth.image, Fsr316DepthFormat, g_render, ReadOnly, Sampled | Storage),
+        .depth = image(world ? g_depth.image : g_still_depth.image, Fsr316DepthFormat, g_render,
+                       ReadOnly, Sampled | Storage),
         .motionVectors = image(motion, MotionFormat, g_render, General, Sampled | Storage),
         .renderWidth = g_render.width,
         .renderHeight = g_render.height,
@@ -602,8 +660,12 @@ void CopyHudless(vk::CommandBuffer cmd, vk::Image picture, vk::Extent2D extent) 
     g_copied = true;
 }
 
+const Image* Hudless() {
+    return g_copied ? &g_hudless : nullptr;
+}
+
 bool Record(vk::CommandBuffer cmd, u64 frame, u64 completed, vk::Image depth, vk::Image motion,
-            vk::Image picture, vk::Extent2D picture_extent) {
+            vk::Image picture, vk::Extent2D picture_extent, bool world) {
     // FSR 3.1.6 lets go of the image views of the frames the GPU is done with.
     std::optional<u64> retired;
     while (!g_kept.empty() && g_kept.front().second <= completed) {
@@ -624,15 +686,22 @@ bool Record(vk::CommandBuffer cmd, u64 frame, u64 completed, vk::Image depth, vk
     constexpr auto Read = vk::AccessFlagBits2::eShaderSampledRead;
     constexpr auto Depth = vk::ImageAspectFlagBits::eDepth;
     const Upscaler::View view = Upscaler::FrameView();
-    const Upscaler::Offset jitter = Upscaler::Jitter();
-    const bool reset = g_reset || view.cut;
+    // Without a world of its own the frame keeps the last world's camera, unmoved.
+    const Upscaler::Offset jitter = world ? Upscaler::Jitter() : Upscaler::Offset{};
+    const bool reset = g_reset || (world && view.cut);
+    if (!world && !g_still_cleared) {
+        ClearStill(cmd);
+        g_still_cleared = true;
+    }
     // The passes read the depth as a compute shader's sampled image and the back buffer after the
     // screen drawing; the last frame's present read the output.
-    ImageBarrier(*g_device, cmd, depth, vk::ImageLayout::eDepthStencilReadOnlyOptimal,
-                 vk::ImageLayout::eShaderReadOnlyOptimal,
-                 vk::PipelineStageFlagBits2::eEarlyFragmentTests |
-                     vk::PipelineStageFlagBits2::eLateFragmentTests | Fragment,
-                 vk::AccessFlagBits2::eNone, Compute, Read, Depth);
+    if (world) {
+        ImageBarrier(*g_device, cmd, depth, vk::ImageLayout::eDepthStencilReadOnlyOptimal,
+                     vk::ImageLayout::eShaderReadOnlyOptimal,
+                     vk::PipelineStageFlagBits2::eEarlyFragmentTests |
+                         vk::PipelineStageFlagBits2::eLateFragmentTests | Fragment,
+                     vk::AccessFlagBits2::eNone, Compute, Read, Depth);
+    }
     ImageBarrier(*g_device, cmd, picture, vk::ImageLayout::eShaderReadOnlyOptimal,
                  vk::ImageLayout::eShaderReadOnlyOptimal,
                  vk::PipelineStageFlagBits2::eColorAttachmentOutput,
@@ -640,17 +709,22 @@ bool Record(vk::CommandBuffer cmd, u64 frame, u64 completed, vk::Image depth, vk
     ImageBarrier(*g_device, cmd, g_output.image, vk::ImageLayout::eUndefined,
                  vk::ImageLayout::eGeneral, Fragment, vk::AccessFlagBits2::eNone, Compute,
                  vk::AccessFlagBits2::eShaderStorageWrite);
+    const vk::Image moved = world ? motion : g_still_motion.image;
     const bool made = g_context_316 != nullptr
-                          ? RecordFsr316(cmd, motion, picture, view, jitter, reset)
-                          : RecordFsr314(cmd, depth, motion, picture, view, jitter, reset);
+                          ? RecordFsr316(cmd, moved, picture, view, jitter, reset, world)
+                          : RecordFsr314(cmd, world ? depth : g_still_depth.image, moved, picture,
+                                         view, jitter, reset);
     if (g_context_316 != nullptr) {
         g_kept.emplace_back(g_frame_id, frame);
     }
     g_frame_id++;
-    ImageBarrier(*g_device, cmd, depth, vk::ImageLayout::eShaderReadOnlyOptimal,
-                 vk::ImageLayout::eDepthStencilReadOnlyOptimal, Compute, vk::AccessFlagBits2::eNone,
-                 vk::PipelineStageFlagBits2::eEarlyFragmentTests | Fragment,
-                 vk::AccessFlagBits2::eDepthStencilAttachmentRead | Read, Depth);
+    if (world) {
+        ImageBarrier(*g_device, cmd, depth, vk::ImageLayout::eShaderReadOnlyOptimal,
+                     vk::ImageLayout::eDepthStencilReadOnlyOptimal, Compute,
+                     vk::AccessFlagBits2::eNone,
+                     vk::PipelineStageFlagBits2::eEarlyFragmentTests | Fragment,
+                     vk::AccessFlagBits2::eDepthStencilAttachmentRead | Read, Depth);
+    }
     // The next frame's screen drawing writes the back buffer after these reads.
     ImageBarrier(*g_device, cmd, picture, vk::ImageLayout::eShaderReadOnlyOptimal,
                  vk::ImageLayout::eShaderReadOnlyOptimal, Compute, vk::AccessFlagBits2::eNone,

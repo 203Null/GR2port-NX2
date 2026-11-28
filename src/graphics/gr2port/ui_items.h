@@ -69,6 +69,8 @@ struct Draw {
     u32 flags = 0;
     /// The draw stays while the screen drawing over the picture is hidden.
     bool kept = false;
+    /// The draw is the HUD's, which frame generation does not move.
+    bool hud = false;
     /// The item's virtual table, for the logs; 0 for ScreenDraw's own draws.
     VAddr item = 0;
 };

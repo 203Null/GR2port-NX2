@@ -33,6 +33,7 @@
 #include "graphics/gr2port/gravity_slide.h"
 #include "graphics/gr2port/hair_flutter.h"
 #include "graphics/gr2port/hooks.h"
+#include "graphics/gr2port/hud_items.h"
 #include "graphics/gr2port/hud_parts.h"
 #include "graphics/gr2port/layout_clock.h"
 #include "graphics/gr2port/loading_tip.h"
@@ -172,6 +173,10 @@ void Install(VAddr module_base) {
     UiCapture::Install(module_base);
     UiItems::Install(module_base, c, StubAreaSize);
     PhotoUi::RouteItems(module_base, c, StubAreaSize);
+    // Frame generation moves the screen drawing, but not the HUD.
+    if (Settings::Get().graphics.frame_generation) {
+        HudItems::Install(module_base, c, StubAreaSize);
+    }
     PhotoUi::Install(module_base);
     PhotoUi::WatchCamera(module_base, c, StubAreaSize);
     HudParts::Install(module_base);

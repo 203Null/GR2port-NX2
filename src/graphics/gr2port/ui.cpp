@@ -208,6 +208,38 @@ void EndTarget(vk::CommandBuffer cmd) {
     g_open_target = Scene::MaxUiTargets;
 }
 
+// Outside rendering: begins a rendering into image, which rests in ShaderReadOnlyOptimal where
+// fragment and compute shaders read it.
+void BeginImage(vk::CommandBuffer cmd, const Image& image) {
+    ImageBarrier(
+        *g_device, cmd, image.image, vk::ImageLayout::eShaderReadOnlyOptimal,
+        vk::ImageLayout::eColorAttachmentOptimal,
+        vk::PipelineStageFlagBits2::eFragmentShader | vk::PipelineStageFlagBits2::eComputeShader,
+        vk::AccessFlagBits2::eShaderSampledRead, vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+        vk::AccessFlagBits2::eColorAttachmentRead | vk::AccessFlagBits2::eColorAttachmentWrite);
+    const vk::RenderingAttachmentInfo color{
+        .imageView = image.view,
+        .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
+        .loadOp = vk::AttachmentLoadOp::eLoad,
+        .storeOp = vk::AttachmentStoreOp::eStore,
+    };
+    cmd.beginRendering({.renderArea = {{0, 0}, image.extent},
+                        .layerCount = 1,
+                        .colorAttachmentCount = 1,
+                        .pColorAttachments = &color},
+                       g_device->dispatch);
+}
+
+void EndImage(vk::CommandBuffer cmd, const Image& image) {
+    cmd.endRendering(g_device->dispatch);
+    ImageBarrier(
+        *g_device, cmd, image.image, vk::ImageLayout::eColorAttachmentOptimal,
+        vk::ImageLayout::eShaderReadOnlyOptimal, vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+        vk::AccessFlagBits2::eColorAttachmentWrite,
+        vk::PipelineStageFlagBits2::eFragmentShader | vk::PipelineStageFlagBits2::eComputeShader,
+        vk::AccessFlagBits2::eShaderSampledRead);
+}
+
 // Whether the target has its gain image, which this makes on first use.
 bool GainImage(u32 target) {
     if (!g_gains[target].image) {
@@ -719,11 +751,23 @@ void CopyTarget(vk::CommandBuffer cmd, u32 target, vk::Buffer buffer) {
                   vk::AccessFlagBits2::eShaderSampledRead);
 }
 
-void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,
-            vk::Buffer buffer, u64 offset) {
-    const auto& dl = g_device->dispatch;
+u32 HudRun(const Scene::Header& header, const u8* packet) {
     const u32 count = std::min(header.ui.runs, Scene::MaxUiRuns);
-    if (count == 0) {
+    for (u32 i = 0; i < count; i++) {
+        Scene::UiRun run;
+        std::memcpy(&run, packet + Scene::UiRunsOffset + u64{i} * sizeof(run), sizeof(run));
+        if (run.hud != 0 && run.target == header.ui.picture) {
+            return i;
+        }
+    }
+    return count;
+}
+
+void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,
+            vk::Buffer buffer, u64 offset, u32 first, u32 end, const Image* hudless) {
+    const auto& dl = g_device->dispatch;
+    const u32 count = std::min({header.ui.runs, Scene::MaxUiRuns, end});
+    if (first >= count) {
         return;
     }
     std::array<Scene::UiRun, Scene::MaxUiRuns> runs;
@@ -735,37 +779,8 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
         MarkerFit::SetFitScale(TextScale(screen, screen));
     }
     const std::array sets{Textures::Set(), g_sampler_set};
-    for (u32 i = 0; i < count; i++) {
-        const Scene::UiRun& run = runs[i];
-        if (!HasImage(header, run.target) ||
-            (header.ui.hidden != 0 && run.kept == 0 && run.target == header.ui.picture)) {
-            continue;
-        }
-        if (run.vertex >= VertexPrograms || run.pixel >= PixelPrograms ||
-            !Pairs(run.vertex, run.pixel)) {
-            continue;
-        }
-        const bool over_world = g_world_gain && run.target == header.ui.picture;
-        const Pipeline& pipeline = g_device->dynamic_blend
-                                       ? g_pairs[run.vertex * PixelPrograms + run.pixel]
-                                       : PipelineFor(run, over_world);
-        if (!pipeline.pipeline) {
-            continue;
-        }
-        if (i + 1 == header.ui.copy) {
-            if (g_open_target != Scene::MaxUiTargets) {
-                EndTarget(cmd);
-            }
-            if (!CopyPicture(cmd, run.target)) {
-                continue;
-            }
-        }
-        if (g_open_target != run.target) {
-            if (g_open_target != Scene::MaxUiTargets) {
-                EndTarget(cmd);
-            }
-            BeginTarget(cmd, run.target);
-        }
+    // Draws run into the rendering that is open.
+    const auto draw = [&](const Scene::UiRun& run, const Pipeline& pipeline, bool over_world) {
         cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline.pipeline, dl);
         if (g_device->dynamic_blend) {
             const vk::PipelineColorBlendAttachmentState blend =
@@ -830,7 +845,68 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
         const u64 commands = listed ? Scene::UiListCommandsOffset : Scene::UiCommandsOffset;
         cmd.drawIndirect(buffer, offset + commands + u64{run.first} * sizeof(Scene::VertexCommand),
                          run.count, sizeof(Scene::VertexCommand), dl);
+    };
+    const auto pipeline_for = [](const Scene::UiRun& run, bool over_world) -> const Pipeline& {
+        return g_device->dynamic_blend ? g_pairs[run.vertex * PixelPrograms + run.pixel]
+                                       : PipelineFor(run, over_world);
+    };
+    // The picture's runs that are not the HUD's, which draw into hudless too, before another target
+    // or the picture's copy changes what they read.
+    std::array<u32, Scene::MaxUiRuns> replays;
+    u32 pending = 0;
+    const auto replay = [&] {
+        if (pending == 0) {
+            return;
+        }
+        if (g_open_target != Scene::MaxUiTargets) {
+            EndTarget(cmd);
+        }
+        BeginImage(cmd, *hudless);
+        for (u32 r = 0; r < pending; r++) {
+            const Scene::UiRun& run = runs[replays[r]];
+            draw(run, pipeline_for(run, g_world_gain), g_world_gain);
+        }
+        EndImage(cmd, *hudless);
+        pending = 0;
+    };
+    for (u32 i = first; i < count; i++) {
+        const Scene::UiRun& run = runs[i];
+        if (!HasImage(header, run.target) ||
+            (header.ui.hidden != 0 && run.kept == 0 && run.target == header.ui.picture)) {
+            continue;
+        }
+        if (run.vertex >= VertexPrograms || run.pixel >= PixelPrograms ||
+            !Pairs(run.vertex, run.pixel)) {
+            continue;
+        }
+        const bool over_world = g_world_gain && run.target == header.ui.picture;
+        const Pipeline& pipeline = pipeline_for(run, over_world);
+        if (!pipeline.pipeline) {
+            continue;
+        }
+        if (i + 1 == header.ui.copy || run.target != header.ui.picture) {
+            replay();
+        }
+        if (i + 1 == header.ui.copy) {
+            if (g_open_target != Scene::MaxUiTargets) {
+                EndTarget(cmd);
+            }
+            if (!CopyPicture(cmd, run.target)) {
+                continue;
+            }
+        }
+        if (g_open_target != run.target) {
+            if (g_open_target != Scene::MaxUiTargets) {
+                EndTarget(cmd);
+            }
+            BeginTarget(cmd, run.target);
+        }
+        draw(run, pipeline, over_world);
+        if (hudless != nullptr && run.hud == 0 && run.target == header.ui.picture) {
+            replays[pending++] = i;
+        }
     }
+    replay();
     if (g_open_target != Scene::MaxUiTargets) {
         EndTarget(cmd);
     }

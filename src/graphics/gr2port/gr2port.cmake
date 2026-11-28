@@ -91,6 +91,8 @@ target_sources(gr2port PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/motion_blur.h
     ${CMAKE_CURRENT_LIST_DIR}/photo.cpp
     ${CMAKE_CURRENT_LIST_DIR}/photo.h
+    ${CMAKE_CURRENT_LIST_DIR}/hud_items.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/hud_items.h
     ${CMAKE_CURRENT_LIST_DIR}/hud_parts.cpp
     ${CMAKE_CURRENT_LIST_DIR}/hud_parts.h
     ${CMAKE_CURRENT_LIST_DIR}/photo_tilt.cpp

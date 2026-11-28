@@ -8,7 +8,8 @@
 
 namespace Gr2Port {
 class Memory;
-}
+struct Image;
+} // namespace Gr2Port
 
 // The game's screen drawing, on the render thread: an image for each of the game's targets, which
 // include its back buffers, the screen draws into them, and the frame's back buffer on the window.
@@ -56,10 +57,17 @@ vk::Image TargetImage(u32 target);
 /// After Record: copies a target's pixels to buffer, rows of 4 bytes per pixel in RGBA order.
 void CopyTarget(vk::CommandBuffer cmd, u32 target, vk::Buffer buffer);
 
-/// Outside rendering: draws the screen drawing of the packet at offset in buffer, mapped at
-/// address.
+/// The index of the screen drawing's first run of the HUD on the back buffer, or the number of runs
+/// when it draws none there.
+u32 HudRun(const Scene::Header& header, const u8* packet);
+
+/// Outside rendering: draws the runs from first up to end of the screen drawing of the packet at
+/// offset in buffer, mapped at address. If hudless is not null, the runs on the back buffer that
+/// are not the HUD's draw into it too: an image of the back buffer's size and format, in
+/// ShaderReadOnlyOptimal, which Record leaves there for fragment and compute shaders.
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,
-            vk::Buffer buffer, u64 offset);
+            vk::Buffer buffer, u64 offset, u32 first = 0, u32 end = Scene::MaxUiRuns,
+            const Image* hudless = nullptr);
 
 /// Inside the window's rendering: draws the frame's back buffer at its own shape, centred in
 /// extent. If generated is true, it draws frame generation's picture of the back buffer's size in

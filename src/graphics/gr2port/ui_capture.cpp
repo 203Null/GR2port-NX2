@@ -396,6 +396,11 @@ private:
     Scene::UiHeader& ui;
     u64 used = 0;
     bool filtered = false;
+    // The targets the HUD glow's fills cleared this frame, and whether the HUD's draws and other
+    // draws went into them after.
+    u32 glow_targets = 0;
+    bool glow_hud = false;
+    bool glow_other = false;
 };
 
 u64 Writer::Copy(VAddr from, u64 bytes) {
@@ -543,7 +548,7 @@ void Writer::AddRun(const Scene::UiRun& state) {
         Scene::UiRun& last = g_runs[ui.runs - 1];
         if (last.target == state.target && last.vertex == state.vertex &&
             last.pixel == state.pixel && last.blend == state.blend &&
-            last.topology == state.topology && last.kept == state.kept &&
+            last.topology == state.topology && last.kept == state.kept && last.hud == state.hud &&
             std::equal(std::begin(last.viewport), std::end(last.viewport),
                        std::begin(state.viewport))) {
             last.count++;
@@ -735,6 +740,17 @@ void Writer::Draw(const UiItems::Draw& item) {
     }
 
     g_frame_writes |= 1u << target;
+    // The HUD glow: a fill clears a target, widgets draw their glowing parts into it, passes blur
+    // it and a composite draws it over the picture. The composite is the HUD's when only the HUD
+    // drew into the glow.
+    const bool pass = item.vertex == Scene::UiVertexProgram::Pass;
+    if (pass && item.pixel == Scene::UiPixelProgram::Color) {
+        glow_targets |= 1u << target;
+    } else if (!pass && (glow_targets & 1u << target) != 0) {
+        (item.hud ? glow_hud : glow_other) = true;
+    }
+    const bool hud = item.hud || (pass && item.pixel == Scene::UiPixelProgram::Sprite && glow_hud &&
+                                  !glow_other);
     AddRun({
         .target = target,
         .vertex = vertex_index,
@@ -745,6 +761,7 @@ void Writer::Draw(const UiItems::Draw& item) {
         .first = ui.draws,
         .count = 1,
         .kept = item.kept ? 1u : 0u,
+        .hud = hud ? 1u : 0u,
     });
     const bool stroke = vertex_index == static_cast<u32>(Scene::UiVertexProgram::Stroke);
     SetCommands(ui.draws, count, primitive, stroke ? StrokeCorners : 3);

@@ -6,6 +6,7 @@
 #include <chrono>
 
 #include "graphics/gr2port/device.h"
+#include "graphics/gr2port/memory.h"
 
 namespace Gr2Port {
 class Memory;
@@ -35,18 +36,23 @@ void Resize(vk::Extent2D render, vk::Extent2D picture, vk::ImageView depth);
 /// present before its own, which it does whenever the window's present is SDR.
 bool Presents(bool hdr);
 
-/// Outside rendering, after the composite drew the world into the back buffer, picture of extent,
-/// which rests in the shader read layout: copies it as the picture without the screen drawing.
+/// Outside rendering, before the screen drawing's first run of the HUD on the back buffer, picture
+/// of extent, which rests in the shader read layout: copies it as the picture without the HUD.
 void CopyHudless(vk::CommandBuffer cmd, vk::Image picture, vk::Extent2D extent);
+
+/// The picture without the HUD that this frame's CopyHudless copied, which the screen drawing's
+/// later runs that are not the HUD's draw into too; null when it copied none.
+const Image* Hudless();
 
 /// Outside rendering, after the screen drawing: makes the frame between the last frame and this
 /// one from the scene's depth (in the depth read layout) and motion (in the general layout) and
-/// from picture, the back buffer, at the size Resize took. Frames up to completed are done on the
-/// GPU. False when the generated frame is not to be shown: the history starts again, or this
-/// frame's world was not copied. The generated picture is then sampled through
-/// Scene::GeneratedHandle in the shader read layout.
+/// from picture, the back buffer, at the size Resize took. If world is false, the back buffer holds
+/// no world of this frame's, and frame generation moves it by what it sees alone. Frames up to
+/// completed are done on the GPU. False when the generated frame is not to be shown: the history
+/// starts again, or this frame's picture without the HUD was not copied. The generated picture is
+/// then sampled through Scene::GeneratedHandle in the shader read layout.
 bool Record(vk::CommandBuffer cmd, u64 frame, u64 completed, vk::Image depth, vk::Image motion,
-            vk::Image picture, vk::Extent2D picture_extent);
+            vk::Image picture, vk::Extent2D picture_extent, bool world);
 
 /// Render thread, or the thread of the paced presents, between a frame's two presents: waits until
 /// half the game's frame time has passed since presented, the generated frame's present.
