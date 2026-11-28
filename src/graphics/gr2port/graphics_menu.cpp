@@ -335,12 +335,16 @@ struct UpscalerChoice {
     const char* name;
 };
 
-// The upscalers the row lists: DLSS on NVIDIA GPUs, XeSS on Windows.
+// The upscalers the row lists: those this build offers (Settings::Offered), DLSS on NVIDIA GPUs,
+// XeSS on Windows.
 std::vector<UpscalerChoice> UpscalerChoices() {
     std::vector<UpscalerChoice> choices{{Settings::Upscaler::Off, "Off"},
-                                        {Settings::Upscaler::Fsr3, "FSR 3.1"},
-                                        {Settings::Upscaler::Fsr4, "FSR 4"}};
-    if (g_vendor.load(std::memory_order_relaxed) == NvidiaVendor) {
+                                        {Settings::Upscaler::Fsr3, "FSR 3.1"}};
+    if (Settings::Offered(Settings::Upscaler::Fsr4)) {
+        choices.push_back({Settings::Upscaler::Fsr4, "FSR 4"});
+    }
+    if (Settings::Offered(Settings::Upscaler::Dlss) &&
+        g_vendor.load(std::memory_order_relaxed) == NvidiaVendor) {
         choices.push_back({Settings::Upscaler::Dlss, "DLSS"});
     }
 #ifdef _WIN32
@@ -616,9 +620,14 @@ const std::array<Setting, 37> Table{{
      [](Values& values, int choice) {
          values.graphics.upscale_sharpening = Settings::UpscaleSharpeningLevels[choice];
      }},
-    // Off, then the FSR 3.1 versions in the order of Settings::FrameGenerationVersion. Off keeps
-    // the version.
-    {"Frame Generation", [](const Values&) { return Choices({"Off", "FSR 3.1.4", "FSR 3.1.6"}); },
+    // Off, then the FSR 3.1 versions this build offers, in the order of
+    // Settings::FrameGenerationVersion: only the last can be left out. Off keeps the version.
+    {"Frame Generation",
+     [](const Values&) {
+         return Settings::Offered(Settings::FrameGenerationVersion::Fsr316)
+                    ? Choices({"Off", "FSR 3.1.4", "FSR 3.1.6"})
+                    : Choices({"Off", "FSR 3.1.4"});
+     },
      [](const Values& values) {
          return values.graphics.frame_generation
                     ? 1 + static_cast<int>(values.graphics.frame_generation_version)

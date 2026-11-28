@@ -334,6 +334,18 @@ constexpr std::array<std::string_view, 4> LowLatencyChoices{"Off", "NVIDIA Refle
 // Off, then the FSR 3.1 versions in the order of Settings::FrameGenerationVersion.
 constexpr std::array<std::string_view, 3> FrameGenerationChoices{"Off", "FSR 3.1.4", "FSR 3.1.6"};
 
+// The upscalers the Upscaler row lists, in the order of UpscalerChoices: those this build offers.
+std::vector<Settings::Upscaler> ListedUpscalers() {
+    std::vector<Settings::Upscaler> listed;
+    for (std::size_t i = 0; i < UpscalerChoices.size(); ++i) {
+        const auto upscaler = static_cast<Settings::Upscaler>(i);
+        if (Settings::Offered(upscaler)) {
+            listed.push_back(upscaler);
+        }
+    }
+    return listed;
+}
+
 // The Graphics tab: the preset across the top, each pass's choice in two columns of rows 26
 // pixels apart, then the note. The page scrolls to the note's end, down to GraphicsPageBottom.
 // The shadows' choices are in the order of ShadowQualities, the fog's in the order of
@@ -1054,9 +1066,10 @@ void ShowUpscaler(const Dialog& dialog, const Settings::Graphics& graphics) {
     dialog.hud_gravity_meter->setCurrentIndex(graphics.hud_gravity_meter ? 0 : 1);
     dialog.hud_health_bar->setCurrentIndex(graphics.hud_health_bar ? 0 : 1);
     dialog.hud_crosshair->setCurrentIndex(graphics.hud_crosshair ? 0 : 1);
-    const int upscaler = static_cast<int>(graphics.upscaler);
-    dialog.upscaler->setCurrentIndex(upscaler < static_cast<int>(UpscalerChoices.size()) ? upscaler
-                                                                                         : 0);
+    const std::vector<Settings::Upscaler> upscalers = ListedUpscalers();
+    const auto upscaler = std::ranges::find(upscalers, graphics.upscaler);
+    dialog.upscaler->setCurrentIndex(
+        upscaler != upscalers.end() ? static_cast<int>(upscaler - upscalers.begin()) : 0);
     dialog.upscale_quality->setCurrentIndex(static_cast<int>(graphics.upscale_quality));
     dialog.upscale_sharpening->setValue(
         static_cast<int>(graphics.upscale_sharpening / Settings::UpscaleSharpeningStep));
@@ -1095,9 +1108,10 @@ Settings::Graphics ReadGraphics(const Dialog& dialog) {
     graphics.hud_gravity_meter = dialog.hud_gravity_meter->currentIndex() != 1;
     graphics.hud_health_bar = dialog.hud_health_bar->currentIndex() != 1;
     graphics.hud_crosshair = dialog.hud_crosshair->currentIndex() != 1;
+    const std::vector<Settings::Upscaler> upscalers = ListedUpscalers();
     const int upscaler = dialog.upscaler->currentIndex();
-    if (upscaler >= 0 && upscaler < static_cast<int>(UpscalerChoices.size())) {
-        graphics.upscaler = static_cast<Settings::Upscaler>(upscaler);
+    if (upscaler >= 0 && upscaler < static_cast<int>(upscalers.size())) {
+        graphics.upscaler = upscalers[static_cast<std::size_t>(upscaler)];
     }
     const int upscale_quality = dialog.upscale_quality->currentIndex();
     if (upscale_quality >= 0 && upscale_quality < static_cast<int>(UpscaleQualityChoices.size())) {
@@ -2121,14 +2135,18 @@ void Build(Dialog& dialog) {
     for (const GamePatches::RenderSize& size : GamePatches::RenderSizes) {
         AddText(dialog, dialog.render_size, size.name);
     }
-    for (const std::string_view name : UpscalerChoices) {
-        AddText(dialog, dialog.upscaler, name);
+    for (const Settings::Upscaler upscaler : ListedUpscalers()) {
+        AddText(dialog, dialog.upscaler, UpscalerChoices[static_cast<std::size_t>(upscaler)]);
     }
     for (const std::string_view name : UpscaleQualityChoices) {
         AddText(dialog, dialog.upscale_quality, name);
     }
-    for (const std::string_view name : FrameGenerationChoices) {
-        AddText(dialog, dialog.frame_generation, name);
+    // Off, then the versions this build offers. Only the last can be left out, so each row's index
+    // stays 1 more than its version.
+    for (std::size_t i = 0; i < FrameGenerationChoices.size(); ++i) {
+        if (i == 0 || Settings::Offered(static_cast<Settings::FrameGenerationVersion>(i - 1))) {
+            AddText(dialog, dialog.frame_generation, FrameGenerationChoices[i]);
+        }
     }
     for (const std::string_view name : LowLatencyChoices) {
         AddText(dialog, dialog.low_latency, name);

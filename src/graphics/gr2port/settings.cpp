@@ -172,12 +172,18 @@ void ReadGraphics(const json& section, Graphics& graphics) {
     graphics.hud_health_bar = ReadBool(section, "hud_health_bar", graphics.hud_health_bar);
     graphics.hud_crosshair = ReadBool(section, "hud_crosshair", graphics.hud_crosshair);
     graphics.upscaler = ReadName(section, "upscaler", graphics.upscaler, UpscalerNames);
+    if (!Offered(graphics.upscaler)) {
+        graphics.upscaler = Upscaler::Fsr3;
+    }
     graphics.upscale_quality =
         ReadName(section, "upscale_quality", graphics.upscale_quality, UpscaleQualityNames);
     graphics.frame_generation = ReadBool(section, "frame_generation", graphics.frame_generation);
     graphics.frame_generation_version =
         ReadName(section, "frame_generation_version", graphics.frame_generation_version,
                  FrameGenerationVersionNames);
+    if (!Offered(graphics.frame_generation_version)) {
+        graphics.frame_generation_version = FrameGenerationVersion::Fsr314;
+    }
     graphics.low_latency = ReadName(section, "low_latency", graphics.low_latency, LowLatencyNames);
     graphics.texture_streaming_mb =
         ReadU32(section, "texture_streaming_mb", graphics.texture_streaming_mb);

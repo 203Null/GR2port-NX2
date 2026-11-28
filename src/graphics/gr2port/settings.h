@@ -126,6 +126,29 @@ enum class FrameGenerationVersion : u32 {
     Fsr316,
 };
 
+/// Whether this build offers an upscaler. The macOS and Android builds leave out FSR 4, whose
+/// shaders take derivatives in compute shaders that their GPUs' drivers lack (KosmicKrisp, the
+/// Retroid Pocket 6's Adreno driver), and DLSS, which needs NVIDIA's driver. A setting of one of
+/// them reads as FSR 3.1 there.
+constexpr bool Offered([[maybe_unused]] Upscaler upscaler) {
+#if defined(__APPLE__) || defined(__ANDROID__)
+    return upscaler != Upscaler::Fsr4 && upscaler != Upscaler::Dlss;
+#else
+    return true;
+#endif
+}
+
+/// Whether this build offers a frame generation version. The macOS and Android builds leave out
+/// FSR 3.1.6, whose shaders take derivatives in compute shaders; a setting of it reads as FSR 3.1.4
+/// there.
+constexpr bool Offered([[maybe_unused]] FrameGenerationVersion version) {
+#if defined(__APPLE__) || defined(__ANDROID__)
+    return version != FrameGenerationVersion::Fsr316;
+#else
+    return true;
+#endif
+}
+
 /// The upscaler's ratio of output to scene size: Native 1, Quality 1.5, Balanced 1.7, Performance
 /// 2, Ultra Performance 3.
 enum class UpscaleQuality : u32 {
@@ -236,7 +259,9 @@ struct Graphics {
     /// each two of the game's, which the window shows half a frame before the later one while it
     /// is SDR. The renderer reads them when it starts. Presets leave them.
     bool frame_generation{false};
-    FrameGenerationVersion frame_generation_version{FrameGenerationVersion::Fsr316};
+    FrameGenerationVersion frame_generation_version{Offered(FrameGenerationVersion::Fsr316)
+                                                        ? FrameGenerationVersion::Fsr316
+                                                        : FrameGenerationVersion::Fsr314};
     /// How the game keeps its latency low; Reflex and Anti-Lag 2 fall back to Universal where the
     /// GPU lacks them. Presets leave it.
     LowLatency low_latency{LowLatency::Off};
