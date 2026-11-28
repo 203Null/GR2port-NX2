@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 
@@ -22,8 +23,13 @@ constexpr double Tolerance = 0.01;
 // the game falls a frame behind, the monitor shows a frame twice.
 constexpr double Lead = 0.01;
 
+// The game's own frame rate. Above it the game waits for its renderer, but no longer than one
+// frame at this rate.
+constexpr u32 OwnRate = 30;
+
 std::atomic<double> g_refresh_rate{0.0};
 std::atomic<bool> g_synced{false};
+std::atomic<bool> g_two_presents{false};
 
 } // namespace
 
@@ -39,8 +45,25 @@ void SetSynced(bool synced) {
     g_synced.store(synced, std::memory_order_relaxed);
 }
 
+void SetTwoPresents(bool two) {
+    g_two_presents.store(two, std::memory_order_relaxed);
+}
+
+u32 FrameRate(u32 frame_rate) {
+    // Each of the two presents takes a refresh. A renderer that draws 30 frames a second cannot
+    // hold a faster game to them, as the game goes on once it has waited a frame at its own rate:
+    // the frames it makes beyond them are never drawn.
+    const double refresh = g_refresh_rate.load(std::memory_order_relaxed);
+    if (g_synced.load(std::memory_order_relaxed) &&
+        g_two_presents.load(std::memory_order_relaxed) && refresh > 0.0 &&
+        refresh / 2.0 <= OwnRate * (1.0 + Tolerance)) {
+        return std::min(frame_rate, OwnRate);
+    }
+    return frame_rate;
+}
+
 std::chrono::nanoseconds Period(u32 frame_rate) {
-    double rate = frame_rate;
+    double rate = FrameRate(frame_rate);
     const double refresh = g_refresh_rate.load(std::memory_order_relaxed);
     if (g_synced.load(std::memory_order_relaxed) && refresh > 0.0) {
         // The monitor shows a frame for a whole number of refreshes, or a whole number of frames

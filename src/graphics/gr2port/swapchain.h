@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <condition_variable>
+#include <mutex>
 #include <vector>
 
 #include "graphics/gr2port/device.h"
@@ -25,6 +27,10 @@ public:
     /// Presents image index after its rendered semaphore, with present id where it is not 0;
     /// false when the swapchain needs creating.
     bool Present(u32 index, u64 id = 0);
+
+    /// The thread of the paced presents: presents as Present does, through the device's present
+    /// queue.
+    bool PresentPaced(u32 index, u64 id = 0);
     /// If hdr is true, Create makes an HDR10 swapchain where the surface offers one.
     void SetHdr(bool hdr) {
         hdr_wanted = hdr;
@@ -39,6 +45,13 @@ public:
     /// Two images can be acquired at once.
     bool TakesTwo() const {
         return takes_two;
+    }
+
+    /// Frame generation's presents go through the device's present queue on a thread of their own
+    /// (PresentPaced), while the next frame acquires its images: without VSync, where there is a
+    /// present queue and room for the images of two frames acquired at once.
+    bool Paced() const {
+        return paced;
     }
 
     /// Without VSync: each image shows as soon as it is presented.
@@ -68,8 +81,14 @@ public:
 
 private:
     void Destroy();
+    bool PresentOn(vk::Queue queue, u32 index, u64 id);
 
     const Device& d;
+    // Acquires and presents, which may come from two threads, take the swapchain in turn; a paced
+    // present signals presented.
+    std::mutex mutex;
+    std::condition_variable presented;
+    bool paced = false;
     vk::SwapchainKHR swapchain;
     vk::Format format = vk::Format::eUndefined;
     bool hdr_wanted = false;

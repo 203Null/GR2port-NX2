@@ -346,14 +346,37 @@ bool CreateDevice(SDL_Window* window, Device& d) {
     features.features.tessellationShader = d.tessellation_shaders;
     features.features.shaderStorageImageExtendedFormats = d.storage_extended_formats;
     features.features.vertexPipelineStoresAndAtomics = d.vertex_stores;
-    const std::array<float, 2> priorities{1.0f, 1.0f};
+    const std::array<float, 3> priorities{1.0f, 1.0f, 1.0f};
+    const auto queue_families = d.gpu.getQueueFamilyProperties(d.dispatch);
     // The catcher asks a stuck GPU for a small job through a second queue, when there is one.
-    const bool probe =
-        Catcher::On && d.gpu.getQueueFamilyProperties(d.dispatch)[d.queue_family].queueCount >= 2;
-    const vk::DeviceQueueCreateInfo queue_info{
-        .queueFamilyIndex = d.queue_family,
-        .queueCount = probe ? 2u : 1u,
-        .pQueuePriorities = priorities.data(),
+    const bool probe = Catcher::On && queue_families[d.queue_family].queueCount >= 2;
+    // A present waits for the work submitted to its queue before it. Frame generation's presents
+    // without VSync wait while the next frame draws, so they take a queue of their own: another
+    // of the family where it has one, else one of a family that presents.
+    std::optional<u32> present_family;
+    if (Settings::Get().graphics.frame_generation) {
+        if (queue_families[d.queue_family].queueCount > (probe ? 2u : 1u)) {
+            present_family = d.queue_family;
+        }
+        for (u32 i = 0; !present_family && i < queue_families.size(); i++) {
+            const auto [result, present] = d.gpu.getSurfaceSupportKHR(i, d.surface, d.dispatch);
+            if (i != d.queue_family && result == vk::Result::eSuccess && present) {
+                present_family = i;
+            }
+        }
+    }
+    const bool present_in_family = present_family == d.queue_family;
+    const std::array queue_infos{
+        vk::DeviceQueueCreateInfo{
+            .queueFamilyIndex = d.queue_family,
+            .queueCount = 1u + (probe ? 1u : 0u) + (present_in_family ? 1u : 0u),
+            .pQueuePriorities = priorities.data(),
+        },
+        vk::DeviceQueueCreateInfo{
+            .queueFamilyIndex = present_family.value_or(0),
+            .queueCount = 1,
+            .pQueuePriorities = priorities.data(),
+        },
     };
     std::vector<const char*> extensions{NeededExtensions.begin(), NeededExtensions.end()};
     const auto [extensions_result, available] =
@@ -454,8 +477,8 @@ bool CreateDevice(SDL_Window* window, Device& d) {
     }
     vk::DeviceCreateInfo info{
         .pNext = &features,
-        .queueCreateInfoCount = 1,
-        .pQueueCreateInfos = &queue_info,
+        .queueCreateInfoCount = present_family && !present_in_family ? 2u : 1u,
+        .pQueueCreateInfos = queue_infos.data(),
         .enabledExtensionCount = static_cast<u32>(extensions.size()),
         .ppEnabledExtensionNames = extensions.data(),
     };
@@ -488,6 +511,13 @@ bool CreateDevice(SDL_Window* window, Device& d) {
     d.queue = device.getQueue(d.queue_family, 0, d.dispatch);
     if (probe) {
         d.probe_queue = device.getQueue(d.queue_family, 1, d.dispatch);
+    }
+    if (present_family) {
+        d.present_family = *present_family;
+        d.present_queue = device.getQueue(*present_family,
+                                          present_in_family ? (probe ? 2u : 1u) : 0u, d.dispatch);
+        LOG_INFO(Render_Vulkan, "GR2port: frame generation presents through queue family {}",
+                 d.present_family);
     }
 
     const auto properties = d.gpu.getProperties(d.dispatch);

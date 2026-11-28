@@ -9,7 +9,8 @@
 
 namespace Gr2Port {
 class Memory;
-}
+class Swapchain;
+} // namespace Gr2Port
 
 // FSR 3.1's frame generation, on the render thread: from each two of the game's frames, the frame
 // halfway between them, which the window shows half a frame before the later one. It moves the
@@ -47,8 +48,22 @@ void CopyHudless(vk::CommandBuffer cmd, vk::Image picture, vk::Extent2D extent);
 bool Record(vk::CommandBuffer cmd, u64 frame, u64 completed, vk::Image depth, vk::Image motion,
             vk::Image picture, vk::Extent2D picture_extent);
 
-/// Render thread, between a frame's two presents: waits until half the game's frame time has
-/// passed since presented, the generated frame's present.
+/// Render thread, or the thread of the paced presents, between a frame's two presents: waits until
+/// half the game's frame time has passed since presented, the generated frame's present.
 void WaitHalfFrame(std::chrono::steady_clock::time_point presented);
+
+/// Render thread, after the submit of a frame whose presents swapchain paces (Swapchain::Paced):
+/// hands them to the thread of the paced presents, which waits for the frame's fence done,
+/// presents image generated with present id low_latency where reflex is true, between the low
+/// latency calls around the frame's first present, and image index half a frame later, while the
+/// render thread goes on to the next frame.
+void HandPresents(Swapchain& swapchain, vk::Fence done, u32 generated, u32 index, u64 low_latency,
+                  bool reflex);
+
+/// Render thread: waits until the thread of the paced presents has waited for the fences of all
+/// frames handed to it but the last kept, or with kept 0 until it has presented them all, as it
+/// must before a fence is reset, the device waits idle or the swapchain is made again. False when
+/// a present since the last call found that the swapchain needs creating.
+bool WaitPresents(u32 kept);
 
 } // namespace Gr2Port::FrameGeneration

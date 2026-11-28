@@ -21,6 +21,10 @@ struct Device {
     /// A second queue of the same family for the catcher's probe, or none.
     vk::Queue probe_queue;
     u32 queue_family = 0;
+    /// With frame generation chosen, a queue besides queue that presents to the surface, of
+    /// present_family, or none: frame generation's presents without VSync go through it.
+    vk::Queue present_queue;
+    u32 present_family = 0;
     vk::DriverId driver_id{};
     /// Nanoseconds per timestamp tick, or 0 when the queue has no timestamps.
     double timestamp_period = 0.0;

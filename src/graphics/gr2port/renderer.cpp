@@ -81,6 +81,7 @@
 #include "graphics/gr2port/textures.h"
 #include "graphics/gr2port/ui.h"
 #include "graphics/gr2port/upscaler.h"
+#include "graphics/gr2port/vblank.h"
 #include "graphics/gr2port/vegetation.h"
 #include "graphics/gr2port/velocity.h"
 #include "graphics/gr2port/water.h"
@@ -610,6 +611,7 @@ bool Thread::Recreate() {
     }
     const Window::Size size = Window::PixelSize();
     swapchain_size = size;
+    (void)FrameGeneration::WaitPresents(0);
     if (d.device.waitIdle(d.dispatch) != vk::Result::eSuccess) {
         return false;
     }
@@ -638,6 +640,7 @@ void Thread::TakeSettings() {
         Catcher::Note("settings change while the game runs", 0);
     }
     const Settings::Values live = Live(started, Settings::Get());
+    needs_swapchain = !FrameGeneration::WaitPresents(0) || needs_swapchain;
     if (d.device.waitIdle(d.dispatch) != vk::Result::eSuccess) {
         return;
     }
@@ -678,6 +681,7 @@ void Thread::TakeSettings() {
 
 // Makes the scene's images for a picture of output. When one is not made, the scene has none.
 bool Thread::ResizeScene(vk::Extent2D output) {
+    needs_swapchain = !FrameGeneration::WaitPresents(0) || needs_swapchain;
     if (d.device.waitIdle(d.dispatch) != vk::Result::eSuccess) {
         return false;
     }
@@ -1755,6 +1759,7 @@ void Thread::Frame(const SceneRing::Packet& packet) {
     // A frame with a generated present acquires that image too, which the window shows first.
     std::optional<u32> generated;
     const bool generating = FrameGeneration::Presents(swapchain->Hdr()) && swapchain->TakesTwo();
+    Vblank::SetTwoPresents(generating);
     if (Catcher::On) {
         Catcher::Enter(Catcher::Call::Acquire);
     }
@@ -1788,6 +1793,8 @@ void Thread::Frame(const SceneRing::Packet& packet) {
         SceneRing::Release(packet.slot);
         return;
     }
+    // The thread of the paced presents may still wait for this slot's fence from its last frame.
+    needs_swapchain = !FrameGeneration::WaitPresents(1) || needs_swapchain;
     (void)d.device.resetFences(slot.done, dl);
     (void)d.device.resetCommandPool(slot.pool, {}, dl);
     Record(slot, index, generated, packet, header);
@@ -1860,7 +1867,13 @@ void Thread::Frame(const SceneRing::Packet& packet) {
     stats.frames++;
     // The generated frame shows half a frame before the frame's own. With VSync the screen gives
     // each present a refresh of its own. Without it each image shows when it is presented, so the
-    // generated one waits until the GPU has made it.
+    // generated one waits until the GPU has made it; where the swapchain is paced, on the thread
+    // of the paced presents, while this one goes on to the next frame.
+    if (generated && swapchain->Paced()) {
+        FrameGeneration::HandPresents(*swapchain, slot.done, *generated, index, low_latency,
+                                      reflex);
+        return;
+    }
     if (generated) {
         auto shown = presenting;
         if (swapchain->Immediate()) {

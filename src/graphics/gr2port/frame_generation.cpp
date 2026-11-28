@@ -4,19 +4,25 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <condition_variable>
 #include <deque>
+#include <mutex>
 #include <optional>
+#include <thread>
 #include <utility>
 
 #include "common/logging/log.h"
 #include "common/thread.h"
 #include "graphics/gr2_fsr3/vk_trampolines.h"
+#include "graphics/gr2port/device_lost.h"
 #include "graphics/gr2port/frame_generation.h"
+#include "graphics/gr2port/low_latency.h"
 #include "graphics/gr2port/memory.h"
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/scene.h"
 #include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/shaders/frame_generation_depth_comp.h"
+#include "graphics/gr2port/swapchain.h"
 #include "graphics/gr2port/textures.h"
 #include "graphics/gr2port/ui.h"
 #include "graphics/gr2port/upscaler.h"
@@ -670,6 +676,90 @@ void WaitHalfFrame(Clock::time_point presented) {
         Common::AccurateSleep(std::chrono::duration_cast<std::chrono::nanoseconds>(wait), nullptr,
                               false);
     }
+}
+
+namespace {
+
+// A frame whose two presents the thread of the paced presents makes.
+struct PacedFrame {
+    Swapchain* swapchain = nullptr;
+    vk::Fence done;
+    u32 generated = 0;
+    u32 index = 0;
+    u64 low_latency = 0;
+    bool reflex = false;
+};
+
+std::mutex g_paced_mutex;
+std::condition_variable g_paced_moved;
+// The frames handed over whose presents are not done, the oldest first.
+std::deque<PacedFrame> g_paced;
+// The frames handed over, and those of them whose fence the thread has waited for.
+u64 g_handed = 0;
+u64 g_fences_waited = 0;
+// A present found that the swapchain needs creating.
+bool g_paced_stale = false;
+
+void PresentPaced() {
+    Common::SetCurrentThreadName("GR2port Paced");
+    for (;;) {
+        PacedFrame frame;
+        {
+            std::unique_lock lock{g_paced_mutex};
+            g_paced_moved.wait(lock, [] { return !g_paced.empty(); });
+            frame = g_paced.front();
+        }
+        DeviceLost::Check(
+            *g_device,
+            g_device->device.waitForFences(frame.done, true, UINT64_MAX, g_device->dispatch),
+            "the wait for the generated frame");
+        const Clock::time_point shown = Clock::now();
+        {
+            std::scoped_lock lock{g_paced_mutex};
+            g_fences_waited++;
+        }
+        g_paced_moved.notify_all();
+        LowLatency::BeforePresent(frame.low_latency);
+        bool current =
+            frame.swapchain->PresentPaced(frame.generated, frame.reflex ? frame.low_latency : 0);
+        LowLatency::AfterPresent(frame.low_latency);
+        WaitHalfFrame(shown);
+        current = frame.swapchain->PresentPaced(frame.index) && current;
+        {
+            std::scoped_lock lock{g_paced_mutex};
+            g_paced.pop_front();
+            g_paced_stale = g_paced_stale || !current;
+        }
+        g_paced_moved.notify_all();
+    }
+}
+
+} // namespace
+
+void HandPresents(Swapchain& swapchain, vk::Fence done, u32 generated, u32 index, u64 low_latency,
+                  bool reflex) {
+    static std::once_flag started;
+    std::call_once(started, [] { std::thread(PresentPaced).detach(); });
+    {
+        std::scoped_lock lock{g_paced_mutex};
+        g_paced.push_back({
+            .swapchain = &swapchain,
+            .done = done,
+            .generated = generated,
+            .index = index,
+            .low_latency = low_latency,
+            .reflex = reflex,
+        });
+        g_handed++;
+    }
+    g_paced_moved.notify_all();
+}
+
+bool WaitPresents(u32 kept) {
+    std::unique_lock lock{g_paced_mutex};
+    g_paced_moved.wait(
+        lock, [kept] { return kept == 0 ? g_paced.empty() : g_fences_waited + kept >= g_handed; });
+    return !std::exchange(g_paced_stale, false);
 }
 
 } // namespace Gr2Port::FrameGeneration

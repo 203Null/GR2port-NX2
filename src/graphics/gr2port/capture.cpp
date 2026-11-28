@@ -35,6 +35,7 @@
 #include "graphics/gr2port/textures.h"
 #include "graphics/gr2port/ui_capture.h"
 #include "graphics/gr2port/upscaler.h"
+#include "graphics/gr2port/vblank.h"
 
 namespace Gr2Port::Capture {
 
@@ -4100,7 +4101,9 @@ u32 FrameGap(std::chrono::steady_clock::time_point start) {
 void PublishPending() {
     if (g_pending.packet != nullptr) {
         std::memcpy(g_pending.packet, &g_pending.header, sizeof(g_pending.header));
-        static const bool follow_renderer = Settings::Get().game.frame_rate > 30;
+        // Above its own 30 fps the game waits for its renderer.
+        static const u32 frame_rate = Settings::Get().game.frame_rate;
+        const bool follow_renderer = Vblank::FrameRate(frame_rate) > 30;
         if (follow_renderer && SceneRing::WaitRenderer(g_last_publish + LongestFrame)) {
             // The renderer, not the frame rate, sets this frame's length: the step follows the
             // frames' lengths instead of holding the frame rate's.

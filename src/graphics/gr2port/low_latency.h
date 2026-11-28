@@ -61,7 +61,8 @@ bool ReflexSwapchain();
 void SwapchainMade(vk::SwapchainKHR swapchain);
 void SwapchainGone();
 
-/// Render thread, after the submit of frame (a FrameOf value), and around its first present.
+/// Render thread, after the submit of frame (a FrameOf value), and around its first present, which
+/// the thread of the paced presents makes for the frames handed to it.
 void Submitted(u64 frame);
 void BeforePresent(u64 frame);
 void AfterPresent(u64 frame);
