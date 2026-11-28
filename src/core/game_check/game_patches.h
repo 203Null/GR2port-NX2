@@ -109,6 +109,11 @@ void ApplySettings();
 /// The chosen aspect's width over height.
 float AspectRatio();
 
+/// How far the game's crowd reaches, as a share of its own reach of 80 m from the eye: as far as
+/// the props people sit at reach at the chosen Object Draw Distance and Far Environment LOD, and
+/// never less far than the game's own.
+float CrowdScale();
+
 /// Whether the chosen aspect keeps the game's screen drawing at its 16:9 shape.
 bool FitsUi();
 

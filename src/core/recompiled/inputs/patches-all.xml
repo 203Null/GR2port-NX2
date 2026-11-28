@@ -35217,4 +35217,12 @@
             <Line Type="bytes" Address="0x011aea74" Value="813d2630ad00ffffff7f"/>
         </PatchList>
     </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="GR2port crowd reach" Category="GR2port" AppVer="01.11" AppElf="eboot.bin">
+        <PatchList>
+            <Line Type="bytes" Address="0x0085656f" Value="b900001000"/>
+            <Line Type="bytes" Address="0x008565c3" Value="b900001000"/>
+            <Line Type="bytes" Address="0x0141d80c" Value="b900004000"/>
+            <Line Type="bytes" Address="0x0141d827" Value="c7839c0b000000004000"/>
+        </PatchList>
+    </Metadata>
 </Patch>

@@ -134,6 +134,20 @@ constexpr float PropGrabLead = 10.0f;
 // margin does, so that props leave by their own fade first, as at the game's own settings.
 constexpr float SmallestAreaMargin = 50.0f;
 
+// The game draws its crowd's people within CrowdClip metres of the eye (cameraClip in
+// mob_value.evd), past the props' reach at its own settings.
+constexpr float CrowdClip = 80.0f;
+
+// A larger crowd fills more of two per-frame buffers that the game takes from without a bound
+// check: the crowd's two frame arenas, whose size two instructions pass to the allocator, and each
+// view's pool of skinning palettes, whose size one instruction passes and one stores in the view.
+constexpr std::array<u64, 2> CrowdArenas{0x0085656f, 0x008565c3};
+constexpr u32 CrowdArenaBytes = 0x40000;
+constexpr u64 PalettesSizePassed = 0x0141d80c;
+constexpr u64 PalettesSizeStored = 0x0141d827;
+constexpr u32 PalettesBytes = 0x100000;
+constexpr u32 CrowdBufferGrowth = 4;
+
 // Queues a patch of the bytes, as hexadecimal digits, at address.
 void QueueBytes(u64 address, std::string bytes) {
     MemoryPatcher::AddPatchToQueue({
@@ -169,9 +183,17 @@ void QueueDetail(u64 row, std::span<const float> distances, u32 percent) {
     QueueBytes(row, std::move(bytes));
 }
 
-// Queues the patches that write the far culling distance and the props' reach at percent of the
-// game's; 100 keeps them. The props' reach grows only as far as the areas' margins at
+// The props' pad at percent of the game's reach, which grows only as far as the areas' margins at
 // far_percent.
+float PropPadAt(u32 percent, u32 far_percent) {
+    const float scale = static_cast<float>(percent) / 100.0f;
+    const float far = static_cast<float>(std::max(far_percent, 100u)) / 100.0f;
+    return std::clamp((PropProbeHalf + PropPad) * scale - PropProbeHalf, PropGrabLead,
+                      PropPad + SmallestAreaMargin * (far - 1.0f));
+}
+
+// Queues the patches that write the far culling distance and the props' reach at percent of the
+// game's; 100 keeps them.
 void QueueObjectDistance(u32 percent, u32 far_percent) {
     if (percent == 100) {
         return;
@@ -179,13 +201,21 @@ void QueueObjectDistance(u32 percent, u32 far_percent) {
     const float scale = static_cast<float>(percent) / 100.0f;
     const float radii = FarCullRadii * scale;
     QueueBytes(FarCullSquare, FloatBytes(radii * radii));
-    const float far = static_cast<float>(std::max(far_percent, 100u)) / 100.0f;
-    const float pad = std::clamp((PropProbeHalf + PropPad) * scale - PropProbeHalf, PropGrabLead,
-                                 PropPad + SmallestAreaMargin * (far - 1.0f));
+    const float pad = PropPadAt(percent, far_percent);
     if (pad != PropPad) {
         QueueBytes(PropPadAtStart, FloatBytes(pad));
         QueueBytes(PropPadOnMove, FloatBytes(pad));
     }
+}
+
+// Queues the patches that give a crowd larger than the game's room in its unbounded buffers.
+void QueueCrowdBuffers() {
+    for (const u64 arena : CrowdArenas) {
+        QueueBytes(arena, "b9" + WordBytes(CrowdArenaBytes * CrowdBufferGrowth));
+    }
+    const std::string palettes = WordBytes(PalettesBytes * CrowdBufferGrowth);
+    QueueBytes(PalettesSizePassed, "b9" + palettes);
+    QueueBytes(PalettesSizeStored, "c7839c0b0000" + palettes);
 }
 
 // Above 100 percent, queues the patches that grow the areas' margins to percent of the file's, so
@@ -502,6 +532,9 @@ void ApplySettings() {
     QueueDetail(WorldDetailRow, WorldDetail, graphics.near_environment_detail);
     QueueDetail(CharacterDetailRow, CharacterDetail, graphics.character_detail);
     QueueObjectDistance(graphics.object_distance, graphics.far_environment_detail);
+    if (CrowdScale() > 1.0f) {
+        QueueCrowdBuffers();
+    }
     if (Settings::MoreItems(graphics)) {
         QueueFramePools();
     }
@@ -516,6 +549,13 @@ void ApplySettings() {
 
 float AspectRatio() {
     return ChosenAspect(Settings::Get().game.aspect).ratio;
+}
+
+float CrowdScale() {
+    const Settings::Graphics& graphics = Settings::Get().graphics;
+    const float reach =
+        PropProbeHalf + PropPadAt(graphics.object_distance, graphics.far_environment_detail);
+    return std::max(reach / CrowdClip, 1.0f);
 }
 
 bool FitsUi() {
