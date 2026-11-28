@@ -36,6 +36,22 @@ if (NOT TARGET fmt::fmt)
 endif()
 
 # FFmpeg
+if (ANDROID AND NOT TARGET FFmpeg::ffmpeg)
+    # ffmpeg-core has no Android build: FFmpeg's static libraries built with the NDK
+    # (.github/workflows/scripts/android-ffmpeg.sh), installed in GR2PORT_ANDROID_FFMPEG.
+    set(GR2PORT_ANDROID_FFMPEG "" CACHE PATH "The prefix of FFmpeg built for Android with the NDK")
+    if (NOT EXISTS "${GR2PORT_ANDROID_FFMPEG}/lib/libavcodec.a")
+        message(FATAL_ERROR "Android needs FFmpeg built with "
+                            ".github/workflows/scripts/android-ffmpeg.sh: "
+                            "set GR2PORT_ANDROID_FFMPEG to its prefix")
+    endif()
+    add_library(ffmpeg INTERFACE)
+    target_include_directories(ffmpeg INTERFACE "${GR2PORT_ANDROID_FFMPEG}/include")
+    foreach (library avformat avcodec swscale avutil avfilter swresample)
+        target_link_libraries(ffmpeg INTERFACE "${GR2PORT_ANDROID_FFMPEG}/lib/lib${library}.a")
+    endforeach()
+    add_library(FFmpeg::ffmpeg ALIAS ffmpeg)
+endif()
 if (NOT TARGET FFmpeg::ffmpeg)
     add_subdirectory(ffmpeg-core)
     add_library(FFmpeg::ffmpeg ALIAS ffmpeg)
