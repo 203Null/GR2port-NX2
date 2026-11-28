@@ -8,15 +8,15 @@
 #define ENEMY_VERTEX_GLSL
 
 #extension GL_EXT_buffer_reference : require
-#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+#include "address.glsl"
 
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer EnemyConstants {
     float constants[];
 };
 layout(buffer_reference, std430, buffer_reference_align = 8) readonly buffer EnemyMesh {
-    uint64_t vertices;
-    uint64_t skin;
-    uint64_t palette;
+    Address vertices;
+    Address skin;
+    Address palette;
     uint stride;
     uint displacement;
     uint elements[16];
@@ -26,10 +26,10 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Ene
     uint words[];
 };
 layout(push_constant) uniform Push {
-    uint64_t draws_address;
+    Address draws_address;
 };
-const uint64_t EnemyDrawBytes = 896ul;
-const uint64_t EnemyMeshOffset = 768ul;
+const uint EnemyDrawBytes = 896u;
+const uint EnemyMeshOffset = 768u;
 
 // The engine's semantics of the mesh's elements.
 const uint SemanticPosition = 0u;
@@ -52,9 +52,9 @@ const uint FormatR11G11B10Float = 20u;
 layout(location = 15) flat out uint draw_index;
 
 // The draw's record. The instance names it, and the pixel program reads the same record.
-uint64_t DrawAddress() {
+Address DrawAddress() {
     draw_index = uint(gl_BaseInstance);
-    return draws_address + uint64_t(draw_index) * EnemyDrawBytes;
+    return AddressAt(draws_address, draw_index, EnemyDrawBytes);
 }
 
 // The element's words: the components its format holds, then 0, 0 and 1. An element holds a byte
@@ -65,8 +65,8 @@ uvec4 ElementWords(EnemyMesh mesh, uint element) {
     if (format == 0u) {
         return uvec4(0u, 0u, 0u, one);
     }
-    EnemyWords at = EnemyWords(mesh.vertices + (element & 0xffu) +
-                               uint(gl_VertexIndex) * (mesh.stride & 0xffffu));
+    EnemyWords at = EnemyWords(AddressAt(AddressAt(mesh.vertices, element & 0xffu),
+                                         uint(gl_VertexIndex) * (mesh.stride & 0xffffu)));
     if (format == FormatRg32Float) {
         return uvec4(at.words[0], at.words[1], 0u, one);
     }

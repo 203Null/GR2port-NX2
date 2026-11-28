@@ -21,17 +21,17 @@ layout(location = 0) out vec4 color0;
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer CoreAlpha {
     vec4 alpha;
 };
-const uint64_t CoreAlphaOffset = 384ul;
+const uint CoreAlphaOffset = 384u;
 
 float LowBitCleared(float x) {
     return uintBitsToFloat(floatBitsToUint(x) & ~1u);
 }
 
 void main() {
-    const uint64_t draw = CoreDrawAddress();
-    CoreConstants constants = CoreConstants(draw + CorePixelOffset);
+    const Address draw = CoreDrawAddress();
+    CoreConstants constants = CoreConstants(AddressAt(draw, CorePixelOffset));
     // The maps' handles are read before the dither test, as in the game's program.
-    EnemyMesh mesh = EnemyMesh(draw + EnemyMeshOffset);
+    EnemyMesh mesh = EnemyMesh(AddressAt(draw, EnemyMeshOffset));
     const uint color_handle = mesh.maps[ColorMap];
     const uint normal_handle = mesh.maps[NormalMap];
     // The pixel stays where u_f2PunchThrough.y reaches the game's dither noise.
@@ -59,7 +59,7 @@ void main() {
             vec2(LowBitCleared(texcoord.x), texcoord.y));
         const float glow = constants.constants[GlowScale];
         const vec3 mixed = color.a * (-glow * ramp + color.rgb) + glow * ramp;
-        const float alpha = CoreAlpha(draw + CoreAlphaOffset).alpha.x;
+        const float alpha = CoreAlpha(AddressAt(draw, CoreAlphaOffset)).alpha.x;
         const vec3 premultiplied = alpha * mixed;
         color0 = vec4(unpackHalf2x16(packHalf2x16(premultiplied.rg)),
                       unpackHalf2x16(packHalf2x16(vec2(premultiplied.b, alpha))));

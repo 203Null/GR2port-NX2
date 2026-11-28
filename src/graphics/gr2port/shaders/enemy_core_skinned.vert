@@ -22,12 +22,12 @@ float SkinnedNormal(vec4 row, vec3 normal) {
 }
 
 void main() {
-    const uint64_t draw = DrawAddress();
+    const Address draw = DrawAddress();
     EnemyConstants constants = EnemyConstants(draw);
-    EnemyMesh mesh = EnemyMesh(draw + EnemyMeshOffset);
+    EnemyMesh mesh = EnemyMesh(AddressAt(draw, EnemyMeshOffset));
     gl_Position = vec4(0.0);
     // A record with vertex address 0 collapses every vertex to position 0.
-    if (mesh.vertices == 0ul) {
+    if (IsNull(mesh.vertices)) {
         return;
     }
     const vec3 position =

@@ -8,8 +8,8 @@
 // Objects without an owner, or whose owner changed, keep their words or take marks.
 #version 460
 #extension GL_EXT_buffer_reference : require
-#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
 #extension GL_GOOGLE_include_directive : require
+#include "address.glsl"
 
 layout(local_size_x = 64) in;
 layout(set = 0, binding = 0) uniform texture2D curve_texture;
@@ -31,14 +31,14 @@ layout(buffer_reference, std430, buffer_reference_align = 4) writeonly buffer Ou
     uvec4 row;
 };
 layout(push_constant) uniform Push {
-    uint64_t emitter_in_address;
-    uint64_t effect_in_address;
+    Address emitter_in_address;
+    Address effect_in_address;
     // Two words an object: its owner's effect and description.
-    uint64_t owner_in_address;
-    uint64_t description_address;
-    uint64_t emitter_out_address;
+    Address owner_in_address;
+    Address description_address;
+    Address emitter_out_address;
     // The active list: the count at word 0, the objects from word 4; 0 runs every object.
-    uint64_t active_address;
+    Address active_address;
 };
 
 #include "particle_pools.glsl"
@@ -51,23 +51,25 @@ const uint DeadMark = 0x27bc86aau;
 const uint ChangedMark = 0x27bc86abu;
 
 // The record's offset is 32 bits, so the table's base stays one value for every lane.
-uint Word(uint64_t address, uint record, uint size, uint byte_offset) {
+uint Word(Address address, uint record, uint size, uint byte_offset) {
     const uint count = RecordsOfSize(size);
-    const uint value = Words(address + min(record, count - 1u) * size).words[byte_offset >> 2];
+    const uint value =
+        Words(AddressAt(address, min(record, count - 1u) * size)).words[byte_offset >> 2];
     return record < count ? value : 0u;
 }
 
-float Float(uint64_t address, uint record, uint size, uint byte_offset) {
+float Float(Address address, uint record, uint size, uint byte_offset) {
     return uintBitsToFloat(Word(address, record, size, byte_offset));
 }
 
-uvec4 Words4(uint64_t address, uint record, uint size, uint byte_offset) {
+uvec4 Words4(Address address, uint record, uint size, uint byte_offset) {
     const uint count = RecordsOfSize(size);
-    const uvec4 value = Row(address + min(record, count - 1u) * size + byte_offset).row;
+    const Address at = AddressAt(address, min(record, count - 1u) * size);
+    const uvec4 value = Row(AddressAt(at, byte_offset)).row;
     return record < count ? value : uvec4(0u);
 }
 
-vec4 Vector(uint64_t address, uint record, uint size, uint byte_offset) {
+vec4 Vector(Address address, uint record, uint size, uint byte_offset) {
     return uintBitsToFloat(Words4(address, record, size, byte_offset));
 }
 
@@ -83,7 +85,7 @@ vec4 DescriptionCurve(uint curve, float s) {
 
 void main() {
     uint object = gl_GlobalInvocationID.x;
-    if (active_address != 0ul) {
+    if (!IsNull(active_address)) {
         Words listing = Words(active_address);
         if (object >= listing.words[0]) {
             return;
@@ -94,8 +96,8 @@ void main() {
     if (object >= EmitterCount) {
         return;
     }
-    const uint64_t in_address = emitter_in_address;
-    const uint effect = Words(owner_in_address + object * 8u).words[0];
+    const Address in_address = emitter_in_address;
+    const uint effect = Words(AddressAt(owner_in_address, object * 8u)).words[0];
     vec4 place = Vector(in_address, object, ObjectBytes, 0u);
     vec4 turn = Vector(in_address, object, ObjectBytes, 16u);
     uvec4 owner_words = uvec4(Word(in_address, object, ObjectBytes, 32u), effect, DeadMark, 0u);
@@ -105,7 +107,7 @@ void main() {
     vec4 tint = Vector(in_address, object, ObjectBytes, 96u);
     uint hold = Word(in_address, object, ObjectBytes, 112u);
     if (effect != 0u) {
-        const uint description = Words(owner_in_address + object * 8u).words[1];
+        const uint description = Words(AddressAt(owner_in_address, object * 8u)).words[1];
         const uvec3 last = Words4(in_address, object, ObjectBytes, 36u).xyz;
         const uint mode = Word(description_address, description, DescriptionBytes, 16u);
         const uint description_seed = Word(description_address, description, DescriptionBytes, 28u);
@@ -299,13 +301,13 @@ void main() {
     const uvec3 tail = uvec3(Word(in_address, object, ObjectBytes, 116u),
                              Word(in_address, object, ObjectBytes, 120u),
                              Word(in_address, object, ObjectBytes, 124u));
-    const uint64_t out_address = emitter_out_address + object * ObjectBytes;
+    const Address out_address = AddressAt(emitter_out_address, object * ObjectBytes);
     OutRow(out_address).row = floatBitsToUint(place);
-    OutRow(out_address + 16u).row = floatBitsToUint(turn);
-    OutRow(out_address + 32u).row = owner_words;
-    OutRow(out_address + 48u).row = seed_words;
-    OutRow(out_address + 64u).row = floatBitsToUint(past_place);
-    OutRow(out_address + 80u).row = floatBitsToUint(past_turn);
-    OutRow(out_address + 96u).row = floatBitsToUint(tint);
-    OutRow(out_address + 112u).row = uvec4(hold, tail);
+    OutRow(AddressAt(out_address, 16u)).row = floatBitsToUint(turn);
+    OutRow(AddressAt(out_address, 32u)).row = owner_words;
+    OutRow(AddressAt(out_address, 48u)).row = seed_words;
+    OutRow(AddressAt(out_address, 64u)).row = floatBitsToUint(past_place);
+    OutRow(AddressAt(out_address, 80u)).row = floatBitsToUint(past_turn);
+    OutRow(AddressAt(out_address, 96u)).row = floatBitsToUint(tint);
+    OutRow(AddressAt(out_address, 112u)).row = uvec4(hold, tail);
 }

@@ -8,7 +8,7 @@
 // particle_gpu_push.glsl first.
 
 #extension GL_EXT_buffer_reference : require
-#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+#include "address.glsl"
 
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer RecordWords {
     uint words[];
@@ -26,7 +26,7 @@ layout(location = 15) flat out uint draw_index;
 
 // Record sizes in bytes: the draw, a particle, an emitter, a description, an effect and a
 // material.
-const uint64_t ParticleDrawBytes = 1192ul;
+const uint ParticleDrawBytes = 1192u;
 const uint ParticleBytes = 64u;
 const uint EmitterBytes = 128u;
 const uint DescriptionBytes = 256u;
@@ -37,11 +37,11 @@ const uint MaterialBytes = 560u;
 // c_materialAttr at 72, c_index.x (the first particle) at 80, c_gpufxUsed.w (the first
 // material) at 87), and the model block (Scene::ParticleDraw at byte 368).
 RecordWords DrawWords() {
-    return RecordWords(draws_address + uint64_t(draw_index) * ParticleDrawBytes);
+    return RecordWords(AddressAt(draws_address, draw_index, ParticleDrawBytes));
 }
 
 RecordWords ModelWords() {
-    return RecordWords(draws_address + uint64_t(draw_index) * ParticleDrawBytes + 368ul);
+    return RecordWords(AddressAt(draws_address, draw_index, ParticleDrawBytes, 368u));
 }
 
 float DrawFloat(uint word) {
@@ -50,19 +50,20 @@ float DrawFloat(uint word) {
 
 // Word `word` of record `index` of `size` bytes at `address`, as the game addresses it. The
 // record's offset is 32 bits, so the base stays one value for every lane.
-uint RecordWord(uint64_t address, uint index, uint size, uint word) {
-    return RecordWords(address + index * size).words[word];
+uint RecordWord(Address address, uint index, uint size, uint word) {
+    return RecordWords(AddressAt(address, index * size)).words[word];
 }
 
 // Word `word` of record `index` of a table of `count`: 0 past the table, as the game's buffer
 // loads past their records give.
-uint TableWord(uint64_t address, uint index, uint count, uint size, uint word) {
+uint TableWord(Address address, uint index, uint count, uint size, uint word) {
     const uint value = RecordWord(address, min(index, count - 1u), size, word);
     return index < count ? value : 0u;
 }
 
-vec4 TableVector(uint64_t address, uint index, uint count, uint size, uint word) {
-    const uvec4 value = RecordRow(address + min(index, count - 1u) * size + 4u * word).row;
+vec4 TableVector(Address address, uint index, uint count, uint size, uint word) {
+    const Address at = AddressAt(address, min(index, count - 1u) * size);
+    const uvec4 value = RecordRow(AddressAt(at, 4u * word)).row;
     return uintBitsToFloat(index < count ? value : uvec4(0u));
 }
 

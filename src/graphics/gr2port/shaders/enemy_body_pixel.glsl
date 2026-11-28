@@ -6,16 +6,16 @@
 // the u_f4A, u_f4B and u_f4C terms, and the directional and point lights.
 
 #extension GL_EXT_buffer_reference : require
-#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+#include "address.glsl"
 #extension GL_EXT_nonuniform_qualifier : require
 
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer BodyConstants {
     float constants[124];
 };
 layout(buffer_reference, std430, buffer_reference_align = 8) readonly buffer EnemyMesh {
-    uint64_t vertices;
-    uint64_t skin;
-    uint64_t palette;
+    Address vertices;
+    Address skin;
+    Address palette;
     uint stride;
     uint displacement;
     uint elements[16];
@@ -24,9 +24,9 @@ layout(buffer_reference, std430, buffer_reference_align = 8) readonly buffer Ene
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer LightWords {
     uint words[];
 };
-const uint64_t EnemyDrawBytes = 896ul;
-const uint64_t BodyPixelOffset = 272ul;
-const uint64_t EnemyMeshOffset = 768ul;
+const uint EnemyDrawBytes = 896u;
+const uint BodyPixelOffset = 272u;
+const uint EnemyMeshOffset = 768u;
 
 // The mesh's maps: u_txNormal, u_txColorUV (the distortion of the other maps' coordinates),
 // u_txColorAdd, u_txColorAdd2, u_txColorInner, and the boss's u_txNormalBoss and u_txMaskBoss.
@@ -106,14 +106,14 @@ layout(set = 0, binding = 1) uniform sampler texture_sampler;
 layout(set = 0, binding = 2) uniform sampler clamp_sampler;
 layout(set = 1, binding = 0) uniform texture2D self_translucent_color;
 layout(push_constant) uniform Push {
-    uint64_t draws_address;
-    uint64_t point_lights_address;
-    uint64_t light_grid_address;
+    Address draws_address;
+    Address point_lights_address;
+    Address light_grid_address;
 };
 layout(location = 15) flat in uint draw_index;
 
-uint64_t BodyDrawAddress() {
-    return draws_address + uint64_t(draw_index) * EnemyDrawBytes;
+Address BodyDrawAddress() {
+    return AddressAt(draws_address, draw_index, EnemyDrawBytes);
 }
 
 vec2 Pair(BodyConstants body, uint first) {

@@ -21,16 +21,16 @@ const uint FormatRgba8Unorm = 16u;
 
 // The vertex's 32-bit offset from the element's address lets the loads take that address in scalar
 // registers.
-Words ElementOf(uint64_t vertices, uint stride, uint element, uint vertex) {
-    return Words(vertices + (element & 0xffu) + vertex * stride);
+Words ElementOf(Address vertices, uint stride, uint element, uint vertex) {
+    return Words(AddressAt(AddressAt(vertices, element & 0xffu), vertex * stride));
 }
 
-Words Element(uint64_t vertices, uint stride, uint element) {
+Words Element(Address vertices, uint stride, uint element) {
     return ElementOf(vertices, stride, element, VERTEX_INDEX);
 }
 
 // The position of vertex `vertex`.
-vec3 LoadPositionOf(uint64_t vertices, uint stride, uint position, uint vertex) {
+vec3 LoadPositionOf(Address vertices, uint stride, uint position, uint vertex) {
     Words words = ElementOf(vertices, stride, position, vertex);
     if ((position >> 8) == FormatRgba16Float) {
         return vec3(unpackHalf2x16(words.words[0]), unpackHalf2x16(words.words[1]).x);
@@ -38,15 +38,15 @@ vec3 LoadPositionOf(uint64_t vertices, uint stride, uint position, uint vertex) 
     return uintBitsToFloat(uvec3(words.words[0], words.words[1], words.words[2]));
 }
 
-vec3 LoadPosition(uint64_t vertices, uint stride, uint position) {
+vec3 LoadPosition(Address vertices, uint stride, uint position) {
     return LoadPositionOf(vertices, stride, position, VERTEX_INDEX);
 }
 
 // A skinned position: the blend of four bones by their weights, in the order of operations of the
 // game's vertex programs. The skin stream holds four RGBA16 FLOAT weights, then four RGBA16 SINT
 // bone indices.
-vec3 SkinPositionOf(vec3 p, uint64_t skin, uint64_t palette, uint bones, uint vertex) {
-    Words words = Words(skin + vertex * 16u);
+vec3 SkinPositionOf(vec3 p, Address skin, Address palette, uint bones, uint vertex) {
+    Words words = Words(AddressAt(skin, vertex * 16u));
     const vec2 w01 = unpackHalf2x16(words.words[0]);
     const vec2 w23 = unpackHalf2x16(words.words[1]);
     const int b0 = bitfieldExtract(int(words.words[2]), 0, 16);
@@ -65,11 +65,11 @@ vec3 SkinPositionOf(vec3 p, uint64_t skin, uint64_t palette, uint bones, uint ve
     return skinned;
 }
 
-vec3 SkinPosition(vec3 p, uint64_t skin, uint64_t palette, uint bones) {
+vec3 SkinPosition(vec3 p, Address skin, Address palette, uint bones) {
     return SkinPositionOf(p, skin, palette, bones, VERTEX_INDEX);
 }
 
-vec2 LoadTexcoord(uint64_t vertices, uint stride, uint element) {
+vec2 LoadTexcoord(Address vertices, uint stride, uint element) {
     const uint format = element >> 8;
     if (format == 0u) {
         return vec2(0.0);
@@ -86,20 +86,20 @@ vec2 LoadTexcoord(uint64_t vertices, uint stride, uint element) {
     return uintBitsToFloat(uvec2(words.words[0], words.words[1]));
 }
 
-vec3 LoadNormalOf(uint64_t vertices, uint stride, uint element, uint vertex) {
+vec3 LoadNormalOf(Address vertices, uint stride, uint element, uint vertex) {
     return UnpackNormal(ElementOf(vertices, stride, element, vertex).words[0]);
 }
 
-vec3 LoadNormal(uint64_t vertices, uint stride, uint element) {
+vec3 LoadNormal(Address vertices, uint stride, uint element) {
     return LoadNormalOf(vertices, stride, element, VERTEX_INDEX);
 }
 
-vec4 LoadTangent(uint64_t vertices, uint stride, uint element) {
+vec4 LoadTangent(Address vertices, uint stride, uint element) {
     Words words = Element(vertices, stride, element);
     return vec4(unpackHalf2x16(words.words[0]), unpackHalf2x16(words.words[1]));
 }
 
-vec4 LoadVertexColor(uint64_t vertices, uint stride, uint element) {
+vec4 LoadVertexColor(Address vertices, uint stride, uint element) {
     Words words = Element(vertices, stride, element);
     const uint format = element >> 8;
     if (format == FormatRgba8Unorm) {
@@ -113,8 +113,8 @@ vec4 LoadVertexColor(uint64_t vertices, uint stride, uint element) {
 
 // A skinned direction: as SkinPosition, without the translation. It keeps the bones' scale, which
 // the game's vertex programs normalise away after the view matrix.
-vec3 SkinDirectionOf(vec3 d, uint64_t skin, uint64_t palette, uint bones, uint vertex) {
-    Words words = Words(skin + vertex * 16u);
+vec3 SkinDirectionOf(vec3 d, Address skin, Address palette, uint bones, uint vertex) {
+    Words words = Words(AddressAt(skin, vertex * 16u));
     const vec2 w01 = unpackHalf2x16(words.words[0]);
     const vec2 w23 = unpackHalf2x16(words.words[1]);
     const int b0 = bitfieldExtract(int(words.words[2]), 0, 16);
@@ -131,6 +131,6 @@ vec3 SkinDirectionOf(vec3 d, uint64_t skin, uint64_t palette, uint bones, uint v
     return turned;
 }
 
-vec3 SkinDirection(vec3 d, uint64_t skin, uint64_t palette, uint bones) {
+vec3 SkinDirection(vec3 d, Address skin, Address palette, uint bones) {
     return SkinDirectionOf(d, skin, palette, bones, VERTEX_INDEX);
 }

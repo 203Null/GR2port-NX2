@@ -18,13 +18,13 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Par
     float pixel_constants[72];
     uint maps[5];
 };
-const uint64_t ParticleMaterialOffset = 880ul;
+const uint ParticleMaterialOffset = 880u;
 const uint ColorMap = 0u;
 const uint NormalMap = 1u;
 
 ParticleMaterial Material() {
-    return ParticleMaterial(draws_address + uint64_t(draw_index) * ParticleDrawBytes +
-                            ParticleMaterialOffset);
+    return ParticleMaterial(
+        AddressAt(draws_address, draw_index, ParticleDrawBytes, ParticleMaterialOffset));
 }
 
 vec4 SampleMap(ParticleMaterial material, uint map, vec2 place) {

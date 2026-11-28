@@ -31,7 +31,7 @@ void main() {
     Words particles = Words(job.particles);
     const uint w0 = particles.words[2u * i];
     const uint w1 = particles.words[2u * i + 1u];
-    Words skinned = Words(job.skinned + uint64_t(w0 & 0xffffu) * stride);
+    Words skinned = Words(AddressAt(job.skinned, w0 & 0xffffu, stride));
     const vec3 anchor =
         uintBitsToFloat(uvec3(skinned.words[0], skinned.words[1], skinned.words[2]));
     const mat4 world = ConstantMatrix(job, 0u);
@@ -87,7 +87,7 @@ void main() {
     vec3 x = Constant(job, 0x34u) * (p.xyz - previous) + p.xyz + (step * step) * force;
 
     // Distance constraints: u32s of neighbour particle and half float rest length.
-    Words constraints = Words(job.constraints + uint64_t(w0 >> 16) * 4u);
+    Words constraints = Words(AddressAt(job.constraints, w0 >> 16, 4u));
     const uint links = w1 & 0xffffu;
     // The game's iteration count is cut far above any real one, which keeps the loop short.
     const uint iterations = min(Word(job, 0x2fu), 256u);

@@ -7,8 +7,8 @@
 #include "enemy_vertex.glsl"
 
 // Scene::CharacterGlassDraw: 80 words of vertex constants, 28 of pixel constants, then the mesh.
-const uint64_t GlassDrawBytes = 560ul;
-const uint64_t GlassMeshOffset = 432ul;
+const uint GlassDrawBytes = 560u;
+const uint GlassMeshOffset = 432u;
 
 // The vertex constants, Buffer0 in the program's metadata: u_m4WorldView, u_m4WorldViewProj, then
 // u_m4ShadowProj0 to 2.

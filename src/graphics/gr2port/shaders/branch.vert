@@ -18,8 +18,8 @@ layout(location = 2) flat out uint branch;
 // The two triangles of a quad between two points of a curve, each corner an end and a side.
 const uint QuadCorners[6] = uint[6](0u, 1u, 2u, 2u, 1u, 3u);
 
-vec3 Point(uint64_t vertices, uint point, uint stride) {
-    Words words = Words(vertices + uint64_t(point) * stride);
+vec3 Point(Address vertices, uint point, uint stride) {
+    Words words = Words(AddressAt(vertices, point, stride));
     return uintBitsToFloat(uvec3(words.words[0], words.words[1], words.words[2]));
 }
 
@@ -32,9 +32,9 @@ void main() {
     const uint corner = QuadCorners[gl_VertexIndex % 6u];
     const uint quad = gl_VertexIndex / 6u;
     const uint segments = branches.branches[branch].segments;
-    const uint64_t vertices = branches.branches[branch].vertices;
+    const Address vertices = branches.branches[branch].vertices;
     // A blanked record draws nothing.
-    if (vertices == 0ul || segments == 0u) {
+    if (IsNull(vertices) || segments == 0u) {
         gl_Position = vec4(0.0);
         return;
     }

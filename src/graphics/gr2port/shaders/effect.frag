@@ -9,7 +9,7 @@
 #extension GL_GOOGLE_include_directive : require
 #extension GL_EXT_buffer_reference : require
 #extension GL_EXT_nonuniform_qualifier : require
-#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+#include "address.glsl"
 
 #include "texture_slots.glsl"
 layout(set = 0, binding = 0) uniform texture2D textures[];
@@ -20,10 +20,10 @@ layout(set = 1, binding = 2) uniform texture2D background_texture;
 layout(set = 1, binding = 3) uniform sampler background_sampler;
 
 layout(push_constant) uniform Push {
-    uint64_t draws_address;
-    uint64_t lights_address;
-    uint64_t point_lights_address;
-    uint64_t light_grid_address;
+    Address draws_address;
+    Address lights_address;
+    Address point_lights_address;
+    Address light_grid_address;
 };
 
 #include "particle_lit.glsl"
@@ -46,7 +46,7 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Eff
 };
 
 EffectDrawWords EffectDraw() {
-    return EffectDrawWords(draws_address + uint64_t(draw_index) * 784ul);
+    return EffectDrawWords(AddressAt(draws_address, draw_index, 784u));
 }
 
 float EffectConstant(uint word) {

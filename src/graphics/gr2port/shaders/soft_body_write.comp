@@ -21,7 +21,7 @@ layout(buffer_reference, std430, buffer_reference_align = 4) writeonly buffer Po
 void main() {
     SoftBodyJob job = Job();
     // A blanked job has no state and writes nothing.
-    if (job.state == 0ul) {
+    if (IsNull(job.state)) {
         return;
     }
     State state = State(job.state);
@@ -30,7 +30,7 @@ void main() {
         state.valid = 1u;
     }
     // Write constants: the matrix, then vertex count and stride.
-    if (v >= job.write[4].x || job.map == 0ul || job.destination == 0ul) {
+    if (v >= job.write[4].x || IsNull(job.map) || IsNull(job.destination)) {
         return;
     }
     const uint pair = Words(job.map).words[v >> 1u];
@@ -38,7 +38,7 @@ void main() {
     const mat4 m = mat4(uintBitsToFloat(job.write[0]), uintBitsToFloat(job.write[1]),
                         uintBitsToFloat(job.write[2]), uintBitsToFloat(job.write[3]));
     const vec3 x = (m * vec4(state.particles[2u * particle].xyz, 1.0)).xyz;
-    Positions destination = Positions(job.destination + uint64_t(v) * job.write[4].y);
+    Positions destination = Positions(AddressAt(job.destination, v, job.write[4].y));
     destination.words[0] = floatBitsToUint(x.x);
     destination.words[1] = floatBitsToUint(x.y);
     destination.words[2] = floatBitsToUint(x.z);

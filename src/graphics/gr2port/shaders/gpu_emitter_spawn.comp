@@ -9,8 +9,8 @@
 // turn from the description's ranges and curves, the description's two shapes and its seed.
 #version 460
 #extension GL_EXT_buffer_reference : require
-#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
 #extension GL_GOOGLE_include_directive : require
+#include "address.glsl"
 
 #include "catcher.glsl"
 
@@ -36,12 +36,12 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Tab
     uvec4 row;
 };
 layout(push_constant) uniform Push {
-    uint64_t effect_in_address;
-    uint64_t description_address;
-    uint64_t particle_out_address;
-    uint64_t emitter_out_address;
+    Address effect_in_address;
+    Address description_address;
+    Address particle_out_address;
+    Address emitter_out_address;
     // The active list: the count at word 0, the objects from word 4; 0 runs every object.
-    uint64_t active_address;
+    Address active_address;
     CATCHER_PUSH
 };
 
@@ -53,7 +53,7 @@ const uint FreshMark = 0x27bc86abu;
 // The records' offsets are 32 bits, so each table's base stays one value for every lane.
 uint EffectWord(uint effect, uint word) {
     const uint value =
-        TableWords(effect_in_address + min(effect, EffectCount - 1u) * 192u).words[word];
+        TableWords(AddressAt(effect_in_address, min(effect, EffectCount - 1u) * 192u)).words[word];
     return effect < EffectCount ? value : 0u;
 }
 
@@ -63,7 +63,7 @@ float EffectFloat(uint effect, uint word) {
 
 uint DescriptionWord(uint description, uint word) {
     const uint value =
-        TableWords(description_address + min(description, DescriptionCount - 1u) * 256u)
+        TableWords(AddressAt(description_address, min(description, DescriptionCount - 1u) * 256u))
             .words[word];
     return description < DescriptionCount ? value : 0u;
 }
@@ -73,15 +73,15 @@ float DescriptionFloat(uint description, uint word) {
 }
 
 vec4 DescriptionVector(uint description, uint word) {
-    const uvec4 words =
-        TableRow(description_address + min(description, DescriptionCount - 1u) * 256u + 4u * word)
-            .row;
+    const Address record =
+        AddressAt(description_address, min(description, DescriptionCount - 1u) * 256u);
+    const uvec4 words = TableRow(AddressAt(record, 4u * word)).row;
     return uintBitsToFloat(description < DescriptionCount ? words : uvec4(0u));
 }
 
 uint EmitterWord(uint emitter, uint word) {
     const uint value =
-        Words(emitter_out_address + min(emitter, EmitterCount - 1u) * 128u).words[word];
+        Words(AddressAt(emitter_out_address, min(emitter, EmitterCount - 1u) * 128u)).words[word];
     return emitter < EmitterCount ? value : 0u;
 }
 
@@ -90,20 +90,20 @@ float EmitterFloat(uint emitter, uint word) {
 }
 
 vec4 EmitterVector(uint emitter, uint word) {
-    const uvec4 words =
-        Row(emitter_out_address + min(emitter, EmitterCount - 1u) * 128u + 4u * word).row;
+    const Address record = AddressAt(emitter_out_address, min(emitter, EmitterCount - 1u) * 128u);
+    const uvec4 words = Row(AddressAt(record, 4u * word)).row;
     return uintBitsToFloat(emitter < EmitterCount ? words : uvec4(0u));
 }
 
 void SetEmitterWord(uint emitter, uint word, uint value) {
     if (emitter < EmitterCount) {
-        Words(emitter_out_address + emitter * 128u).words[word] = value;
+        Words(AddressAt(emitter_out_address, emitter * 128u)).words[word] = value;
     }
 }
 
 uint ParticleWord(uint particle, uint word) {
     const uint value =
-        Words(particle_out_address + min(particle, ParticleCount - 1u) * 64u).words[word];
+        Words(AddressAt(particle_out_address, min(particle, ParticleCount - 1u) * 64u)).words[word];
     return particle < ParticleCount ? value : 0u;
 }
 
@@ -112,8 +112,8 @@ float ParticleFloat(uint particle, uint word) {
 }
 
 uvec4 ParticleWords(uint particle, uint word) {
-    const uvec4 words =
-        Row(particle_out_address + min(particle, ParticleCount - 1u) * 64u + 4u * word).row;
+    const Address record = AddressAt(particle_out_address, min(particle, ParticleCount - 1u) * 64u);
+    const uvec4 words = Row(AddressAt(record, 4u * word)).row;
     return particle < ParticleCount ? words : uvec4(0u);
 }
 
@@ -123,7 +123,7 @@ vec4 ParticleVector(uint particle, uint word) {
 
 void SetParticleWord(uint particle, uint word, uint value) {
     if (particle < ParticleCount) {
-        Words(particle_out_address + particle * 64u).words[word] = value;
+        Words(AddressAt(particle_out_address, particle * 64u)).words[word] = value;
     }
 }
 
@@ -131,7 +131,7 @@ void SetParticleWords(uint particle, uint word, uvec4 value) {
     if (particle >= ParticleCount) {
         return;
     }
-    Row(particle_out_address + particle * 64u + 4u * word).row = value;
+    Row(AddressAt(AddressAt(particle_out_address, particle * 64u), 4u * word)).row = value;
 }
 
 void SetParticleVector(uint particle, uint word, vec4 value) {
@@ -411,7 +411,7 @@ vec4 ParentTurn(uint mode, vec4 t) {
 
 void main() {
     uint object = gl_GlobalInvocationID.x;
-    if (active_address != 0ul) {
+    if (!IsNull(active_address)) {
         TableWords listing = TableWords(active_address);
         if (object >= listing.words[0]) {
             return;

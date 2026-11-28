@@ -5,18 +5,18 @@
 // holds the address of the draws' blocks and the run's values.
 
 #extension GL_EXT_buffer_reference : require
-#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+#include "address.glsl"
 
 struct UiAttribute {
-    uint64_t address;
+    Address address;
     uint stride;
     uint format;
 };
 layout(buffer_reference, std430, buffer_reference_align = 8) readonly buffer UiDraw {
-    uint64_t indices;
-    uint64_t vertex_constants;
-    uint64_t vertex_palette;
-    uint64_t pixel_constants;
+    Address indices;
+    Address vertex_constants;
+    Address vertex_palette;
+    Address pixel_constants;
     uint draw_textures[2];
     uint draw_samplers[2];
     UiAttribute attributes[6];
@@ -30,7 +30,7 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer UiC
     float constants[];
 };
 layout(push_constant) uniform Push {
-    uint64_t draws_address;
+    Address draws_address;
     // ui_text.glsl's: the text's scale; the fit scale, 1 on an axis that keeps the game's layout;
     // the target's size; and the run's viewport, x, y, width and height.
     vec2 text_scale;
@@ -41,4 +41,4 @@ layout(push_constant) uniform Push {
     // their triangles.
     uint strip;
 };
-const uint64_t DrawBytes = 160ul;
+const uint DrawBytes = 160u;

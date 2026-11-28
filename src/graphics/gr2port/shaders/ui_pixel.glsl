@@ -16,12 +16,12 @@ layout(set = 1, binding = 0) uniform sampler samplers[4];
 layout(location = 15) flat in uint draw_index;
 
 UiDraw Draw() {
-    return UiDraw(draws_address + uint64_t(draw_index) * DrawBytes);
+    return UiDraw(AddressAt(draws_address, draw_index, DrawBytes));
 }
 
 // The draw's pixel constants. A blanked block has none, and its pixels are dropped.
 UiConstants PixelConstants(UiDraw draw) {
-    if (draw.pixel_constants == 0ul) {
+    if (IsNull(draw.pixel_constants)) {
         discard;
     }
     return UiConstants(draw.pixel_constants);

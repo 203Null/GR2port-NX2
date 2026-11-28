@@ -56,8 +56,8 @@ vec2 FlippedCoordinates(vec4 window, ivec2 texcoord) {
 // colour where u_nFlags has it, times the emitter's entry in the colour list.
 vec4 ParticleEffectVertex() {
     draw_index = uint(gl_BaseInstance) >> 20;
-    EffectMesh mesh = EffectMesh(draws_address + uint64_t(draw_index) * ParticleDrawBytes + 384ul);
-    if (mesh.vertices == 0ul) {
+    EffectMesh mesh = EffectMesh(AddressAt(draws_address, draw_index, ParticleDrawBytes, 384u));
+    if (IsNull(mesh.vertices)) {
         return vec4(0.0);
     }
     vec3 mesh_position = MeshPosition(mesh);

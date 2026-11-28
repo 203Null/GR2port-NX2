@@ -47,7 +47,7 @@ void main() {
     const uint segments = IsolineCount(leaves.leaves[i].tessellation);
     gl_Position = vec4(0.0);
     // A blanked record draws nothing.
-    if (leaves.leaves[i].vertices == 0ul || lines == 0u || segments == 0u) {
+    if (IsNull(leaves.leaves[i].vertices) || lines == 0u || segments == 0u) {
         return;
     }
     const uint quad = uint(gl_VertexIndex) / 6u;

@@ -13,7 +13,7 @@ layout(location = 1) out vec4 attr1;
 
 // A blanked block has no constants and draws nothing.
 bool Blanked(UiDraw draw) {
-    return draw.vertex_constants == 0ul;
+    return IsNull(draw.vertex_constants);
 }
 
 vec4 Position(UiDraw draw, uint vertex) {

@@ -15,10 +15,10 @@ layout(local_size_x = 64) in;
 
 // Laid out as Scene::SkinJob: 64 bytes.
 struct SkinJob {
-    uint64_t source;
-    uint64_t destination;
-    uint64_t skin;
-    uint64_t palette;
+    Address source;
+    Address destination;
+    Address skin;
+    Address palette;
     uint bones;
     uint vertices;
     uint stride;
@@ -36,7 +36,7 @@ layout(buffer_reference, std430, buffer_reference_align = 4) writeonly buffer De
 };
 
 layout(push_constant) uniform Push {
-    uint64_t jobs;
+    Address jobs;
 };
 
 // A row of the blended matrix, in the order of operations of the game's program.
@@ -61,9 +61,9 @@ void main() {
         return;
     }
     const uint base = v * job.stride;
-    Words source = Words(job.source + base);
-    Destination destination = Destination(job.destination + base);
-    Words skin = Words(job.skin + uint64_t(v) * 16u);
+    Words source = Words(AddressAt(job.source, base));
+    Destination destination = Destination(AddressAt(job.destination, base));
+    Words skin = Words(AddressAt(job.skin, v, 16u));
     const vec4 w = vec4(unpackHalf2x16(skin.words[0]), unpackHalf2x16(skin.words[1]));
     const uvec4 b = uvec4(skin.words[2] & 0xffffu, skin.words[2] >> 16, skin.words[3] & 0xffffu,
                           skin.words[3] >> 16);

@@ -20,9 +20,9 @@ struct BranchJob {
     mat4 world;
     mat4 world_inverse;
     mat4 world_view_projection;
-    uint64_t source;
-    uint64_t destination;
-    uint64_t state;
+    Address source;
+    Address destination;
+    Address state;
     uint segments;
     float cycle;
     float cluster_scale;
@@ -131,8 +131,8 @@ void main() {
     if (segment >= jobs.jobs[index].segments) {
         return;
     }
-    Words source = Words(jobs.jobs[index].source +
-                         uint64_t(segment) * PatchPoints * PointFloats * 4u);
+    Words source =
+        Words(AddressAt(jobs.jobs[index].source, segment, PatchPoints * PointFloats * 4u));
     const vec3 base = Point(source, 0u);
     const vec3 middle = Point(source, 1u);
     const vec3 end = Point(source, 2u);
@@ -180,8 +180,8 @@ void main() {
                           vec4(world_base + sqrt(span_squared) * turned, world_end.w))
                              .xyz;
     const vec3 new_middle = middle + 0.5 * (new_end - end);
-    ControlPoints points = ControlPoints(jobs.jobs[index].destination +
-                                         uint64_t(segment) * PatchPoints * PointFloats * 4u);
+    ControlPoints points = ControlPoints(
+        AddressAt(jobs.jobs[index].destination, segment, PatchPoints * PointFloats * 4u));
     for (uint axis = 0u; axis < 3u; axis++) {
         points.values[PointFloats + axis] = new_middle[axis];
         points.values[2u * PointFloats + axis] = new_end[axis];

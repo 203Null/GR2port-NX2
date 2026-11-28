@@ -187,7 +187,7 @@ void main() {
     UiDraw draw = Draw();
     gl_Position = vec4(0.0);
     // A blanked block has no constants and gives no stroke.
-    if (draw.vertex_palette == 0ul || draw.vertex_constants == 0ul) {
+    if (IsNull(draw.vertex_palette) || IsNull(draw.vertex_constants)) {
         return;
     }
     UiConstants constants = UiConstants(draw.vertex_palette);

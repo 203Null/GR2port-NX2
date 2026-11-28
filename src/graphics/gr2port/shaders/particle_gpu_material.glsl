@@ -35,20 +35,21 @@ uint GpuMaterial(ParticleDraw draw, uint set, uint within) {
     // A set past the materials reads 0, as the game's buffer load past them gives.
     const uint first = draw.gpufx_used[3] + set;
     const uint set_first =
-        MaterialWords(material_address + min(first, MaterialCount - 1u) * 560u).words[132];
+        MaterialWords(AddressAt(material_address, min(first, MaterialCount - 1u) * 560u))
+            .words[132];
     return (first < MaterialCount ? set_first : 0u) + within;
 }
 
 // The material's offset is 32 bits, so the table's base stays one value for every lane.
 uint MaterialWord(uint material, uint word) {
-    const uint value =
-        MaterialWords(material_address + min(material, MaterialCount - 1u) * 560u).words[word];
+    const Address record = AddressAt(material_address, min(material, MaterialCount - 1u) * 560u);
+    const uint value = MaterialWords(record).words[word];
     return material < MaterialCount ? value : 0u;
 }
 
 vec4 MaterialVector(uint material, uint word) {
-    const uvec4 value =
-        MaterialRow(material_address + min(material, MaterialCount - 1u) * 560u + 4u * word).row;
+    const Address record = AddressAt(material_address, min(material, MaterialCount - 1u) * 560u);
+    const uvec4 value = MaterialRow(AddressAt(record, 4u * word)).row;
     return uintBitsToFloat(material < MaterialCount ? value : uvec4(0u));
 }
 

@@ -11,14 +11,14 @@ layout(buffer_reference, std430, buffer_reference_align = 4) buffer Words {
     uint words[];
 };
 layout(push_constant) uniform Push {
-    uint64_t vertices_address;
-    uint64_t description_address;
-    uint64_t particle_out_address;
-    uint64_t emitter_out_address;
-    uint64_t constants_address;
+    Address vertices_address;
+    Address description_address;
+    Address particle_out_address;
+    Address emitter_out_address;
+    Address constants_address;
     // The skinned mesh's skin stream and palette.
-    uint64_t weights_address;
-    uint64_t palette_address;
+    Address weights_address;
+    Address palette_address;
 };
 
 // Scene::ParticleSample's constants: the mesh's 3x4 matrix in rows, its vertex count, its stride
@@ -68,27 +68,28 @@ const uint ParticlePosition = 0u;
 const uint ParticleVelocity = 16u;
 const uint ParticleSeed = 52u;
 
-uint Word(uint64_t records, uint record, uint size, uint byte_offset) {
+uint Word(Address records, uint record, uint size, uint byte_offset) {
     const uint count = RecordsOfSize(size);
-    const uint value = Words(records + min(record, count - 1u) * size).words[byte_offset >> 2];
+    const uint value =
+        Words(AddressAt(records, min(record, count - 1u) * size)).words[byte_offset >> 2];
     return record < count ? value : 0u;
 }
 
-float Float(uint64_t records, uint record, uint size, uint byte_offset) {
+float Float(Address records, uint record, uint size, uint byte_offset) {
     return uintBitsToFloat(Word(records, record, size, byte_offset));
 }
 
-vec3 Vector(uint64_t records, uint record, uint size, uint byte_offset) {
+vec3 Vector(Address records, uint record, uint size, uint byte_offset) {
     return vec3(Float(records, record, size, byte_offset),
                 Float(records, record, size, byte_offset + 4u),
                 Float(records, record, size, byte_offset + 8u));
 }
 
-void SetVector(uint64_t records, uint record, uint size, uint byte_offset, vec3 value) {
+void SetVector(Address records, uint record, uint size, uint byte_offset, vec3 value) {
     if (record >= RecordsOfSize(size)) {
         return;
     }
-    Words words = Words(records + record * size);
+    Words words = Words(AddressAt(records, record * size));
     const uint at = byte_offset >> 2;
     words.words[at] = floatBitsToUint(value.x);
     words.words[at + 1u] = floatBitsToUint(value.y);

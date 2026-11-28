@@ -8,13 +8,14 @@
 // 1, in red and green.
 #version 460
 #extension GL_EXT_buffer_reference : require
-#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+#extension GL_GOOGLE_include_directive : require
+#include "address.glsl"
 
 layout(set = 0, binding = 0) uniform sampler2D scene_depth;
 layout(push_constant) uniform Push {
-    uint64_t constants_address;
-    uint64_t point_lights_address;
-    uint64_t light_grid_address;
+    Address constants_address;
+    Address point_lights_address;
+    Address light_grid_address;
 };
 layout(location = 0) out vec4 color0;
 

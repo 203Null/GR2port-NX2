@@ -101,7 +101,7 @@ void main() {
     if (tuft >= instances.instances[index].tuft_count) {
         return;
     }
-    Words words = Words(instances.instances[index].tufts + uint64_t(tuft) * TuftWords * 4u);
+    Words words = Words(AddressAt(instances.instances[index].tufts, tuft, TuftWords * 4u));
     const vec3 root = Point(words, 0u);
     const vec3 tip = Point(words, 8u);
     const mat4 world_view_projection = instances.instances[index].world_view_projection;

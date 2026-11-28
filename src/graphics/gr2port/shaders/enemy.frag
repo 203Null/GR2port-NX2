@@ -27,9 +27,9 @@ layout(location = 7) in vec4 attr7;
 layout(location = 0) out vec4 color0;
 
 void main() {
-    const uint64_t draw = BodyDrawAddress();
-    BodyConstants body = BodyConstants(draw + BodyPixelOffset);
-    EnemyMesh mesh = EnemyMesh(draw + EnemyMeshOffset);
+    const Address draw = BodyDrawAddress();
+    BodyConstants body = BodyConstants(AddressAt(draw, BodyPixelOffset));
+    EnemyMesh mesh = EnemyMesh(AddressAt(draw, EnemyMeshOffset));
     const uint normal_handle = mesh.maps[NormalMap];
     const uint distortion_handle = mesh.maps[DistortionMap];
     const uint add_handle = mesh.maps[AddMap];

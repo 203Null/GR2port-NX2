@@ -33,8 +33,8 @@ layout(location = 10) out vec4 attr10;
 void main() {
     draw_index = uint(gl_BaseInstance) >> 20;
     gl_Position = vec4(0.0);
-    EffectMesh mesh = EffectMesh(draws_address + uint64_t(draw_index) * ParticleDrawBytes + 384ul);
-    if (mesh.vertices == 0ul) {
+    EffectMesh mesh = EffectMesh(AddressAt(draws_address, draw_index, ParticleDrawBytes, 384u));
+    if (IsNull(mesh.vertices)) {
         return;
     }
     const vec4 mesh_color = MeshColor(mesh);

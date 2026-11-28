@@ -6,7 +6,7 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 #extension GL_EXT_buffer_reference : require
-#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+#include "address.glsl"
 
 #include "dither.glsl"
 
@@ -16,13 +16,13 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Par
     float constants[88];
 };
 
-const uint64_t ParticleDrawBytes = 1192ul;
+const uint ParticleDrawBytes = 1192u;
 
 layout(set = 1, binding = 2) uniform texture2D depth_texture;
 layout(set = 1, binding = 3) uniform sampler depth_sampler;
 
 layout(push_constant) uniform Constants {
-    uint64_t draws_address;
+    Address draws_address;
 };
 
 layout(location = 15) flat in uint draw_index;
@@ -31,7 +31,7 @@ layout(location = 0) in vec4 attr0;
 layout(location = 0) out vec4 color0;
 
 void main() {
-    ParticleDraw draw = ParticleDraw(draws_address + uint64_t(draw_index) * ParticleDrawBytes);
+    ParticleDraw draw = ParticleDraw(AddressAt(draws_address, draw_index, ParticleDrawBytes));
     const vec2 target_size = vec2(textureSize(sampler2D(depth_texture, depth_sampler), 0));
     const vec2 position = vec2(gl_FragCoord.x * draw.constants[64] / target_size.x,
                                gl_FragCoord.y * draw.constants[65] / target_size.y);

@@ -6,24 +6,24 @@
 // frame, and the colour ramp of CoreColor0 to CoreColor2.
 
 #extension GL_EXT_buffer_reference : require
-#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+#include "address.glsl"
 #extension GL_EXT_nonuniform_qualifier : require
 
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer CoreConstants {
     float constants[28];
 };
 layout(buffer_reference, std430, buffer_reference_align = 8) readonly buffer EnemyMesh {
-    uint64_t vertices;
-    uint64_t skin;
-    uint64_t palette;
+    Address vertices;
+    Address skin;
+    Address palette;
     uint stride;
     uint displacement;
     uint elements[16];
     uint maps[8];
 };
-const uint64_t EnemyDrawBytes = 896ul;
-const uint64_t CorePixelOffset = 272ul;
-const uint64_t EnemyMeshOffset = 768ul;
+const uint EnemyDrawBytes = 896u;
+const uint CorePixelOffset = 272u;
+const uint EnemyMeshOffset = 768u;
 const uint ColorMap = 0u;
 const uint NormalMap = 1u;
 
@@ -44,12 +44,12 @@ const uint PunchThrough = 24u;
 layout(set = 0, binding = 0) uniform texture2D textures[];
 layout(set = 0, binding = 1) uniform sampler texture_sampler;
 layout(push_constant) uniform Push {
-    uint64_t draws_address;
+    Address draws_address;
 };
 layout(location = 15) flat in uint draw_index;
 
-uint64_t CoreDrawAddress() {
-    return draws_address + uint64_t(draw_index) * EnemyDrawBytes;
+Address CoreDrawAddress() {
+    return AddressAt(draws_address, draw_index, EnemyDrawBytes);
 }
 
 vec3 CoreColor(CoreConstants constants, uint first) {

@@ -8,8 +8,8 @@
 #include "vertex_matrices.glsl"
 
 // Scene::EffectDraw: 104 words of vertex constants, 72 of pixel constants, then the mesh.
-const uint64_t EffectDrawBytes = 784ul;
-const uint64_t EffectMeshOffset = 704ul;
+const uint EffectDrawBytes = 784u;
+const uint EffectMeshOffset = 704u;
 
 // The vertex constants, Buffer1 in the programs' metadata: u_m4World, u_m4View, u_m4ViewI,
 // u_m4WorldView, u_m4Proj, u_m4WorldViewProj, u_f2DispUVOffset, u_f2DispUVRepeat, u_fZOffset,

@@ -17,7 +17,7 @@
 layout(set = 0, binding = 0) uniform texture2D textures[];
 layout(set = 0, binding = 1) uniform sampler texture_sampler;
 layout(push_constant) uniform Push {
-    uint64_t draws_address;
+    Address draws_address;
 };
 layout(location = 15) flat out uint draw_index;
 
@@ -34,8 +34,8 @@ layout(location = 6) out vec4 attr6;
 layout(location = 7) out vec4 attr7;
 
 // Scene::WaterDraw: 152 words of vertex constants, 128 of pixel constants, then the mesh.
-const uint64_t WaterDrawBytes = 1200ul;
-const uint64_t WaterMeshOffset = 1120ul;
+const uint WaterDrawBytes = 1200u;
+const uint WaterMeshOffset = 1120u;
 
 // The vertex constants, Buffer1 in the program's metadata: u_m4World, u_m4View, u_m4ViewI,
 // u_m4WorldView, u_m4Proj, u_m4WorldViewProj, u_m4ShadowProj0 to 2, then u_f2DispUVOffset,
@@ -54,12 +54,12 @@ const uint FlagDisplace = 2u;
 
 void main() {
     draw_index = uint(gl_BaseInstance);
-    const uint64_t draw = draws_address + uint64_t(draw_index) * WaterDrawBytes;
+    const Address draw = AddressAt(draws_address, draw_index, WaterDrawBytes);
     VertexConstants constants = VertexConstants(draw);
-    EffectMesh mesh = EffectMesh(draw + WaterMeshOffset);
+    EffectMesh mesh = EffectMesh(AddressAt(draw, WaterMeshOffset));
     gl_Position = vec4(0.0);
     // A record with vertex address 0 collapses every vertex to position 0.
-    if (mesh.vertices == 0ul) {
+    if (IsNull(mesh.vertices)) {
         return;
     }
     vec3 position = MeshPosition(mesh);

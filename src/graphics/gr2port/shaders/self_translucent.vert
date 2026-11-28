@@ -18,7 +18,7 @@ layout(location = 0) flat out uint draw_index;
 void main() {
     Draws draws = scene_draws;
     draw_index = gl_BaseInstance;
-    const uint64_t vertices = draws.draws[gl_BaseInstance].vertices;
+    const Address vertices = draws.draws[gl_BaseInstance].vertices;
     const uint stride = draws.draws[gl_BaseInstance].stride;
     const uint bones = draws.draws[gl_BaseInstance].bones;
     // A blanked record draws nothing.

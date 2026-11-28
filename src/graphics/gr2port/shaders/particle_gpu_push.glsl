@@ -6,23 +6,23 @@
 // define PARTICLE_PUSH_LIGHTS also take the colours, the light, the fog, the instances, the point
 // lights and their grid.
 
-#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+#include "address.glsl"
 
 #define PARTICLE_GPU_PUSH
 layout(push_constant) uniform Push {
-    uint64_t draws_address;
-    uint64_t particle_address;
-    uint64_t emitter_address;
-    uint64_t effect_address;
-    uint64_t description_address;
-    uint64_t material_address;
+    Address draws_address;
+    Address particle_address;
+    Address emitter_address;
+    Address effect_address;
+    Address description_address;
+    Address material_address;
 #ifdef PARTICLE_PUSH_LIGHTS
-    uint64_t color_address;
-    uint64_t light_address;
-    uint64_t fog_address;
-    uint64_t instance_address;
-    uint64_t point_lights_address;
-    uint64_t light_grid_address;
+    Address color_address;
+    Address light_address;
+    Address fog_address;
+    Address instance_address;
+    Address point_lights_address;
+    Address light_grid_address;
 #endif
 };
 

@@ -7,9 +7,9 @@
 // each scaled by the program's constants.
 #version 460
 #extension GL_EXT_buffer_reference : require
-#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
 #extension GL_EXT_nonuniform_qualifier : require
 #extension GL_GOOGLE_include_directive : require
+#include "address.glsl"
 
 // Scene::CharacterGlassDraw: 80 words of vertex constants, 28 of pixel constants, then the mesh,
 // whose maps hold the colour, normal and reflection maps.
@@ -17,17 +17,17 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Gla
     float constants[28];
 };
 layout(buffer_reference, std430, buffer_reference_align = 8) readonly buffer EnemyMesh {
-    uint64_t vertices;
-    uint64_t skin;
-    uint64_t palette;
+    Address vertices;
+    Address skin;
+    Address palette;
     uint stride;
     uint displacement;
     uint elements[16];
     uint maps[8];
 };
-const uint64_t GlassDrawBytes = 560ul;
-const uint64_t GlassPixelOffset = 320ul;
-const uint64_t GlassMeshOffset = 432ul;
+const uint GlassDrawBytes = 560u;
+const uint GlassPixelOffset = 320u;
+const uint GlassMeshOffset = 432u;
 const uint ColorMap = 0u;
 const uint NormalMap = 1u;
 const uint ReflectionMap = 2u;
@@ -39,7 +39,7 @@ layout(set = 0, binding = 1) uniform sampler texture_sampler;
 layout(set = 1, binding = 0) uniform sampler2DArrayShadow shadow_map;
 layout(set = 1, binding = 2) uniform sampler2DShadow last_shadow_map;
 layout(push_constant) uniform Push {
-    uint64_t draws_address;
+    Address draws_address;
 };
 layout(location = 15) flat in uint draw_index;
 
@@ -125,9 +125,9 @@ vec3 Normalized(vec3 v) {
 }
 
 void main() {
-    const uint64_t draw = draws_address + uint64_t(draw_index) * GlassDrawBytes;
-    GlassConstants pixel = GlassConstants(draw + GlassPixelOffset);
-    EnemyMesh mesh = EnemyMesh(draw + GlassMeshOffset);
+    const Address draw = AddressAt(draws_address, draw_index, GlassDrawBytes);
+    GlassConstants pixel = GlassConstants(AddressAt(draw, GlassPixelOffset));
+    EnemyMesh mesh = EnemyMesh(AddressAt(draw, GlassMeshOffset));
     // Cascade 0 is nearer than the split's y, cascade 1 nearer than its z.
     const float depth = 1.0 / gl_FragCoord.w;
     float shadow;

@@ -5,15 +5,15 @@
 // vertex programs fetch them.
 
 #extension GL_EXT_buffer_reference : require
-#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+#include "address.glsl"
 
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer MeshWords {
     uint words[];
 };
 layout(buffer_reference, std430, buffer_reference_align = 8) readonly buffer EffectMesh {
-    uint64_t vertices;
-    uint64_t skin;
-    uint64_t palette;
+    Address vertices;
+    Address skin;
+    Address palette;
     uint stride;
     uint position;
     uint texcoord;
@@ -36,7 +36,8 @@ const uint MeshFormatRgba8Unorm = 16u;
 // An element holds a byte offset in its low 8 bits and the game's vertex format above, 0 for none.
 MeshWords MeshElement(EffectMesh mesh, uint element) {
     const uint stride = mesh.stride & 0xffffu;
-    return MeshWords(mesh.vertices + (element & 0xffu) + uint(gl_VertexIndex) * stride);
+    return MeshWords(
+        AddressAt(AddressAt(mesh.vertices, element & 0xffu), uint(gl_VertexIndex) * stride));
 }
 
 vec3 MeshPosition(EffectMesh mesh) {

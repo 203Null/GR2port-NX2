@@ -43,7 +43,7 @@ float KeyShadow() {
 void main() {
     const uint index = scene_draws.draws[draw_index].material - 1u;
     LambertConstants m =
-        LambertConstants(uint64_t(scene_characters) + uint64_t(index) * CharacterBytes);
+        LambertConstants(AddressAt(Address(scene_characters), index, CharacterBytes));
     const uint handle = scene_draws.draws[draw_index].texture;
     const vec3 albedo =
         texture(sampler2D(textures[nonuniformEXT(handle & TextureSlotMask)], texture_sampler),

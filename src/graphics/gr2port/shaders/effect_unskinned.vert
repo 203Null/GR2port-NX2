@@ -18,7 +18,7 @@
 layout(set = 0, binding = 0) uniform texture2D textures[];
 layout(set = 0, binding = 1) uniform sampler texture_sampler;
 layout(push_constant) uniform Push {
-    uint64_t draws_address;
+    Address draws_address;
 };
 layout(location = 15) flat out uint draw_index;
 
@@ -33,12 +33,12 @@ layout(location = 4) out vec4 attr4;
 
 void main() {
     draw_index = uint(gl_BaseInstance);
-    const uint64_t draw = draws_address + uint64_t(draw_index) * EffectDrawBytes;
+    const Address draw = AddressAt(draws_address, draw_index, EffectDrawBytes);
     VertexConstants constants = VertexConstants(draw);
-    EffectMesh mesh = EffectMesh(draw + EffectMeshOffset);
+    EffectMesh mesh = EffectMesh(AddressAt(draw, EffectMeshOffset));
     gl_Position = vec4(0.0);
     // A record with vertex address 0 collapses every vertex to position 0.
-    if (mesh.vertices == 0ul) {
+    if (IsNull(mesh.vertices)) {
         return;
     }
     vec3 position = MeshPosition(mesh);

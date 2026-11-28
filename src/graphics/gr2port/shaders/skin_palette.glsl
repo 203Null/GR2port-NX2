@@ -17,13 +17,13 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Ski
 // The skin stream at the vertex: four RGBA16 FLOAT weights, then four RGBA16 SINT bone indices.
 // Programs without vertices define SKIN_PALETTE_BONES_ONLY to leave these out.
 #ifndef SKIN_PALETTE_BONES_ONLY
-vec4 SkinWeights(uint64_t skin) {
-    SkinWords at = SkinWords(skin + uint(gl_VertexIndex) * 16u);
+vec4 SkinWeights(Address skin) {
+    SkinWords at = SkinWords(AddressAt(skin, uint(gl_VertexIndex) * 16u));
     return vec4(unpackHalf2x16(at.words[0]), unpackHalf2x16(at.words[1]));
 }
 
-uvec4 SkinBones(uint64_t skin) {
-    SkinWords at = SkinWords(skin + uint(gl_VertexIndex) * 16u);
+uvec4 SkinBones(Address skin) {
+    SkinWords at = SkinWords(AddressAt(skin, uint(gl_VertexIndex) * 16u));
     return uvec4(uint(int(at.words[2] << 16) >> 16), uint(int(at.words[2]) >> 16),
                  uint(int(at.words[3] << 16) >> 16), uint(int(at.words[3]) >> 16));
 }
@@ -33,14 +33,14 @@ uvec4 SkinBones(uint64_t skin) {
 // Row `row` of a bone's matrix: the palette holds 48 bytes a bone, addressed in 32 bits. A bone
 // past the palette's `count` reads zeros, as the game's buffer loads past it give; a count of 0
 // leaves the bones unbounded, for records made without one.
-vec4 BoneRow(uint64_t palette, uint count, uint bone, uint row) {
+vec4 BoneRow(Address palette, uint count, uint bone, uint row) {
     const bool inside = count == 0u || bone < count;
-    const uvec4 words = SkinRow(palette + (48u * (inside ? bone : 0u) + 16u * row)).row;
+    const uvec4 words = SkinRow(AddressAt(palette, 48u * (inside ? bone : 0u) + 16u * row)).row;
     return inside ? uintBitsToFloat(words) : vec4(0.0);
 }
 
 // A row of the four bones' matrices blended by the weights, bone 0 first.
-vec4 BlendedRow(uint64_t palette, uint count, vec4 weights, uvec4 bones, uint row) {
+vec4 BlendedRow(Address palette, uint count, vec4 weights, uvec4 bones, uint row) {
     vec4 blended = BoneRow(palette, count, bones.x, row) * weights.x;
     blended = BoneRow(palette, count, bones.y, row) * weights.y + blended;
     blended = BoneRow(palette, count, bones.z, row) * weights.z + blended;

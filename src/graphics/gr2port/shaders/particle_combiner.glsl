@@ -19,7 +19,7 @@ layout(set = 0, binding = 1) uniform sampler texture_sampler;
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer CombinerTextures {
     uint handles[4];
 };
-const uint64_t CombinerTexturesOffset = 352ul;
+const uint CombinerTexturesOffset = 352u;
 
 // The materials, 560 bytes each; a material's words 4k to 4k + 3 hold how far map k moves the
 // coordinates of maps 0 to 3 that follow it.
@@ -32,7 +32,7 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Com
 float MoveStrength(uint material, uint row, uint column) {
     // A material past the table reads 0, as the game's buffer load past it gives.
     const float strength =
-        CombinerMaterials(material_address + min(material, MaterialCount - 1u) * 560u)
+        CombinerMaterials(AddressAt(material_address, min(material, MaterialCount - 1u) * 560u))
             .words[4u * row + column];
     return material < MaterialCount ? strength : 0.0;
 }
@@ -45,8 +45,8 @@ float LowBitCleared(float x) {
 // A map at the place with a bias of 0. Where its bit of c_gpufxUsed.z (3 for T0 down to 0 for
 // T3) is set, the map holds only its w, in red, and its x, y and z are 1.
 vec4 CombinerMap(ParticleDraw draw, uint map, vec2 place) {
-    const uint handle = CombinerTextures(draws_address + uint64_t(draw_index) * ParticleDrawBytes +
-                                         CombinerTexturesOffset)
+    const uint handle = CombinerTextures(AddressAt(draws_address, draw_index, ParticleDrawBytes,
+                                                   CombinerTexturesOffset))
                             .handles[map];
     const vec2 at = vec2(LowBitCleared(place.x), place.y);
 #ifdef PARTICLE_COMBINER_NEAREST_MAP3

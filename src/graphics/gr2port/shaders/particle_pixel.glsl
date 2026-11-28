@@ -5,7 +5,7 @@
 // PfxBufferCommon, the copies of the scene's colour and depth, and the curve texture.
 
 #extension GL_EXT_buffer_reference : require
-#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+#include "address.glsl"
 
 // PfxBufferCommon: c_viewMat at 0, c_projMat at 16, their inverses at 32 and 48, c_screenSize
 // (width, height, width, height) at 64, c_clipPlane (near, far, far - near) at 68,
@@ -14,7 +14,7 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Par
     float constants[84];
     uint gpufx_used[4];
 };
-const uint64_t ParticleDrawBytes = 1192ul;
+const uint ParticleDrawBytes = 1192u;
 const uint ScreenSize = 64u;
 const uint ClipPlane = 68u;
 const uint MaterialAttr = 72u;
@@ -28,13 +28,13 @@ layout(set = 1, binding = 5) uniform texture2D background_texture;
 // particle_gpu_push.glsl declares the GPU particle programs' longer block in its place.
 #ifndef PARTICLE_GPU_PUSH
 layout(push_constant) uniform Push {
-    uint64_t draws_address;
+    Address draws_address;
 };
 #endif
 layout(location = 15) flat in uint draw_index;
 
 ParticleDraw Draw() {
-    return ParticleDraw(draws_address + uint64_t(draw_index) * ParticleDrawBytes);
+    return ParticleDraw(AddressAt(draws_address, draw_index, ParticleDrawBytes));
 }
 
 // The pixel's place in the game's render size.

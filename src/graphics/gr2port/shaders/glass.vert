@@ -23,11 +23,11 @@ layout(location = 4) flat out uint draw_index;
 void main() {
     Draws draws = scene_draws;
     draw_index = gl_BaseInstance;
-    const uint64_t vertices = draws.draws[gl_BaseInstance].vertices;
+    const Address vertices = draws.draws[gl_BaseInstance].vertices;
     const uint stride = draws.draws[gl_BaseInstance].stride;
     const uint bones = draws.draws[gl_BaseInstance].bones;
-    const uint64_t skin = draws.draws[gl_BaseInstance].skin;
-    const uint64_t palette = draws.draws[gl_BaseInstance].palette;
+    const Address skin = draws.draws[gl_BaseInstance].skin;
+    const Address palette = draws.draws[gl_BaseInstance].palette;
     // A blanked record, or a material past the table, draws nothing.
     if (!Loadable(vertices, bones, skin, palette) ||
         draws.draws[gl_BaseInstance].material - 1u >= MaxGlassMaterials) {

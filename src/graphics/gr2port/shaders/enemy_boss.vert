@@ -24,13 +24,13 @@ layout(location = 7) out vec4 attr7;
 layout(location = 8) out vec4 attr8;
 
 void main() {
-    const uint64_t draw = DrawAddress();
+    const Address draw = DrawAddress();
     EnemyConstants constants = EnemyConstants(draw);
     EnemyWords words = EnemyWords(draw);
-    EnemyMesh mesh = EnemyMesh(draw + EnemyMeshOffset);
+    EnemyMesh mesh = EnemyMesh(AddressAt(draw, EnemyMeshOffset));
     gl_Position = vec4(0.0);
     // A record with vertex address 0 collapses every vertex to position 0.
-    if (mesh.vertices == 0ul) {
+    if (IsNull(mesh.vertices)) {
         return;
     }
     const vec4 color = uintBitsToFloat(ElementWords(mesh, mesh.elements[SemanticColor]));

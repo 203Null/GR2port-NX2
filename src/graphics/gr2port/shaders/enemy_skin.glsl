@@ -14,12 +14,12 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Ene
 
 // The skin stream at the vertex: four RGBA16 FLOAT weights, then four RGBA16 SINT bone indices.
 vec4 SkinWeights(EnemyMesh mesh) {
-    EnemyWords at = EnemyWords(mesh.skin + uint(gl_VertexIndex) * 16u);
+    EnemyWords at = EnemyWords(AddressAt(mesh.skin, uint(gl_VertexIndex) * 16u));
     return vec4(unpackHalf2x16(at.words[0]), unpackHalf2x16(at.words[1]));
 }
 
 uvec4 SkinBones(EnemyMesh mesh) {
-    EnemyWords at = EnemyWords(mesh.skin + uint(gl_VertexIndex) * 16u);
+    EnemyWords at = EnemyWords(AddressAt(mesh.skin, uint(gl_VertexIndex) * 16u));
     return uvec4(uint(int(at.words[2] << 16) >> 16), uint(int(at.words[2]) >> 16),
                  uint(int(at.words[3] << 16) >> 16), uint(int(at.words[3]) >> 16));
 }
@@ -30,7 +30,8 @@ uvec4 SkinBones(EnemyMesh mesh) {
 vec4 BoneRow(EnemyMesh mesh, uint bone, uint row) {
     const uint count = mesh.stride >> 16;
     const bool inside = count == 0u || bone < count;
-    const uvec4 words = EnemyRow(mesh.palette + (48u * (inside ? bone : 0u) + 16u * row)).row;
+    const uvec4 words =
+        EnemyRow(AddressAt(mesh.palette, 48u * (inside ? bone : 0u) + 16u * row)).row;
     return inside ? uintBitsToFloat(words) : vec4(0.0);
 }
 

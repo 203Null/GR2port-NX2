@@ -29,10 +29,10 @@ float LowBitCleared(float x) {
 }
 
 void main() {
-    const uint64_t draw = CoreDrawAddress();
-    CoreConstants constants = CoreConstants(draw + CorePixelOffset);
+    const Address draw = CoreDrawAddress();
+    CoreConstants constants = CoreConstants(AddressAt(draw, CorePixelOffset));
     // The maps' handles are read before the dither test, as in the game's program.
-    EnemyMesh mesh = EnemyMesh(draw + EnemyMeshOffset);
+    EnemyMesh mesh = EnemyMesh(AddressAt(draw, EnemyMeshOffset));
     const uint color_handle = mesh.maps[ColorMap];
     const uint normal_handle = mesh.maps[NormalMap];
     // The pixel stays where u_f2PunchThrough.y reaches the game's dither noise.

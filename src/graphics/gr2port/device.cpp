@@ -50,7 +50,6 @@ constexpr std::array Needs10{
     Need<Features10>{"drawIndirectFirstInstance", &Features10::drawIndirectFirstInstance},
     Need<Features10>{"samplerAnisotropy", &Features10::samplerAnisotropy},
     Need<Features10>{"textureCompressionBC", &Features10::textureCompressionBC},
-    Need<Features10>{"shaderInt64", &Features10::shaderInt64},
 };
 constexpr std::array Needs11{
     Need<Features11>{"shaderDrawParameters", &Features11::shaderDrawParameters},
@@ -346,6 +345,9 @@ bool CreateDevice(SDL_Window* window, Device& d) {
     features.features.tessellationShader = d.tessellation_shaders;
     features.features.shaderStorageImageExtendedFormats = d.storage_extended_formats;
     features.features.vertexPipelineStoresAndAtomics = d.vertex_stores;
+    // The renderer's shaders need no 64-bit integers (shaders/address.glsl); the upscalers check
+    // for them, so the device still enables them where the GPU has them.
+    features.features.shaderInt64 = supported.shaderInt64;
     const std::array<float, 3> priorities{1.0f, 1.0f, 1.0f};
     const auto queue_families = d.gpu.getQueueFamilyProperties(d.dispatch);
     // The catcher asks a stuck GPU for a small job through a second queue, when there is one.

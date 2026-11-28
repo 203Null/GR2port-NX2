@@ -79,8 +79,8 @@ vec2 DecalTexcoord(vec3 model, uint index) {
 // frame's history, where the last frame's matrix and palette of the shape the draw took over from
 // put its unskinned position (ClipSwap), or else where the view position was under the last frame's
 // camera.
-void KeepClip(vec4 clip, vec3 view, uint character, vec3 unskinned, uint64_t skin,
-              uint64_t palette, uint bones) {
+void KeepClip(vec4 clip, vec3 view, uint character, vec3 unskinned, Address skin,
+              Address palette, uint bones) {
     const uint vertex = uint(gl_VertexIndex);
     const uint history = scene_characters.characters[character].clip_history;
     if (history != NoClipHistory) {
@@ -92,10 +92,10 @@ void KeepClip(vec4 clip, vec3 view, uint character, vec3 unskinned, uint64_t ski
     current_clip = clip.xyw;
     const uint last = scene_characters.characters[character].last_clip_history;
     if (last_clip_valid != 0u && last != NoClipHistory && (last & ClipSwap) != 0u) {
-        const uint64_t swapped = palette + uint64_t(last & ~ClipSwap) * 16u;
+        const Address swapped = AddressAt(palette, last & ~ClipSwap, 16u);
         Rows rows = Rows(swapped);
         const mat4 last_matrix = mat4(rows.rows[0], rows.rows[1], rows.rows[2], rows.rows[3]);
-        const vec3 last_model = SkinPosition(unskinned, skin, swapped + 64u, bones);
+        const vec3 last_model = SkinPosition(unskinned, skin, AddressAt(swapped, 64u), bones);
         last_clip = (last_matrix * vec4(last_model, 1.0)).xyw;
     } else if (last_clip_valid != 0u && last != NoClipHistory) {
         const uint at = 3u * (last + vertex);
@@ -113,11 +113,11 @@ void KeepClip(vec4 clip, vec3 view, uint character, vec3 unskinned, uint64_t ski
 void main() {
     Draws draws = scene_draws;
     draw_index = gl_BaseInstance;
-    const uint64_t vertices = draws.draws[gl_BaseInstance].vertices;
+    const Address vertices = draws.draws[gl_BaseInstance].vertices;
     const uint stride = draws.draws[gl_BaseInstance].stride;
     const uint bones = draws.draws[gl_BaseInstance].bones;
-    const uint64_t skin = draws.draws[gl_BaseInstance].skin;
-    const uint64_t palette = draws.draws[gl_BaseInstance].palette;
+    const Address skin = draws.draws[gl_BaseInstance].skin;
+    const Address palette = draws.draws[gl_BaseInstance].palette;
     // A blanked record, or a character past the table, draws nothing.
     if (!Loadable(vertices, bones, skin, palette) ||
         draws.draws[gl_BaseInstance].material - 1u >= character_room) {

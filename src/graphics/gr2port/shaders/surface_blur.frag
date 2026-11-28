@@ -6,7 +6,8 @@
 // toward the sphere and weighted, their sum packed again. The pixel's own z and w pass through.
 #version 460
 #extension GL_EXT_buffer_reference : require
-#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+#extension GL_GOOGLE_include_directive : require
+#include "address.glsl"
 
 layout(set = 0, binding = 0) uniform texture2D source_texture;
 layout(set = 0, binding = 1) uniform sampler source_sampler;
@@ -17,7 +18,7 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Axi
     ivec2 step;
 };
 layout(push_constant) uniform Push {
-    uint64_t axis_address;
+    Address axis_address;
 };
 layout(location = 0) out vec4 color0;
 

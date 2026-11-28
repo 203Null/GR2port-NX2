@@ -25,11 +25,11 @@ layout(location = 5) flat out uint draw_index;
 void main() {
     Draws draws = scene_draws;
     draw_index = gl_BaseInstance;
-    const uint64_t vertices = draws.draws[gl_BaseInstance].vertices;
+    const Address vertices = draws.draws[gl_BaseInstance].vertices;
     const uint stride = draws.draws[gl_BaseInstance].stride;
     const uint bones = draws.draws[gl_BaseInstance].bones;
-    const uint64_t skin = draws.draws[gl_BaseInstance].skin;
-    const uint64_t palette = draws.draws[gl_BaseInstance].palette;
+    const Address skin = draws.draws[gl_BaseInstance].skin;
+    const Address palette = draws.draws[gl_BaseInstance].palette;
     // A blanked record, or constants past the character table, draws nothing.
     if (!Loadable(vertices, bones, skin, palette) ||
         draws.draws[gl_BaseInstance].material - 1u >= character_room) {
@@ -46,7 +46,7 @@ void main() {
 
     const uint index = draws.draws[gl_BaseInstance].material - 1u;
     LambertConstants m =
-        LambertConstants(uint64_t(scene_characters) + uint64_t(index) * CharacterBytes);
+        LambertConstants(AddressAt(Address(scene_characters), index, CharacterBytes));
     for (uint cascade = 0u; cascade < 3u; cascade++) {
         shadow_clip[cascade] = m.shadow_projection[cascade] * model;
     }

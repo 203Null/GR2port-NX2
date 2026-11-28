@@ -26,12 +26,12 @@ float SkinnedDirection(vec4 row, vec3 direction) {
 
 void main() {
     draw_index = uint(gl_BaseInstance);
-    const uint64_t draw = draws_address + uint64_t(draw_index) * GlassDrawBytes;
+    const Address draw = AddressAt(draws_address, draw_index, GlassDrawBytes);
     EnemyConstants constants = EnemyConstants(draw);
-    EnemyMesh mesh = EnemyMesh(draw + GlassMeshOffset);
+    EnemyMesh mesh = EnemyMesh(AddressAt(draw, GlassMeshOffset));
     gl_Position = vec4(0.0);
     // A record with vertex address 0 collapses every vertex to position 0.
-    if (mesh.vertices == 0ul) {
+    if (IsNull(mesh.vertices)) {
         return;
     }
     const vec3 position =

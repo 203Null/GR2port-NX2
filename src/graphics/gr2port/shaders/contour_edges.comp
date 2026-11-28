@@ -13,8 +13,8 @@ layout(local_size_x = 64) in;
 layout(push_constant) uniform Constants {
     Contours scene_contours;
     // The meshes' 16-bit indices, and the edge masks, a word for each of the frame's triangles.
-    uint64_t indices;
-    uint64_t masks;
+    Address indices;
+    Address masks;
     uint records;
     uint triangles;
 };

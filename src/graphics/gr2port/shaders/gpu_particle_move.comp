@@ -10,8 +10,8 @@
 // its own way (Rounded, Added, an explicit fma), it is to give the game's program's results.
 #version 460
 #extension GL_EXT_buffer_reference : require
-#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
 #extension GL_GOOGLE_include_directive : require
+#include "address.glsl"
 
 layout(local_size_x = 64) in;
 layout(set = 0, binding = 0) uniform texture2D depth_texture;
@@ -33,17 +33,17 @@ layout(buffer_reference, std430, buffer_reference_align = 4) writeonly buffer Ou
     uvec4 row;
 };
 layout(push_constant) uniform Push {
-    uint64_t particle_in_address;
-    uint64_t emitter_in_address;
-    uint64_t effect_in_address;
-    uint64_t description_address;
-    uint64_t particle_out_address;
+    Address particle_in_address;
+    Address emitter_in_address;
+    Address effect_in_address;
+    Address description_address;
+    Address particle_out_address;
     // The scene's constants: the view projection (words 0 to 15), its inverse (16 to 31), the
     // depth's and screen's words (32 to 39), the pool's size (46), the scene's fields (48 to 63)
     // and wind boxes (64 to 71).
-    uint64_t per_scene_address;
+    Address per_scene_address;
     // The game's noise table: 32 gradients, then the permutation, 16 bytes a record.
-    uint64_t noise_address;
+    Address noise_address;
 };
 
 #include "particle_pools.glsl"
@@ -79,7 +79,8 @@ float SceneFloat(uint word) {
 
 // The records' offsets are 32 bits, so each table's base stays one value for every lane.
 uint EffectWord(uint effect, uint word) {
-    const uint value = Words(effect_in_address + min(effect, EffectCount - 1u) * 192u).words[word];
+    const uint value =
+        Words(AddressAt(effect_in_address, min(effect, EffectCount - 1u) * 192u)).words[word];
     return effect < EffectCount ? value : 0u;
 }
 
@@ -88,8 +89,9 @@ float EffectFloat(uint effect, uint word) {
 }
 
 uint DescriptionWord(uint description, uint word) {
-    const uint value =
-        Words(description_address + min(description, DescriptionCount - 1u) * 256u).words[word];
+    const Address record =
+        AddressAt(description_address, min(description, DescriptionCount - 1u) * 256u);
+    const uint value = Words(record).words[word];
     return description < DescriptionCount ? value : 0u;
 }
 
@@ -99,7 +101,7 @@ float DescriptionFloat(uint description, uint word) {
 
 uint EmitterWord(uint emitter, uint word) {
     const uint value =
-        Words(emitter_in_address + min(emitter, EmitterCount - 1u) * 128u).words[word];
+        Words(AddressAt(emitter_in_address, min(emitter, EmitterCount - 1u) * 128u)).words[word];
     return emitter < EmitterCount ? value : 0u;
 }
 
@@ -108,14 +110,14 @@ float EmitterFloat(uint emitter, uint word) {
 }
 
 vec4 EmitterVector(uint emitter, uint word) {
-    const uvec4 words =
-        Row(emitter_in_address + min(emitter, EmitterCount - 1u) * 128u + 4u * word).row;
+    const Address record = AddressAt(emitter_in_address, min(emitter, EmitterCount - 1u) * 128u);
+    const uvec4 words = Row(AddressAt(record, 4u * word)).row;
     return uintBitsToFloat(emitter < EmitterCount ? words : uvec4(0u));
 }
 
 uvec4 ParticleWords(uint particle, uint word) {
-    const uvec4 words =
-        Row(particle_in_address + min(particle, ParticleCount - 1u) * 64u + 4u * word).row;
+    const Address record = AddressAt(particle_in_address, min(particle, ParticleCount - 1u) * 64u);
+    const uvec4 words = Row(AddressAt(record, 4u * word)).row;
     return particle < ParticleCount ? words : uvec4(0u);
 }
 
@@ -127,7 +129,7 @@ void SetOutWords(uint particle, uint word, uvec4 value) {
     if (particle >= ParticleCount) {
         return;
     }
-    OutRow(particle_out_address + particle * 64u + 4u * word).row = value;
+    OutRow(AddressAt(AddressAt(particle_out_address, particle * 64u), 4u * word)).row = value;
 }
 
 void SetOutVector(uint particle, uint word, vec4 value) {
@@ -1206,12 +1208,12 @@ void WindEffector(uint effector, uint effect, DepthView view, inout vec3 moved,
 // word of a 16-byte record.
 uint NoisePerm(uint index) {
     // The table holds 512 permutation records; an index past them reads 0.
-    const uint value = Words(noise_address + (32u + min(index, 511u)) * 16u).words[0];
+    const uint value = Words(AddressAt(noise_address, (32u + min(index, 511u)) * 16u)).words[0];
     return index < 512u ? value : 0u;
 }
 
 vec4 NoiseGradient(uint index) {
-    return uintBitsToFloat(Row(noise_address + index * 16u).row);
+    return uintBitsToFloat(Row(AddressAt(noise_address, index * 16u)).row);
 }
 
 // The game's float to int: NaN gives 0, the rest clamps to the int range.

@@ -5,20 +5,20 @@
 // ones: a column-major mat4 holds the rows as columns, so M * p is the game's p * M.
 
 #extension GL_EXT_buffer_reference : require
-#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+#include "address.glsl"
 
 struct Draw {
     mat4 world_view;
     mat4 world_view_projection;
     vec4 color_scale;
     vec4 texcoord_transform;
-    uint64_t vertices;
+    Address vertices;
     uint stride;
     uint position;
     uint texcoord;
     uint texture;
-    uint64_t skin;
-    uint64_t palette;
+    Address skin;
+    Address palette;
     uint bones;
     uint decal;
     uint normal;
@@ -308,13 +308,13 @@ struct Contour {
     float curve_cycle;
     float softness;
     vec2 pixel_padding;
-    uint64_t vertices;
+    Address vertices;
     uint stride;
     uint position;
     uint normal;
     uint bones;
-    uint64_t skin;
-    uint64_t palette;
+    Address skin;
+    Address palette;
     // The mesh's first adjacency index, and the record's first triangle among the frame's.
     uint first_index;
     uint first_triangle;
@@ -331,7 +331,7 @@ struct Leaf {
     mat4 view_projection;
     vec4 tip_color;
     vec4 root_color;
-    uint64_t vertices;
+    Address vertices;
     uint stride;
     uint position;
     uint texture;
@@ -400,7 +400,7 @@ struct Branch {
     vec4 uv_range;
     vec4 tip_color;
     vec4 root_color;
-    uint64_t vertices;
+    Address vertices;
     uint stride;
     uint segments;
     uint texture;
@@ -424,7 +424,7 @@ struct Grass {
     mat4 world_view;
     mat4 world_view_projection;
     vec4 extra_force;
-    uint64_t tufts;
+    Address tufts;
     uint tuft_count;
     float clip_min;
     float clip_max;
@@ -506,27 +506,28 @@ vec3 UnpackNormal(uint word) {
 // offset from the palette lets the load take the palette's address in scalar registers.
 vec4 BoneRow(Rows palette, uint bones, int bone, uint r) {
     const bool inside = uint(bone) < bones;
-    const vec4 row = Rows(uint64_t(palette) + ((inside ? uint(bone) : 0u) * 48u + r * 16u)).rows[0];
+    const vec4 row =
+        Rows(AddressAt(Address(palette), (inside ? uint(bone) : 0u) * 48u + r * 16u)).rows[0];
     return inside ? row : vec4(0.0);
 }
 
 // Whether a record's vertices can be pulled: a blanked record has no vertex address, and a skinned
 // one needs its skin stream and palette too.
-bool Loadable(uint64_t vertices, uint bones, uint64_t skin, uint64_t palette) {
-    return vertices != 0ul && (bones == 0u || (skin != 0ul && palette != 0ul));
+bool Loadable(Address vertices, uint bones, Address skin, Address palette) {
+    return !IsNull(vertices) && (bones == 0u || (!IsNull(skin) && !IsNull(palette)));
 }
 
 struct Caster {
     mat4 world;
-    uint64_t vertices;
+    Address vertices;
     uint stride;
     uint position;
     uint table;
     uint texture;
     uint texcoord;
     float alpha_reference;
-    uint64_t skin;
-    uint64_t palette;
+    Address skin;
+    Address palette;
     uint bones;
 };
 

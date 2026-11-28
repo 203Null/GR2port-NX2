@@ -51,7 +51,7 @@ vec3 MovieColor(uint handle, vec2 uv, vec4 movie_size) {
 void main() {
     const uint index = scene_draws.draws[draw_index].material - 1u;
     VisionConstants m =
-        VisionConstants(uint64_t(scene_characters) + uint64_t(index) * CharacterBytes);
+        VisionConstants(AddressAt(Address(scene_characters), index, CharacterBytes));
     if (ScreenDoorShut(m.punch_through)) {
         discard;
     }

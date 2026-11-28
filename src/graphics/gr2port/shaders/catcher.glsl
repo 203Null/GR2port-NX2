@@ -6,7 +6,7 @@
 // hold none of it.
 #ifdef CATCHER
 #extension GL_EXT_buffer_reference : require
-#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+#include "address.glsl"
 
 layout(buffer_reference, std430, buffer_reference_align = 4) buffer CatcherCounts {
     uint counts[];
@@ -38,7 +38,7 @@ const uint CountSpawnPlace = 6u;
 
 void CountLimit(CatcherCounts counts, uint id, uint amount) {
     // 0 until the catcher's buffer exists.
-    if (uint64_t(counts) != 0ul) {
+    if (!IsNull(Address(counts))) {
         atomicAdd(counts.counts[id], amount);
     }
 }

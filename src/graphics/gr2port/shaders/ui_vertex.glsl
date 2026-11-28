@@ -15,7 +15,7 @@ layout(location = 15) flat out uint draw_index;
 // The draw's block. The instance names it, and the pixel program reads the same block.
 UiDraw Draw() {
     draw_index = uint(gl_BaseInstance);
-    return UiDraw(draws_address + uint64_t(draw_index) * DrawBytes);
+    return UiDraw(AddressAt(draws_address, draw_index, DrawBytes));
 }
 
 UiConstants VertexConstants(UiDraw draw) {
@@ -30,7 +30,7 @@ vec4 ConstantVec4(UiConstants constants, uint first) {
 
 // The vertex at a place in the draw: the place, or the draw's 16-bit or 32-bit index there.
 uint VertexAt(UiDraw draw, uint place) {
-    if (draw.indices == 0ul) {
+    if (IsNull(draw.indices)) {
         return place;
     }
     UiWords indices = UiWords(draw.indices);
@@ -61,8 +61,8 @@ uvec4 AttributeWords(UiDraw draw, uint slot, uint vertex) {
     // game's fetch past its buffer gives. 0 leaves them unbounded.
     const uint copied = source.stride >> 16;
     const bool inside = copied == 0u || vertex < copied;
-    UiWords data = UiWords(source.address +
-                           uint64_t(inside ? vertex : 0u) * uint64_t(source.stride & 0xffffu));
+    UiWords data =
+        UiWords(AddressAt(source.address, inside ? vertex : 0u, source.stride & 0xffffu));
     const uint one = number_format == 7u || number_format == 0u ? floatBitsToUint(1.0) : 1u;
     uvec4 loaded = uvec4(0u, 0u, 0u, one);
     if (data_format == 14u) {

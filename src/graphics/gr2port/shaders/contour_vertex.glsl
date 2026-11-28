@@ -15,7 +15,7 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Ind
 };
 
 // Index `k` of triangle `triangle` of record `record`'s adjacency indices: 16-bit ones.
-uint ContourIndex(Contours table, uint64_t indices, uint record, uint triangle, uint k) {
+uint ContourIndex(Contours table, Address indices, uint record, uint triangle, uint k) {
     const uint at = table.contours[record].first_index + 6u * triangle + k;
     return IndexWords(indices).words[at >> 1] >> ((at & 1u) * 16u) & 0xffffu;
 }

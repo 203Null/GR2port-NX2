@@ -7,20 +7,20 @@
 #include "effectors.glsl"
 
 layout(push_constant) uniform Push {
-    uint64_t jobs;
-    uint64_t effectors;
-    uint64_t grid;
+    Address jobs;
+    Address effectors;
+    Address grid;
 };
 
 const uint JobBytes = 384u;
 
 layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer SoftBodyJob {
-    uint64_t skinned;
-    uint64_t particles;
-    uint64_t constraints;
-    uint64_t map;
-    uint64_t state;
-    uint64_t destination;
+    Address skinned;
+    Address particles;
+    Address constraints;
+    Address map;
+    Address state;
+    Address destination;
     uint reset;
     uint padding[3];
     uvec4 constants[15];
@@ -38,7 +38,7 @@ layout(buffer_reference, std430, buffer_reference_align = 16) coherent buffer St
 
 // The workgroup's job.
 SoftBodyJob Job() {
-    return SoftBodyJob(jobs + uint64_t(gl_WorkGroupID.y) * JobBytes);
+    return SoftBodyJob(AddressAt(jobs, gl_WorkGroupID.y, JobBytes));
 }
 
 uint Word(SoftBodyJob job, uint i) {

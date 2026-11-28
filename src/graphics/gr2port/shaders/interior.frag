@@ -45,7 +45,7 @@ void main() {
     Characters table = scene_characters;
     const uint index = scene_draws.draws[draw_index].material - 1u;
     InteriorConstants m =
-        InteriorConstants(uint64_t(scene_characters) + uint64_t(index) * CharacterBytes);
+        InteriorConstants(AddressAt(Address(scene_characters), index, CharacterBytes));
 
     const vec3 ray = normalize(world_position - m.view.xyz);
     const vec3 center = m.center.xyz;

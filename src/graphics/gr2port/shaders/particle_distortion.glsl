@@ -17,14 +17,14 @@ layout(set = 0, binding = 1) uniform sampler texture_sampler;
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer ParticleTextures {
     uint handles[4];
 };
-const uint64_t ParticleTexturesOffset = 352ul;
+const uint ParticleTexturesOffset = 352u;
 
 // The distortion map at the place, from -1 to 1. The game's program clears the lowest bit of the
 // place's x and samples with a bias of 0. Where c_gpufxUsed.z's bit 3 is set, the map holds only
 // its w, in red, and its x, y and z are 1.
 vec4 DistortionMap(ParticleDraw draw, vec2 place) {
-    const uint handle = ParticleTextures(draws_address + uint64_t(draw_index) * ParticleDrawBytes +
-                                         ParticleTexturesOffset)
+    const uint handle = ParticleTextures(AddressAt(draws_address, draw_index, ParticleDrawBytes,
+                                                   ParticleTexturesOffset))
                             .handles[0];
     const vec2 at = vec2(uintBitsToFloat(floatBitsToUint(place.x) & ~1u), place.y);
     vec4 map;

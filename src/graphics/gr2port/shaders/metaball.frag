@@ -7,7 +7,7 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 #extension GL_EXT_buffer_reference : require
-#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+#include "address.glsl"
 
 #include "dither.glsl"
 
@@ -19,11 +19,11 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Met
     float alpha;
 };
 
-const uint64_t MetaballDrawBytes = 512ul;
-const uint64_t MetaballPixelOffset = 384ul;
+const uint MetaballDrawBytes = 512u;
+const uint MetaballPixelOffset = 384u;
 
 layout(push_constant) uniform Constants {
-    uint64_t draws_address;
+    Address draws_address;
 };
 
 layout(location = 15) flat in uint draw_index;
@@ -51,8 +51,8 @@ vec2 PackNormal(vec3 vector) {
 }
 
 void main() {
-    const uint64_t draw = draws_address + uint64_t(draw_index) * MetaballDrawBytes;
-    MetaballPixel constants = MetaballPixel(draw + MetaballPixelOffset);
+    const Address draw = AddressAt(draws_address, draw_index, MetaballDrawBytes);
+    MetaballPixel constants = MetaballPixel(AddressAt(draw, MetaballPixelOffset));
     if (constants.alpha < DitherNoise(gl_FragCoord.xy, 1.0 - gl_FragCoord.z)) {
         discard;
     }

@@ -9,8 +9,8 @@
 layout(push_constant) uniform Constants {
     Contours scene_contours;
     // The meshes' 16-bit indices, and contour_edges.comp's edge masks.
-    uint64_t indices;
-    uint64_t masks;
+    Address indices;
+    Address masks;
 };
 
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Masks {

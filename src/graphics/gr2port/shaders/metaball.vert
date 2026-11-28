@@ -18,13 +18,13 @@ layout(location = 1) out vec4 attr1;
 layout(location = 2) out vec4 attr2;
 
 void main() {
-    const uint64_t draw = DrawAddress();
+    const Address draw = DrawAddress();
     MetaballConstants constants = MetaballConstants(draw);
     MeshWords words = MeshWords(draw);
-    EffectMesh mesh = EffectMesh(draw + MetaballMeshOffset);
+    EffectMesh mesh = EffectMesh(AddressAt(draw, MetaballMeshOffset));
     gl_Position = vec4(0.0);
     // A record with vertex address 0 collapses every vertex to position 0.
-    if (mesh.vertices == 0ul) {
+    if (IsNull(mesh.vertices)) {
         return;
     }
     const vec3 position = MeshPosition(mesh);

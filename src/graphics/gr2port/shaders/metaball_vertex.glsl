@@ -6,7 +6,7 @@
 // the vertex, and the texture table that holds the displacement map.
 
 #extension GL_EXT_buffer_reference : require
-#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+#include "address.glsl"
 #extension GL_EXT_nonuniform_qualifier : require
 
 #include "texture_slots.glsl"
@@ -20,9 +20,9 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Mes
     uint words[];
 };
 layout(buffer_reference, std430, buffer_reference_align = 8) readonly buffer EffectMesh {
-    uint64_t vertices;
-    uint64_t skin;
-    uint64_t palette;
+    Address vertices;
+    Address skin;
+    Address palette;
     uint stride;
     uint position;
     uint texcoord;
@@ -35,10 +35,10 @@ layout(buffer_reference, std430, buffer_reference_align = 8) readonly buffer Eff
     uint reflection;
 };
 layout(push_constant) uniform Push {
-    uint64_t draws_address;
+    Address draws_address;
 };
-const uint64_t MetaballDrawBytes = 512ul;
-const uint64_t MetaballMeshOffset = 432ul;
+const uint MetaballDrawBytes = 512u;
+const uint MetaballMeshOffset = 432u;
 
 // The vertex constants: ViewProj, World, the two matrices whose clip positions the game's pixel
 // program turns into velocity, the displacement map's offset and scale, the neighbours (centre
@@ -60,15 +60,16 @@ const uint FormatRg16Sint = 12u;
 layout(location = 15) flat out uint draw_index;
 
 // The draw's record. The instance names it, and the pixel program reads the same record.
-uint64_t DrawAddress() {
+Address DrawAddress() {
     draw_index = uint(gl_BaseInstance);
-    return draws_address + uint64_t(draw_index) * MetaballDrawBytes;
+    return AddressAt(draws_address, draw_index, MetaballDrawBytes);
 }
 
 // An element holds a byte offset in its low 8 bits and the game's vertex format above, 0 for none.
 MeshWords Element(EffectMesh mesh, uint element) {
     const uint stride = mesh.stride & 0xffffu;
-    return MeshWords(mesh.vertices + (element & 0xffu) + uint(gl_VertexIndex) * stride);
+    return MeshWords(
+        AddressAt(AddressAt(mesh.vertices, element & 0xffu), uint(gl_VertexIndex) * stride));
 }
 
 vec3 MeshPosition(EffectMesh mesh) {
