@@ -117,6 +117,23 @@ constexpr u32 AreaHeapMegabytesPerPercent = 5;
 constexpr u64 FarCullSquare = 0x018c567c;
 constexpr float FarCullRadii = 120.0f;
 
+// A prop (a bench, table, chair, box, barrel or parasol) is in the game's frame only while the
+// player's probe, a box PropProbeHalf on each side of the player, meets the prop's own box grown
+// by PropPad on each side: about 40 m from the player on each axis, height included, whatever the
+// eye sees. The pad is one float for a prop's first box (FUN_015f79e0) and one for its box after
+// a move (FUN_015ff7a0); each has that one reader.
+constexpr u64 PropPadAtStart = 0x018c74d4;
+constexpr u64 PropPadOnMove = 0x018c7538;
+constexpr float PropPad = 30.0f;
+constexpr float PropProbeHalf = 10.0f;
+// A prop the player can grab gets its collision PropGrabLead past the probe and half its size:
+// a shorter pad would leave it colliding but not drawn.
+constexpr float PropGrabLead = 10.0f;
+// The smallest margin of an area, Hekseville's enter margin: an area further than its margin is
+// taken down with its props at once, without their fade. The pad grows only as far as this
+// margin does, so that props leave by their own fade first, as at the game's own settings.
+constexpr float SmallestAreaMargin = 50.0f;
+
 // Queues a patch of the bytes, as hexadecimal digits, at address.
 void QueueBytes(u64 address, std::string bytes) {
     MemoryPatcher::AddPatchToQueue({
@@ -152,13 +169,23 @@ void QueueDetail(u64 row, std::span<const float> distances, u32 percent) {
     QueueBytes(row, std::move(bytes));
 }
 
-// Queues the patch that writes the far culling distance at percent of the game's; 100 keeps it.
-void QueueObjectDistance(u32 percent) {
+// Queues the patches that write the far culling distance and the props' reach at percent of the
+// game's; 100 keeps them. The props' reach grows only as far as the areas' margins at
+// far_percent.
+void QueueObjectDistance(u32 percent, u32 far_percent) {
     if (percent == 100) {
         return;
     }
-    const float radii = FarCullRadii * static_cast<float>(percent) / 100.0f;
+    const float scale = static_cast<float>(percent) / 100.0f;
+    const float radii = FarCullRadii * scale;
     QueueBytes(FarCullSquare, FloatBytes(radii * radii));
+    const float far = static_cast<float>(std::max(far_percent, 100u)) / 100.0f;
+    const float pad = std::clamp((PropProbeHalf + PropPad) * scale - PropProbeHalf, PropGrabLead,
+                                 PropPad + SmallestAreaMargin * (far - 1.0f));
+    if (pad != PropPad) {
+        QueueBytes(PropPadAtStart, FloatBytes(pad));
+        QueueBytes(PropPadOnMove, FloatBytes(pad));
+    }
 }
 
 // Above 100 percent, queues the patches that grow the areas' margins to percent of the file's, so
@@ -474,7 +501,7 @@ void ApplySettings() {
     QueueVideoHeap(heap_growth);
     QueueDetail(WorldDetailRow, WorldDetail, graphics.near_environment_detail);
     QueueDetail(CharacterDetailRow, CharacterDetail, graphics.character_detail);
-    QueueObjectDistance(graphics.object_distance);
+    QueueObjectDistance(graphics.object_distance, graphics.far_environment_detail);
     if (Settings::MoreItems(graphics)) {
         QueueFramePools();
     }

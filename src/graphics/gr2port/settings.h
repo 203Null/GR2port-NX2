@@ -212,11 +212,12 @@ struct Graphics {
     /// game's own level of detail distances by them.
     u32 near_environment_detail{100};
     u32 character_detail{100};
-    /// How far from the eye the game draws an object, in percent of the game's distance, a
-    /// DetailLevels entry. The game drops a model once it is farther than 120 times the radius of
-    /// its box, small props first: GamePatches scales that distance. Above 100 the game's frame
-    /// holds more items: GamePatches gives the game room for them, and the renderer its packets.
-    /// It takes effect at the next start. Presets leave it.
+    /// How far the game draws objects, in percent of the game's distances, a DetailLevels entry.
+    /// GamePatches scales two: a model is dropped once it is farther from the eye than 120 times
+    /// the radius of its box, and a prop (a bench, table, chair, box, barrel or parasol) is in the
+    /// frame only within about 40 m of the player on each axis, a reach that grows only as far as
+    /// far_environment_detail keeps the areas. Above 100 the game's frame holds more items:
+    /// GamePatches gives the game room for them. It takes effect at the next start.
     u32 object_distance{100};
     /// The gameplay cameras' field of view in percent of the game's own angle, a
     /// FieldOfViewLevels entry. Presets leave it.
