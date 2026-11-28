@@ -31,8 +31,7 @@ bool Made();
 void Resize(vk::Extent2D render, vk::Extent2D picture, vk::ImageView depth);
 
 /// Render thread, before the frame's images are acquired: whether the frame takes a generated
-/// present before its own. The screen must refresh at least twice for each of the game's frames,
-/// and the window's present must be SDR.
+/// present before its own, which it does whenever the window's present is SDR.
 bool Presents(bool hdr);
 
 /// Outside rendering, after the composite drew the world into the back buffer, picture of extent,

@@ -37,8 +37,6 @@ constexpr vk::Format MotionFormat = vk::Format::eR16G16Sfloat;
 // FSR 3.1.6's depth, which grows away from the camera.
 constexpr vk::Format Fsr316DepthFormat = vk::Format::eR32Sfloat;
 constexpr u32 GroupPixels = 8;
-// How far below twice the game's frame rate the screen's refresh rate may be, as a share of it.
-constexpr double Tolerance = 0.01;
 // The longest wait between a frame's two presents: half a frame at 20 fps.
 constexpr Clock::duration MaxHalfFrame = std::chrono::milliseconds{25};
 // The subgroup operations of the frame interpolation's and the optical flow's shaders.
@@ -541,22 +539,16 @@ void Resize(vk::Extent2D render, vk::Extent2D picture, vk::ImageView depth) {
 }
 
 bool Presents(bool hdr) {
-    const double refresh = Vblank::RefreshRate();
-    const bool presents = Made() && !hdr && refresh >= 2.0 * g_frame_rate * (1.0 - Tolerance);
+    const bool presents = Made() && !hdr;
     if (Made() && g_logged_presents != presents) {
         g_logged_presents = presents;
         if (presents) {
             LOG_INFO(Render_Vulkan,
                      "GR2port frame generation: on, a generated frame before each of the game's "
                      "{} fps at {:.2f} Hz",
-                     g_frame_rate, refresh);
-        } else if (hdr) {
-            LOG_INFO(Render_Vulkan, "GR2port frame generation: paused, the window is HDR");
+                     g_frame_rate, Vblank::RefreshRate());
         } else {
-            LOG_INFO(Render_Vulkan,
-                     "GR2port frame generation: paused, the screen refreshes at {:.2f} Hz, less "
-                     "than twice the game's {} fps",
-                     refresh, g_frame_rate);
+            LOG_INFO(Render_Vulkan, "GR2port frame generation: paused, the window is HDR");
         }
     }
     if (!presents) {
