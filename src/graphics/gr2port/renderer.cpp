@@ -1443,6 +1443,29 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         PassTimes::Mark(cmd, PassTimes::Pass::CharacterGlass);
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Contours, rendering);
         if (graphics.outlines) {
+            if (d.driver_id == vk::DriverId::eMesaTurnip && header.contour_triangles != 0) {
+                // Outlines that start while the characters they trace are still drawing cost the
+                // Adreno 740 under Turnip about 27 ms more per 1080p frame; a render pass of their
+                // own starts them after the characters.
+                cmd.endRendering(dl);
+                const vk::MemoryBarrier2 characters_drawn{
+                    .srcStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput |
+                                    vk::PipelineStageFlagBits2::eEarlyFragmentTests |
+                                    vk::PipelineStageFlagBits2::eLateFragmentTests,
+                    .srcAccessMask = vk::AccessFlagBits2::eColorAttachmentWrite |
+                                     vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
+                    .dstStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput |
+                                    vk::PipelineStageFlagBits2::eEarlyFragmentTests |
+                                    vk::PipelineStageFlagBits2::eLateFragmentTests,
+                    .dstAccessMask = vk::AccessFlagBits2::eColorAttachmentRead |
+                                     vk::AccessFlagBits2::eColorAttachmentWrite |
+                                     vk::AccessFlagBits2::eDepthStencilAttachmentRead |
+                                     vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
+                };
+                cmd.pipelineBarrier2(
+                    {.memoryBarrierCount = 1, .pMemoryBarriers = &characters_drawn}, dl);
+                cmd.beginRendering(rendering, dl);
+            }
             Contours::Record(cmd, header, packet.address, scene_slots[packet.slot].buffer, offset,
                              extent);
         }
