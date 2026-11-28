@@ -2,7 +2,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <array>
+#include <atomic>
+#include <limits>
+#include <utility>
+#include <vector>
 
+#include "common/logging/log.h"
 #include "graphics/gr2port/frame_generation.h"
 #include "graphics/gr2port/memory.h"
 #include "graphics/gr2port/pipeline.h"
@@ -35,6 +40,13 @@ bool g_upscaler_motion = false;
 bool g_character_motion = false;
 Image g_character_motion_image;
 Buffer g_clip_history;
+// The vertices each half holds; the capture reads it on the game's draw thread.
+std::atomic<u32> g_clip_room{Scene::ClipHistoryVertices};
+// After a growth found no memory, the frame of the next try, a report later.
+u64 g_clip_retry = 0;
+constexpr u64 ClipRetryFrames = 600;
+// Outgrown histories, and the frame after the last that reads each.
+std::vector<std::pair<Buffer, u64>> g_old_clip_histories;
 // x, y and w of a clip position.
 constexpr u64 ClipBytes = 3 * sizeof(float);
 
@@ -251,7 +263,49 @@ vk::ImageView CharacterMotionView() {
 }
 
 u64 ClipHistory(u64 frame) {
-    return g_clip_history.address + (frame & 1) * u64{Scene::ClipHistoryVertices} * ClipBytes;
+    return g_clip_history.address +
+           (frame & 1) * u64{g_clip_room.load(std::memory_order_relaxed)} * ClipBytes;
+}
+
+u32 ClipRoom() {
+    // Without the motion pass nothing reads the history, and every draw fits.
+    return g_character_motion ? g_clip_room.load(std::memory_order_relaxed)
+                              : std::numeric_limits<u32>::max();
+}
+
+bool GrowClipHistory(u32 vertices, u64 frame) {
+    u32 room = g_clip_room.load(std::memory_order_relaxed);
+    // Doubled until a quarter of it is spare, as the scene ring's room grows.
+    const u64 wanted = u64{vertices} / 3 * 4 + vertices % 3 + 1;
+    while (room < wanted && room < (1u << 31)) {
+        room *= 2;
+    }
+    if (!g_character_motion || room == g_clip_room.load(std::memory_order_relaxed) ||
+        frame < g_clip_retry) {
+        return false;
+    }
+    Buffer grown = g_memory->CreateBuffer(
+        2 * u64{room} * ClipBytes, vk::BufferUsageFlagBits::eStorageBuffer, Placement::Device);
+    if (!grown.buffer) {
+        g_memory->Destroy(grown);
+        g_clip_retry = frame + ClipRetryFrames;
+        return false;
+    }
+    g_old_clip_histories.emplace_back(g_clip_history, frame);
+    g_clip_history = grown;
+    g_clip_room.store(room, std::memory_order_relaxed);
+    LOG_INFO(Render_Vulkan, "GR2port: the clip history grew to {} vertices a frame", room);
+    return true;
+}
+
+void FreeClipHistories(u64 done) {
+    std::erase_if(g_old_clip_histories, [done](std::pair<Buffer, u64>& old) {
+        if (old.second > done + 1) {
+            return false;
+        }
+        g_memory->Destroy(old.first);
+        return true;
+    });
 }
 
 } // namespace Gr2Port::Velocity

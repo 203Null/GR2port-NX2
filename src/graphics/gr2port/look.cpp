@@ -80,14 +80,19 @@ struct BlurPush {
     u32 padding;
 };
 
-// character.vert's push constants, which vision.frag shares.
+// character.vert's push constants, which vision.frag shares; the character table's room is where
+// the Renderer's CharacterPush keeps it.
 struct GlowPush {
     u64 draws;
     u64 characters;
     u64 decals;
     u64 light;
     std::array<float, 2> target_inverse;
+    std::array<u32, 10> unused;
+    u32 character_room;
+    u32 padding;
 };
+static_assert(offsetof(GlowPush, character_room) == 80);
 
 // The depth copy shares the glow's rendering and writes no colour.
 constexpr vk::PipelineColorBlendAttachmentState NoColor{};
@@ -794,10 +799,13 @@ void RecordGlow(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_a
             0, vk::Viewport{.y = height, .width = width, .height = -height, .maxDepth = 1.0f}, dl);
         const GlowPush push{
             .draws = packet_address + Scene::DrawsOffset,
-            .characters = packet_address + Scene::CharactersOffset,
-            .decals = packet_address + Scene::DecalsOffset,
+            .characters = packet_address + Scene::CharactersOffset(header.room),
+            .decals = packet_address + Scene::DecalsOffset(header.room),
             .light = packet_address + Scene::LightOffset,
             .target_inverse = {1.0f / width, -1.0f / height},
+            .unused = {},
+            .character_room = header.room.characters,
+            .padding = 0,
         };
         cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, g_glow.pipeline, dl);
         cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, g_glow.layout, 0, Textures::Set(),
@@ -1039,7 +1047,8 @@ void LogAndReadMeter(vk::CommandBuffer cmd, const u8* packet) {
     u32 translucent = 0;
     for (u32 i = 0; i < header.characters; i++) {
         Scene::Character character;
-        std::memcpy(&character, packet + Scene::CharactersOffset + i * sizeof(character),
+        std::memcpy(&character,
+                    packet + Scene::CharactersOffset(header.room) + i * sizeof(character),
                     sizeof(character));
         without_normal_map += character.normal_map == 0;
         without_detail += character.detail == 0;

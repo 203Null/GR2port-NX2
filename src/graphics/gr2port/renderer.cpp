@@ -166,6 +166,9 @@ struct CharacterPush {
     u32 last_clip_valid;
     u64 clip_history;
     u64 last_clip_history;
+    // The records the packet's character table has room for.
+    u32 character_room;
+    u32 padding;
 };
 
 struct Slot {
@@ -281,6 +284,13 @@ struct Stats {
     u32 max_indices = 0;
     u32 refused = 0;
     u32 held_back = 0;
+    // The most character draws, palette rows and clip history vertices a frame wanted, character
+    // draws not drawn and clip history vertices without room.
+    u32 most_characters = 0;
+    u32 most_palette_rows = 0;
+    u32 most_clip_vertices = 0;
+    u64 dropped_characters = 0;
+    u64 past_clip_vertices = 0;
     std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
 };
 
@@ -450,9 +460,10 @@ bool Thread::Init() {
     constexpr Scene::Room room = Scene::StartRoom;
     LOG_INFO(Render_Vulkan,
              "GR2port scene ring: {} slots of {} MB, each with room for {} draws, {} casters, {} "
-             "materials and {} layer materials, more when a frame wants it",
+             "materials, {} layer materials, {} palette rows and {} characters, more when a "
+             "frame wants it",
              SceneRing::Slots, SceneRing::SlotBytes(room) >> 20, room.draws, room.casters,
-             room.materials, room.layer_materials);
+             room.materials, room.layer_materials, room.palette_rows, room.characters);
     for (Buffer& slot : scene_slots) {
         slot = memory->CreateBuffer(SceneRing::SlotBytes(room) + SlotTail, SlotUsage,
                                     Placement::Upload);
@@ -785,8 +796,8 @@ void Thread::DrawCharacters(vk::CommandBuffer cmd, Scene::DrawList list, const P
     const vk::Rect2D scissor{{0, 0}, extent};
     const CharacterPush push{
         .draws = packet.address + Scene::DrawsOffset,
-        .characters = packet.address + Scene::CharactersOffset,
-        .decals = packet.address + Scene::DecalsOffset,
+        .characters = packet.address + Scene::CharactersOffset(header.room),
+        .decals = packet.address + Scene::DecalsOffset(header.room),
         .light = packet.address + Scene::LightOffset,
         .target_inverse = {1.0f / static_cast<float>(extent.width),
                            -1.0f / static_cast<float>(extent.height)},
@@ -796,6 +807,7 @@ void Thread::DrawCharacters(vk::CommandBuffer cmd, Scene::DrawList list, const P
         .last_clip_valid = kept_clip_frame != 0 && kept_clip_frame + 1 == packet.frame ? 1u : 0u,
         .clip_history = Velocity::ClipHistory(packet.frame),
         .last_clip_history = Velocity::ClipHistory(packet.frame - 1),
+        .character_room = header.room.characters,
     };
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline.layout, 0, sets, {}, dl);
@@ -941,9 +953,9 @@ void Thread::GrowSlots() {
         scene_slots[slot] = grown;
         LOG_INFO(Render_Vulkan,
                  "GR2port scene ring: slot {} grew to {} MB, with room for {} draws, {} casters, "
-                 "{} materials and {} layer materials",
+                 "{} materials, {} layer materials, {} palette rows and {} characters",
                  slot, SceneRing::SlotBytes(room) >> 20, room.draws, room.casters, room.materials,
-                 room.layer_materials);
+                 room.layer_materials, room.palette_rows, room.characters);
     }
     if (slots_capped && SceneRing::Uncap()) {
         slots_capped = false;
@@ -991,7 +1003,8 @@ void Thread::LogDecals(const Scene::Header& header, const SceneRing::Packet& pac
         return;
     }
     logged_decals = true;
-    const auto* decals = reinterpret_cast<const Scene::Decal*>(packet.data + Scene::DecalsOffset);
+    const auto* decals =
+        reinterpret_cast<const Scene::Decal*>(packet.data + Scene::DecalsOffset(header.room));
     for (u32 i = 0; i < std::min(header.decals, 4u); i++) {
         const Scene::Decal& decal = decals[i];
         std::string text;
@@ -1758,6 +1771,12 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
     stats.decals += header.decals;
     stats.dropped_decals += header.dropped_decals;
     stats.palette_rows += header.palette_rows;
+    stats.most_characters = std::max(stats.most_characters, header.characters);
+    stats.most_palette_rows = std::max(stats.most_palette_rows, header.palette_rows);
+    stats.most_clip_vertices =
+        std::max(stats.most_clip_vertices, header.clip_vertices + header.past_clip_vertices);
+    stats.dropped_characters += header.dropped_characters;
+    stats.past_clip_vertices += header.past_clip_vertices;
     for (u32 c = 0; c < Scene::ItemCategories; c++) {
         stats.category_items[c] += header.category_items[c];
     }
@@ -1807,6 +1826,12 @@ void Thread::Frame(const SceneRing::Packet& packet) {
         return;
     }
     held_back = 0;
+    // Character list draws past the clip history's room grow it. This frame then reads none of the
+    // last frame's positions, which the old history holds.
+    if (header.past_clip_vertices != 0 &&
+        Velocity::GrowClipHistory(header.clip_vertices + header.past_clip_vertices, frame)) {
+        kept_clip_frame = 0;
+    }
     // The catcher's line of this frame ends wherever the frame does.
     struct Caught {
         bool submitted = false;
@@ -1842,6 +1867,7 @@ void Thread::Frame(const SceneRing::Packet& packet) {
     const auto wait_start = std::chrono::steady_clock::now();
     DeviceLost::Check(d, WaitFence(d, slot.done), "the wait for an earlier frame");
     const auto wait_end = std::chrono::steady_clock::now();
+    Velocity::FreeClipHistories(frame - FramesInFlight);
     if (Catcher::On) {
         Catcher::Enter(Catcher::Call::Record);
     }
@@ -2090,6 +2116,12 @@ void Thread::Report() {
         static_cast<double>(meshes.uploaded_bytes) / (1 << 20), meshes.skipped, meshes.bad_indices,
         meshes.missed_unloads, meshes.lost_handles,
         static_cast<double>(meshes.indices_held) / (1 << 20), meshes.index_capacity >> 20);
+    LOG_INFO(Render_Vulkan,
+             "GR2port character room: most in a frame {} character draws and {:.1f} KB of "
+             "palettes, {} character draws not drawn; most clip history vertices in a frame {}, "
+             "{} without room",
+             stats.most_characters, static_cast<double>(stats.most_palette_rows) * 16 / 1024,
+             stats.dropped_characters, stats.most_clip_vertices, stats.past_clip_vertices);
     LOG_INFO(
         Render_Vulkan,
         "GR2port textures: per frame {:.0f} draws with a colour texture not converted; {} "

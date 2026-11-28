@@ -59,7 +59,8 @@ u32 FreeSlots() {
 
 bool Holds(const Scene::Room& room, const Scene::Room& wanted) {
     return room.draws >= wanted.draws && room.casters >= wanted.casters &&
-           room.materials >= wanted.materials && room.layer_materials >= wanted.layer_materials;
+           room.materials >= wanted.materials && room.layer_materials >= wanted.layer_materials &&
+           room.palette_rows >= wanted.palette_rows && room.characters >= wanted.characters;
 }
 
 Scene::Room Least(const Scene::Room& a, const Scene::Room& b) {
@@ -68,6 +69,8 @@ Scene::Room Least(const Scene::Room& a, const Scene::Room& b) {
         .casters = std::min(a.casters, b.casters),
         .materials = std::min(a.materials, b.materials),
         .layer_materials = std::min(a.layer_materials, b.layer_materials),
+        .palette_rows = std::min(a.palette_rows, b.palette_rows),
+        .characters = std::min(a.characters, b.characters),
     };
 }
 
@@ -164,6 +167,8 @@ void Want(const Scene::Room& room) {
     g_wanted.casters = std::max(g_wanted.casters, room.casters);
     g_wanted.materials = std::max(g_wanted.materials, room.materials);
     g_wanted.layer_materials = std::max(g_wanted.layer_materials, room.layer_materials);
+    g_wanted.palette_rows = std::max(g_wanted.palette_rows, room.palette_rows);
+    g_wanted.characters = std::max(g_wanted.characters, room.characters);
 }
 
 bool Take(u64 seen, Packet& packet) {
@@ -245,6 +250,8 @@ u32 Outgrown(Scene::Room& room) {
         .casters = std::max(own.casters, wanted.casters),
         .materials = std::max(own.materials, wanted.materials),
         .layer_materials = std::max(own.layer_materials, wanted.layer_materials),
+        .palette_rows = std::max(own.palette_rows, wanted.palette_rows),
+        .characters = std::max(own.characters, wanted.characters),
     };
     return chosen;
 }

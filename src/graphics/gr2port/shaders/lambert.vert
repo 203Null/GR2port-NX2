@@ -10,6 +10,8 @@
 layout(push_constant) uniform Constants {
     Draws scene_draws;
     Characters scene_characters;
+    // The records the packet's character table has room for.
+    layout(offset = 80) uint character_room;
 };
 
 // The cascades' coordinates before the divide, the model's normal and the texture coordinates.
@@ -30,7 +32,7 @@ void main() {
     const uint64_t palette = draws.draws[gl_BaseInstance].palette;
     // A blanked record, or constants past the character table, draws nothing.
     if (!Loadable(vertices, bones, skin, palette) ||
-        draws.draws[gl_BaseInstance].material - 1u >= MaxCharacters) {
+        draws.draws[gl_BaseInstance].material - 1u >= character_room) {
         gl_Position = vec4(0.0);
         return;
     }

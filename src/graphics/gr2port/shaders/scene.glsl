@@ -249,8 +249,7 @@ const uint ClipSwap = 0x80000000u;
 // UnmeasuredMotion, a measured one less than MaxMotion each way.
 const float MaxMotion = 1024.0;
 const float UnmeasuredMotion = 4096.0;
-// Scene::MaxCharacters and Scene::MaxGlassMaterials: the entries the packet's tables hold.
-const uint MaxCharacters = 1024u;
+// Scene::MaxGlassMaterials: the entries the packet's glass table holds.
 const uint MaxGlassMaterials = 1024u;
 
 // The start of a G2_CH_Interior draw's Character: the game's pixel constants.

@@ -37,6 +37,7 @@
 #include "graphics/gr2port/ui_capture.h"
 #include "graphics/gr2port/upscaler.h"
 #include "graphics/gr2port/vblank.h"
+#include "graphics/gr2port/velocity.h"
 
 namespace Gr2Port::Capture {
 
@@ -812,7 +813,7 @@ struct KnownPalette {
     u32 frame;
     u64 address;
 };
-constexpr u32 KnownPaletteBits = 10;
+constexpr u32 KnownPaletteBits = 14;
 alignas(64) std::array<KnownPalette, 1u << KnownPaletteBits> g_known_palettes{};
 
 // A Character list draw in the renderer's clip history: its mesh (a deformed instance's vertex
@@ -834,13 +835,14 @@ struct ClipUnit {
     Matrix world_view_projection;
 };
 // The units of the frame g_clip_frame at g_clip_side, and of the frame before it, sorted by mesh
-// and part, at the other side.
-std::array<std::array<ClipUnit, Scene::MaxCharacters>, 2> g_clip_units;
+// and part, at the other side; each side has room for a packet's characters.
+std::array<std::vector<ClipUnit>, 2> g_clip_units;
 std::array<u32, 2> g_clip_unit_count{};
 u32 g_clip_side = 0;
 u64 g_clip_frame = 0;
-// The history's vertices the frame's units take.
+// The history's vertices the frame's units take, and those of its draws past the history's room.
 u32 g_clip_vertices = 0;
+u32 g_past_clip_vertices = 0;
 
 bool ByMesh(const ClipUnit& a, const ClipUnit& b) {
     return std::pair{a.mesh, a.part} < std::pair{b.mesh, b.part};
@@ -902,6 +904,11 @@ void HoldCommands(const Scene::Room& room) {
     if (g_caster_commands[0].size() < casters) {
         for (auto& list : g_caster_commands) {
             list.resize(casters);
+        }
+    }
+    if (g_clip_units[0].size() < room.characters) {
+        for (auto& units : g_clip_units) {
+            units.resize(room.characters);
         }
     }
 }
@@ -1029,13 +1036,13 @@ public:
         : room{room}, frame{frame}, part_start{start}, packet{packet},
           draws{reinterpret_cast<Scene::Draw*>(packet + Scene::DrawsOffset)},
           casters{reinterpret_cast<Scene::Caster*>(packet + Scene::CastersOffset(room))},
-          palettes{packet + Scene::PalettesOffset},
-          palettes_address{address + Scene::PalettesOffset},
+          palettes{packet + Scene::PalettesOffset(room)},
+          palettes_address{address + Scene::PalettesOffset(room)},
           skin_jobs{reinterpret_cast<Scene::SkinJob*>(packet + Scene::SkinJobsOffset)},
           soft_body_jobs{reinterpret_cast<Scene::SoftBodyJob*>(packet + Scene::SoftBodyJobsOffset)},
-          decals{reinterpret_cast<Scene::Decal*>(packet + Scene::DecalsOffset)},
+          decals{reinterpret_cast<Scene::Decal*>(packet + Scene::DecalsOffset(room))},
           materials{reinterpret_cast<Scene::Material*>(packet + Scene::MaterialsOffset(room))},
-          characters{reinterpret_cast<Scene::Character*>(packet + Scene::CharactersOffset)},
+          characters{reinterpret_cast<Scene::Character*>(packet + Scene::CharactersOffset(room))},
           contours{reinterpret_cast<Scene::Contour*>(packet + Scene::ContoursOffset)},
           leaves{reinterpret_cast<Scene::Leaf*>(packet + Scene::LeavesOffset)},
           layer_materials{
@@ -1062,13 +1069,15 @@ public:
             .materials = wanted(room.materials, header.materials, past_room.materials),
             .layer_materials =
                 wanted(room.layer_materials, header.layer_materials, past_room.layer_materials),
+            .palette_rows = wanted(room.palette_rows, header.palette_rows, past_room.palette_rows),
+            .characters = wanted(room.characters, header.characters, past_room.characters),
         };
     }
 
     // The items that found no room in the packet.
     u32 PastRoom() const {
         return past_room.draws + past_room.casters + past_room.materials +
-               past_room.layer_materials;
+               past_room.layer_materials + past_room.palette_rows + past_room.characters;
     }
 
     // Ends a part of the capture's time.
@@ -1112,7 +1121,11 @@ public:
                 }
             }
             const u32 rows = static_cast<u32>(MatrixBytes / 16) + unit.bones * 3;
-            if (nearest == nullptr || header.palette_rows + rows > Scene::MaxPaletteRows) {
+            if (nearest == nullptr) {
+                continue;
+            }
+            if (header.palette_rows + rows > room.palette_rows) {
+                past_room.palette_rows += rows;
                 continue;
             }
             nearest->taken = true;
@@ -1308,10 +1321,6 @@ public:
             texcoord_transform =
                 reinterpret_cast<const void*>(material + category.texcoord_transform);
         }
-        u32 decal = 0;
-        if (material != 0 && category.decal != None) {
-            decal = AddDecal(constants, material, Load<VAddr>(item + category.decal));
-        }
         u32 material_index = 0;
         bool alpha_tested = false;
         // The game's world passes cull back faces; G2_BG_Main does by the material's flag.
@@ -1337,10 +1346,16 @@ public:
         }
         // These categories' materials each take a Character.
         if ((category.character || category.interior || category.lambert || category.vision) &&
-            (material == 0 || header.characters == Scene::MaxCharacters)) {
+            (material == 0 || header.characters == room.characters)) {
             header.dropped_characters += material != 0;
+            past_room.characters += material != 0;
             header.dropped++;
             return;
+        }
+        // Only draws with a Character take decals, so the decals have the characters' room.
+        u32 decal = 0;
+        if (material != 0 && category.decal != None) {
+            decal = AddDecal(constants, material, Load<VAddr>(item + category.decal));
         }
         if (category.character) {
             const VAddr mesh_key =
@@ -2971,7 +2986,7 @@ private:
         if (texture == 0) {
             return 0;
         }
-        if (header.decals == Scene::MaxDecals) {
+        if (header.decals == room.characters) {
             header.dropped_decals++;
             return 0;
         }
@@ -3112,6 +3127,7 @@ private:
                       g_clip_units[last].begin() + g_clip_unit_count[last], ByMesh);
             g_clip_unit_count[g_clip_side] = 0;
             g_clip_vertices = 0;
+            g_past_clip_vertices = 0;
             g_clip_frame = frame;
         }
         const auto world_view = Load<Matrix>(vertex_constants);
@@ -3143,10 +3159,11 @@ private:
             nearest->taken = true;
             last_history = nearest->history;
         }
-        // A draw past the history's room keeps none. The frame's units are at most its Character
-        // records.
+        // A draw past the history's room keeps none, and the history grows for the next frames.
+        // The frame's units are at most its Character records.
         const u32 vertices = mesh.vertex_bytes / mesh.stride;
-        if (vertices > Scene::ClipHistoryVertices - g_clip_vertices) {
+        if (vertices > Velocity::ClipRoom() - g_clip_vertices) {
+            g_past_clip_vertices += vertices;
             return {Scene::NoClipHistory, last_history};
         }
         const u32 history = g_clip_vertices;
@@ -3297,7 +3314,11 @@ private:
                                                (64 - KnownPaletteBits)];
         if (known.palette != palette || known.bones != bones || known.frame != g_known_frame) {
             const u32 rows = bones * 3;
-            if (header.palette_rows + rows > Scene::MaxPaletteRows) {
+            if (header.palette_rows + rows > room.palette_rows) {
+                // Address 0 marks the frame's palettes that found no room: their users after the
+                // first add nothing to the room the frame wants.
+                past_room.palette_rows += rows;
+                known = {palette, bones, g_known_frame, 0};
                 return false;
             }
             std::memcpy(palettes + u64{header.palette_rows} * 16,
@@ -3307,7 +3328,7 @@ private:
             header.palette_rows += rows;
         }
         address = known.address;
-        return true;
+        return address != 0;
     }
 
     // The skin of an item whose shape is skinned, with the item's palette in the packet. False
@@ -4444,8 +4465,14 @@ void OnFrame(VAddr frame_graph, VAddr view) {
     const Scene::Room wanted = writer.WantedRoom();
     if (wanted.draws != header.room.draws || wanted.casters != header.room.casters ||
         wanted.materials != header.room.materials ||
-        wanted.layer_materials != header.room.layer_materials) {
+        wanted.layer_materials != header.room.layer_materials ||
+        wanted.palette_rows != header.room.palette_rows ||
+        wanted.characters != header.room.characters) {
         SceneRing::Want(wanted);
+    }
+    if (g_clip_frame == frame) {
+        header.clip_vertices = g_clip_vertices;
+        header.past_clip_vertices = g_past_clip_vertices;
     }
     header.frame = frame;
     header.game_time = game_time;

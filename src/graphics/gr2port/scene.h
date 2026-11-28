@@ -8,18 +8,21 @@
 // The layout of a frame's scene packet in the scene ring; shaders/scene.glsl mirrors it.
 namespace Gr2Port::Scene {
 
-/// The draws, shadow casters, world draws with a material and world draws of four mixed layers
-/// that a packet has room for. Each count is a multiple of 1024, which keeps the arrays aligned.
-/// A packet's room is its slot's, which grows when a frame wants more (SceneRing).
+/// The draws, shadow casters, world draws with a material, world draws of four mixed layers, bone
+/// palette rows (three a bone, of a 3x4 matrix) and character draws with their decals that a
+/// packet has room for. Each count is a multiple of 1024, which keeps the arrays aligned. A
+/// packet's room is its slot's, which grows when a frame wants more (SceneRing).
 struct Room {
     u32 draws;
     u32 casters;
     u32 materials;
     u32 layer_materials;
+    u32 palette_rows;
+    u32 characters;
 };
 /// The room the slots start with, which holds a frame of Jirga Para Lhao at the game's own
 /// settings (about 3000 draws). A frame with more items grows it.
-inline constexpr Room StartRoom{4096, 4096, 4096, 1024};
+inline constexpr Room StartRoom{4096, 4096, 4096, 1024, 1u << 16, 1024};
 /// The most items the capture reads from one of the game's lists, a bound on a count read from
 /// the game's memory.
 inline constexpr u32 MaxListItems = 49152;
@@ -35,8 +38,6 @@ inline constexpr u32 CasterTables = 3;
 /// The command lists of each cascade: opaque casters that cull back faces and that cull nothing,
 /// then alpha-tested casters in the same order.
 inline constexpr u32 CasterLists = 4;
-/// Bone palette rows per packet: each bone is three rows of a 3x4 matrix.
-inline constexpr u32 MaxPaletteRows = 1u << 16;
 /// The game's item categories.
 inline constexpr u32 ItemCategories = 37;
 /// Deformed instances the renderer skins per packet.
@@ -45,12 +46,10 @@ inline constexpr u32 MaxSkinJobs = 256;
 /// collide with.
 inline constexpr u32 MaxSoftBodyJobs = 512;
 inline constexpr u32 MaxSpheres = 256;
-/// Character draws with decals per packet.
-inline constexpr u32 MaxDecals = 1024;
-/// Character draws per packet, and their outlines.
-inline constexpr u32 MaxCharacters = 1024;
-/// The vertices whose clip positions each half of the renderer's clip history holds.
+/// The vertices whose clip positions each half of the renderer's clip history holds at first; it
+/// grows when a frame wants more (Velocity).
 inline constexpr u32 ClipHistoryVertices = 1u << 20;
+/// Character outlines per packet.
 inline constexpr u32 MaxContours = 512;
 /// The outlines' triangles in a frame, each with a word of contour_edges.comp's edge mask.
 inline constexpr u32 MaxContourTriangles = 1u << 20;
@@ -403,8 +402,8 @@ static_assert(sizeof(BranchTiming) == 16);
 /// The start of each packet.
 struct Header {
     u64 frame;
-    /// The room of the packet's slot, and the items that found none in it: draws, casters,
-    /// materials and layer materials.
+    /// The room of the packet's slot, and the items that found none in it, palettes counting their
+    /// rows.
     Room room;
     u32 past_room;
     /// The length of the game's frames up to this one, in 30 fps frames.
@@ -444,15 +443,19 @@ struct Header {
     u32 write_groups;
     u32 dropped_soft_bodies[static_cast<u32>(SoftBodyDrop::Count)];
     u32 spheres;
-    /// Draws with decals, and draws past MaxDecals, which lose theirs.
+    /// Draws with decals, and draws past the characters' room, which lose theirs.
     u32 decals;
     u32 dropped_decals;
     /// Draws with a material, and draws past the room for materials, which lose theirs.
     u32 materials;
     u32 dropped_materials;
-    /// Character draws, and those past MaxCharacters, which are not drawn.
+    /// Character draws, and those past their room, which are not drawn.
     u32 characters;
     u32 dropped_characters;
+    /// The clip history's vertices that the Character list's draws take, and the vertices of draws
+    /// past its room, which keep none.
+    u32 clip_vertices;
+    u32 past_clip_vertices;
     /// Outlines, and those that cannot be drawn; the outlines' triangles.
     u32 contours;
     u32 dropped_contours;
@@ -1457,18 +1460,14 @@ inline u32 FirstCasterCommand(const Header& header, u32 cascade, u32 list) {
 }
 
 inline constexpr u64 ShadowsOffset = 1024;
-/// MaxPaletteRows rows of 16 bytes.
-inline constexpr u64 PalettesOffset = 2048;
-inline constexpr u64 SkinJobsOffset = PalettesOffset + MaxPaletteRows * 16;
+inline constexpr u64 SkinJobsOffset = 2048;
 inline constexpr u64 EffectorsOffset = SkinJobsOffset + MaxSkinJobs * sizeof(SkinJob);
 inline constexpr u64 SoftBodyJobsOffset = EffectorsOffset + sizeof(Effectors);
-inline constexpr u64 DecalsOffset = SoftBodyJobsOffset + MaxSoftBodyJobs * sizeof(SoftBodyJob);
-inline constexpr u64 SkyOffset = DecalsOffset + MaxDecals * sizeof(Decal);
+inline constexpr u64 SkyOffset = SoftBodyJobsOffset + MaxSoftBodyJobs * sizeof(SoftBodyJob);
 inline constexpr u64 GradeOffset = SkyOffset + sizeof(Sky);
 inline constexpr u64 LightOffset = GradeOffset + sizeof(Grade);
 inline constexpr u64 FogOffset = LightOffset + sizeof(Light);
-inline constexpr u64 CharactersOffset = FogOffset + sizeof(Fog);
-inline constexpr u64 ContoursOffset = CharactersOffset + MaxCharacters * sizeof(Character);
+inline constexpr u64 ContoursOffset = FogOffset + sizeof(Fog);
 inline constexpr u64 ContourCommandsOffset = ContoursOffset + MaxContours * sizeof(Contour);
 inline constexpr u64 LeavesOffset = ContourCommandsOffset + MaxContours * sizeof(VertexCommand);
 inline constexpr u64 LeafCommandsOffset = LeavesOffset + MaxLeaves * sizeof(Leaf);
@@ -1552,8 +1551,8 @@ inline constexpr u64 ShadowTraceOffset =
 inline constexpr u64 MotionBlurOffset = ShadowTraceOffset + sizeof(ShadowTrace);
 inline constexpr u64 CameraOffset = MotionBlurOffset + sizeof(MotionBlur);
 /// The arrays that take the packet's room come last, each after the one before: the draws, their
-/// commands, the casters, CasterCommands() commands per cascade, the world materials and the layer
-/// materials.
+/// commands, the casters, CasterCommands() commands per cascade, the world materials, the layer
+/// materials, the palette rows of 16 bytes, the characters and their decals.
 inline constexpr u64 DrawsOffset = (CameraOffset + sizeof(Camera) + 63) & ~u64{63};
 inline u64 CommandsOffset(const Room& room) {
     return DrawsOffset + u64{room.draws} * sizeof(Draw);
@@ -1572,16 +1571,24 @@ inline u64 MaterialsOffset(const Room& room) {
 inline u64 LayerMaterialsOffset(const Room& room) {
     return MaterialsOffset(room) + u64{room.materials} * sizeof(Material);
 }
-inline u64 PacketBytes(const Room& room) {
+inline u64 PalettesOffset(const Room& room) {
     return LayerMaterialsOffset(room) + u64{room.layer_materials} * sizeof(LayerMaterial);
 }
+inline u64 CharactersOffset(const Room& room) {
+    return PalettesOffset(room) + u64{room.palette_rows} * 16;
+}
+inline u64 DecalsOffset(const Room& room) {
+    return CharactersOffset(room) + u64{room.characters} * sizeof(Character);
+}
+inline u64 PacketBytes(const Room& room) {
+    return DecalsOffset(room) + u64{room.characters} * sizeof(Decal);
+}
 static_assert(sizeof(Header) <= ShadowsOffset &&
-              ShadowsOffset + sizeof(Shadows) <= PalettesOffset && DrawsOffset % 16 == 0 &&
-              PalettesOffset % 16 == 0 && SkinJobsOffset % 16 == 0 && EffectorsOffset % 16 == 0 &&
-              SoftBodyJobsOffset % 16 == 0 && DecalsOffset % 16 == 0 && SkyOffset % 16 == 0 &&
-              GradeOffset % 16 == 0 && LightOffset % 16 == 0 && FogOffset % 16 == 0 &&
-              CharactersOffset % 16 == 0 && ContoursOffset % 16 == 0 && LeavesOffset % 16 == 0 &&
-              LeafCommandsOffset % 16 == 0 && GrassOffset % 16 == 0 &&
+              ShadowsOffset + sizeof(Shadows) <= SkinJobsOffset && DrawsOffset % 16 == 0 &&
+              SkinJobsOffset % 16 == 0 && EffectorsOffset % 16 == 0 &&
+              SoftBodyJobsOffset % 16 == 0 && SkyOffset % 16 == 0 && GradeOffset % 16 == 0 &&
+              LightOffset % 16 == 0 && FogOffset % 16 == 0 && ContoursOffset % 16 == 0 &&
+              LeavesOffset % 16 == 0 && LeafCommandsOffset % 16 == 0 && GrassOffset % 16 == 0 &&
               GrassCommandOffset % 16 == 0 && BranchJobsOffset % 16 == 0 &&
               BranchesOffset % 16 == 0 && BranchCommandsOffset % 16 == 0 &&
               WorldDecalsOffset % 16 == 0 && GlassMaterialsOffset % 16 == 0 &&

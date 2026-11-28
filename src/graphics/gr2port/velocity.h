@@ -43,5 +43,13 @@ vk::ImageView CharacterMotionView();
 /// The device address of the clip history's half for the packet frame, which keeps the
 /// Character list's clip positions for the next frame.
 u64 ClipHistory(u64 frame);
+/// Any thread: the vertices each half of the clip history holds.
+u32 ClipRoom();
+/// Render thread, before recording frame, with CharacterMotion: gives each half room for at
+/// least vertices. The old halves stay until the frames before frame are done. True when the
+/// history grew, which leaves the last frame's positions behind.
+bool GrowClipHistory(u32 vertices, u64 frame);
+/// Render thread: frees the halves the frames up to done no longer read.
+void FreeClipHistories(u64 done);
 
 } // namespace Gr2Port::Velocity

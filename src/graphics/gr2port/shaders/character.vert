@@ -27,6 +27,8 @@ layout(push_constant) uniform Constants {
     layout(offset = 64) ClipHistory clip_history;
     layout(offset = 72) ClipHistory last_clip_history;
 #endif
+    // The records the packet's character table has room for.
+    layout(offset = 80) uint character_room;
 };
 
 layout(location = 0) out vec3 view_position;
@@ -118,7 +120,7 @@ void main() {
     const uint64_t palette = draws.draws[gl_BaseInstance].palette;
     // A blanked record, or a character past the table, draws nothing.
     if (!Loadable(vertices, bones, skin, palette) ||
-        draws.draws[gl_BaseInstance].material - 1u >= MaxCharacters) {
+        draws.draws[gl_BaseInstance].material - 1u >= character_room) {
         gl_Position = vec4(0.0);
         return;
     }
