@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-#include <algorithm>
 #include <array>
 #include <cstring>
 
@@ -16,11 +15,7 @@
 #include "graphics/gr2port/shaders/grass_frag.h"
 #include "graphics/gr2port/shaders/grass_vert.h"
 #include "graphics/gr2port/shaders/leaf_frag.h"
-#include "graphics/gr2port/shaders/leaf_geom.h"
-#include "graphics/gr2port/shaders/leaf_shadow_geom.h"
-#include "graphics/gr2port/shaders/leaf_shadow_tese.h"
-#include "graphics/gr2port/shaders/leaf_tesc.h"
-#include "graphics/gr2port/shaders/leaf_tese.h"
+#include "graphics/gr2port/shaders/leaf_shadow_vert.h"
 #include "graphics/gr2port/shaders/leaf_vert.h"
 #include "graphics/gr2port/shaders/shadow_alpha_frag.h"
 #include "graphics/gr2port/textures.h"
@@ -29,9 +24,6 @@
 namespace Gr2Port::Vegetation {
 
 namespace {
-
-// A branch's patches are quadratic Bezier curves of three control points.
-constexpr u32 PatchControlPoints = 3;
 
 struct ShadowPush {
     u64 leaves;
@@ -92,18 +84,6 @@ void LogTiming(const Scene::BranchTiming& timing) {
              timing.steady_phase, timing.shaken_phase, timing.start_phase, timing.shake_frames);
 }
 
-// Mesa's Intel driver has the GPU write an indirect call of 4 or more draws, and with
-// tessellation on Arrow Lake, Meteor Lake and DG2 writes them past the space it keeps for them:
-// leaves go in calls of at most 3 there.
-void DrawLeaves(vk::CommandBuffer cmd, vk::Buffer buffer, u64 offset, u32 count) {
-    constexpr u64 Bytes = sizeof(Scene::VertexCommand);
-    const u32 most = g_device->driver_id == vk::DriverId::eIntelOpenSourceMESA ? 3 : count;
-    for (u32 first = 0; first < count; first += most) {
-        cmd.drawIndirect(buffer, offset + first * Bytes, std::min(most, count - first), Bytes,
-                         g_device->dispatch);
-    }
-}
-
 } // namespace
 
 bool Start(const Device& device, Memory& memory, std::span<const vk::Format> surface_formats,
@@ -136,15 +116,8 @@ bool Start(const Device& device, Memory& memory, std::span<const vk::Format> sur
         !g_branches.pipeline) {
         return false;
     }
-    if (!device.tessellation_shaders || !device.geometry_shaders) {
-        return true;
-    }
     g_leaves = CreateGraphicsPipeline(device, {
                                                   .vertex = LEAF_VERT,
-                                                  .tessellation_control = LEAF_TESC,
-                                                  .tessellation_evaluation = LEAF_TESE,
-                                                  .patch_control_points = PatchControlPoints,
-                                                  .geometry = LEAF_GEOM,
                                                   .fragment = LEAF_FRAG,
                                                   .colors = surface_formats,
                                                   .depth = depth_format,
@@ -154,11 +127,7 @@ bool Start(const Device& device, Memory& memory, std::span<const vk::Format> sur
                                               });
     g_leaf_shadows =
         CreateGraphicsPipeline(device, {
-                                           .vertex = LEAF_VERT,
-                                           .tessellation_control = LEAF_TESC,
-                                           .tessellation_evaluation = LEAF_SHADOW_TESE,
-                                           .patch_control_points = PatchControlPoints,
-                                           .geometry = LEAF_SHADOW_GEOM,
+                                           .vertex = LEAF_SHADOW_VERT,
                                            .fragment = SHADOW_ALPHA_FRAG,
                                            .depth = shadow_format,
                                            .depth_test = true,
@@ -246,7 +215,8 @@ void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, u64 addr
     }
     const u64 leaves = address + Scene::LeavesOffset;
     Bind(cmd, g_leaves, &leaves, sizeof(leaves));
-    DrawLeaves(cmd, buffer, offset + Scene::LeafCommandsOffset, header.leaf_commands);
+    cmd.drawIndirect(buffer, offset + Scene::LeafCommandsOffset, header.leaf_commands,
+                     sizeof(Scene::VertexCommand), g_device->dispatch);
 }
 
 void RecordShadows(vk::CommandBuffer cmd, const Scene::Header& header, u64 address,
@@ -262,9 +232,9 @@ void RecordShadows(vk::CommandBuffer cmd, const Scene::Header& header, u64 addre
     };
     Bind(cmd, g_leaf_shadows, &push, sizeof(push));
     constexpr u64 Bytes = sizeof(Scene::VertexCommand);
-    DrawLeaves(cmd, buffer,
-               offset + Scene::LeafShadowCommandsOffset + u64{cascade} * Scene::MaxLeaves * Bytes,
-               count);
+    cmd.drawIndirect(
+        buffer, offset + Scene::LeafShadowCommandsOffset + u64{cascade} * Scene::MaxLeaves * Bytes,
+        count, Bytes, g_device->dispatch);
 }
 
 } // namespace Gr2Port::Vegetation

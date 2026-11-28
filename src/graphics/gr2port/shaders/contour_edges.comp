@@ -1,0 +1,68 @@
+// SPDX-FileCopyrightText: Copyright 2026 GR2port
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#version 460
+#extension GL_GOOGLE_include_directive : require
+
+// vertex.glsl's loads at a vertex program's own vertex, which this program does not call.
+#define VERTEX_INDEX 0u
+#include "contour_vertex.glsl"
+
+layout(local_size_x = 64) in;
+
+layout(push_constant) uniform Constants {
+    Contours scene_contours;
+    // The meshes' 16-bit indices, and the edge masks, a word for each of the frame's triangles.
+    uint64_t indices;
+    uint64_t masks;
+    uint records;
+    uint triangles;
+};
+
+layout(buffer_reference, std430, buffer_reference_align = 4) buffer Masks {
+    uint masks[];
+};
+
+// The test of the game's G2_CH_Contour geometry program: the edges of each triangle that faces the
+// eye that it shares with a triangle that does not, in bits 0 to 2 of the triangle's mask, for
+// contour.vert to draw their ribbons. A thread is a triangle of the frame's outlines; it finds its
+// record among the records' first triangles.
+void main() {
+    const uint triangle = gl_GlobalInvocationID.x;
+    if (triangle >= triangles) {
+        return;
+    }
+    Contours table = scene_contours;
+    uint low = 0u;
+    uint high = records - 1u;
+    while (low < high) {
+        const uint middle = (low + high + 1u) / 2u;
+        if (table.contours[middle].first_triangle <= triangle) {
+            low = middle;
+        } else {
+            high = middle - 1u;
+        }
+    }
+    const uint record = low;
+    const uint local = triangle - table.contours[record].first_triangle;
+    uint mask = 0u;
+    // A blanked record's triangles give no ribbon.
+    if (Loadable(table.contours[record].vertices, table.contours[record].bones,
+                 table.contours[record].skin, table.contours[record].palette)) {
+        vec3 p[6];
+        for (uint k = 0u; k < 6u; k++) {
+            p[k] = Ndc(ContourClip(table, record, ContourIndex(table, indices, record, local, k)));
+        }
+        // As the geometry program's test: a turn below 0 drops the triangle, NaN does not.
+        if (!(ContourTurn(p[0], p[2], p[4]) < 0.0)) {
+            for (uint e = 0u; e < 3u; e++) {
+                const uvec4 c = EdgeCorners[e];
+                float turn;
+                if (NeighbourTurn(p[c.x], p[c.z], p[c.w], p[c.y], turn) && !(turn > 0.0)) {
+                    mask |= 1u << e;
+                }
+            }
+        }
+    }
+    Masks(masks).masks[triangle] = mask;
+}

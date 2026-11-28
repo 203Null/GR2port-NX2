@@ -10,12 +10,21 @@
 
 layout(location = 0) out vec4 attr0;
 
-void main() {
-    UiDraw draw = Draw();
-    const uint vertex = Vertex(draw);
+bool Blanked(UiDraw draw) {
+    return false;
+}
+
+vec4 Position(UiDraw draw, uint vertex) {
     const uint column = vertex & 1u;
     const uint row = vertex >> 1;
     const vec2 corner = vec2(float(int(column * 4u - 1u)), float(int(row * 4u - 1u)));
-    gl_Position = ClipPosition(vec4(corner, 0.0, 1.0));
+    return ClipPosition(vec4(corner, 0.0, 1.0));
+}
+
+void Outputs(UiDraw draw, uint vertex) {
+    const uint column = vertex & 1u;
+    const uint row = vertex >> 1;
     attr0 = vec4(float(int(column)) * 2.0, -2.0 * float(int(row)) + 1.0, 0.0, 0.0);
 }
+
+#include "ui_text.glsl"

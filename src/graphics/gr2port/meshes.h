@@ -109,8 +109,9 @@ bool Start(const Device& device, Memory& memory);
 /// are done. Frames up to completed are done on the GPU.
 void Update(vk::CommandBuffer cmd, u64 frame, u64 completed);
 
-/// The buffer holding every mesh's 16-bit indices.
+/// The buffer holding every mesh's 16-bit indices, and its device address.
 vk::Buffer IndexBuffer();
+u64 IndexAddress();
 
 /// Render thread: records a copy of a ready mesh's vertex data, without the skin stream, to
 /// destination at offset.

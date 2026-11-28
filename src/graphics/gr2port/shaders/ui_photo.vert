@@ -11,15 +11,18 @@
 layout(location = 0) out vec4 attr0;
 layout(location = 1) out vec4 attr1;
 
-void main() {
-    UiDraw draw = Draw();
-    // A blanked block has no constants and draws nothing.
-    if (draw.vertex_constants == 0ul) {
-        gl_Position = vec4(0.0);
-        return;
-    }
-    const uint vertex = Vertex(draw);
-    gl_Position = ClipPosition(vec4(Attribute(draw, 0u, vertex).xyz, 1.0));
+// A blanked block has no constants and draws nothing.
+bool Blanked(UiDraw draw) {
+    return draw.vertex_constants == 0ul;
+}
+
+vec4 Position(UiDraw draw, uint vertex) {
+    return ClipPosition(vec4(Attribute(draw, 0u, vertex).xyz, 1.0));
+}
+
+void Outputs(UiDraw draw, uint vertex) {
     attr1 = vec4(Attribute(draw, 1u, vertex).xy, Attribute(draw, 2u, vertex).xy);
     attr0 = ConstantVec4(VertexConstants(draw), 0u) * Attribute(draw, 3u, vertex);
 }
+
+#include "ui_text.glsl"

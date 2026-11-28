@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The clip position of the UI's vertex and geometry programs: OpenGL depth turned to reverse
-// depth, and the column-major 4x4 matrix in constants 0-15 with the depth at half of w.
+// The clip position of the UI's vertex programs: OpenGL depth turned to reverse depth, and the
+// column-major 4x4 matrix in constants 0-15 with the depth at half of w.
 
 #include "ui_draw.glsl"
 

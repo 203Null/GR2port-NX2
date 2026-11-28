@@ -28,17 +28,21 @@ vec4 ConstantVec4(UiConstants constants, uint first) {
                 constants.constants[first + 2u], constants.constants[first + 3u]);
 }
 
-// The vertex, or the draw's 16-bit or 32-bit index for it.
-uint Vertex(UiDraw draw) {
+// The vertex at a place in the draw: the place, or the draw's 16-bit or 32-bit index there.
+uint VertexAt(UiDraw draw, uint place) {
     if (draw.indices == 0ul) {
-        return uint(gl_VertexIndex);
+        return place;
     }
     UiWords indices = UiWords(draw.indices);
-    const uint at = draw.first_index + uint(gl_VertexIndex);
+    const uint at = draw.first_index + place;
     if (draw.index_bits == 32u) {
         return indices.words[at];
     }
     return indices.words[at >> 1] >> ((at & 1u) * 16u) & 0xffffu;
+}
+
+uint Vertex(UiDraw draw) {
+    return VertexAt(draw, uint(gl_VertexIndex));
 }
 
 // A component as a destination select of the attribute's format picks it: 0, 1 or a loaded one.

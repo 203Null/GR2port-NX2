@@ -1007,6 +1007,10 @@ vk::Buffer IndexBuffer() {
     return g_index_buffer.buffer;
 }
 
+u64 IndexAddress() {
+    return g_index_buffer.address;
+}
+
 Stats TakeStats() {
     Stats stats = g_stats;
     g_stats.uploaded_bytes = 0;

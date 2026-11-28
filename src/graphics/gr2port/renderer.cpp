@@ -230,6 +230,7 @@ struct Stats {
     u64 dropped_materials = 0;
     u64 contours = 0;
     u64 dropped_contours = 0;
+    u64 contour_triangles = 0;
     u64 leaves = 0;
     u64 leaf_shadows = 0;
     u64 dropped_leaves = 0;
@@ -456,7 +457,7 @@ bool Thread::Init() {
         !Deformers::Start(d, *memory) || !Velocity::Start(d, *memory) ||
         !Look::Start(d, *memory, DepthFormat) ||
         !World::Start(d, *memory, DepthFormat, Look::SceneFormat) ||
-        !Contours::Start(d, Look::SceneFormat, DepthFormat) ||
+        !Contours::Start(d, *memory, Look::SceneFormat, DepthFormat) ||
         !Fog::Start(d, *memory, Look::SceneFormat) ||
         !Glass::Start(d, *memory, Look::SceneFormat, DepthFormat) ||
         !SelfTranslucent::Start(d, *memory) ||
@@ -1104,6 +1105,9 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         PassTimes::Mark(cmd, PassTimes::Pass::Deformers);
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Kernels);
         Vegetation::RecordKernels(cmd, header, packet.address, game_step);
+        if (graphics.outlines) {
+            Contours::RecordEdges(cmd, header, packet.address);
+        }
         PassTimes::Mark(cmd, PassTimes::Pass::Kernels);
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Simulation);
         Particles::RecordSimulation(cmd, header, packet.data, packet.address, scene_ring.buffer,
@@ -1605,6 +1609,7 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
     stats.dropped_materials += header.dropped_materials;
     stats.contours += header.contours;
     stats.dropped_contours += header.dropped_contours;
+    stats.contour_triangles += header.contour_triangles;
     stats.leaves += header.leaf_commands;
     for (const u32 commands : header.leaf_shadow_commands) {
         stats.leaf_shadows += commands;
@@ -1934,7 +1939,8 @@ void Thread::Report() {
         Render_Vulkan,
         "GR2port scene: per frame {:.0f} draws ({:.0f} skinned, {:.0f} deformed, {:.1f} with "
         "decals, {:.1f} without room for theirs, {:.0f} with materials, {:.1f} without room "
-        "for theirs, {:.1f} outlines, {:.1f} not drawn, {:.1f} KB of palettes), {:.0f} items "
+        "for theirs, {:.1f} outlines, {:.1f} not drawn, {:.0f} outline triangles, {:.1f} KB of "
+        "palettes), {:.0f} items "
         "not "
         "drawn and {:.0f} deformed ones waiting for their "
         "copy, {:.0f} indices (largest draw {}, {:.0f} outside the view left out), {:.3f} ms of "
@@ -1951,6 +1957,7 @@ void Thread::Report() {
         static_cast<double>(stats.dropped_materials) / frames,
         static_cast<double>(stats.contours) / frames,
         static_cast<double>(stats.dropped_contours) / frames,
+        static_cast<double>(stats.contour_triangles) / frames,
         static_cast<double>(stats.palette_rows) * 16 / 1024 / frames,
         static_cast<double>(stats.dropped) / frames,
         static_cast<double>(stats.deformed_waiting) / frames,

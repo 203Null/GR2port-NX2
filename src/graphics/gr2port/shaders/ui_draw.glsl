@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // Scene::UiDraw, the block of a screen draw that the UI programs read, and the push constant that
-// holds the address of the draws' blocks.
+// holds the address of the draws' blocks and the run's values.
 
 #extension GL_EXT_buffer_reference : require
 #extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
@@ -31,5 +31,14 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer UiC
 };
 layout(push_constant) uniform Push {
     uint64_t draws_address;
+    // ui_text.glsl's: the text's scale; the fit scale, 1 on an axis that keeps the game's layout;
+    // the target's size; and the run's viewport, x, y, width and height.
+    vec2 text_scale;
+    vec2 fit_scale;
+    vec2 target_size;
+    vec4 viewport;
+    // 1 when the run's draws are strips, which ui_text.glsl and ui_stroke.vert draw as lists of
+    // their triangles.
+    uint strip;
 };
 const uint64_t DrawBytes = 160ul;

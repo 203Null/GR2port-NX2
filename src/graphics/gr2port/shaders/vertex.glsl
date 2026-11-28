@@ -1,8 +1,15 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// Vertex pulling: a mesh's elements at gl_VertexIndex. An element holds a byte offset in its low 8
-// bits and, above them, an index into the game's vertex format table.
+// Vertex pulling: a mesh's elements at VERTEX_INDEX, or with "Of" at a given vertex. An element
+// holds a byte offset in its low 8 bits and, above them, an index into the game's vertex format
+// table.
+
+// gl_VertexIndex, unless the program defines VERTEX_INDEX first: a compute program, which has none,
+// such as contour_edges.comp.
+#ifndef VERTEX_INDEX
+#define VERTEX_INDEX uint(gl_VertexIndex)
+#endif
 
 // Format indices of the game's vertex format table.
 const uint FormatRg32Float = 2u;
@@ -14,23 +21,32 @@ const uint FormatRgba8Unorm = 16u;
 
 // The vertex's 32-bit offset from the element's address lets the loads take that address in scalar
 // registers.
-Words Element(uint64_t vertices, uint stride, uint element) {
-    return Words(vertices + (element & 0xffu) + uint(gl_VertexIndex) * stride);
+Words ElementOf(uint64_t vertices, uint stride, uint element, uint vertex) {
+    return Words(vertices + (element & 0xffu) + vertex * stride);
 }
 
-vec3 LoadPosition(uint64_t vertices, uint stride, uint position) {
-    Words words = Element(vertices, stride, position);
+Words Element(uint64_t vertices, uint stride, uint element) {
+    return ElementOf(vertices, stride, element, VERTEX_INDEX);
+}
+
+// The position of vertex `vertex`.
+vec3 LoadPositionOf(uint64_t vertices, uint stride, uint position, uint vertex) {
+    Words words = ElementOf(vertices, stride, position, vertex);
     if ((position >> 8) == FormatRgba16Float) {
         return vec3(unpackHalf2x16(words.words[0]), unpackHalf2x16(words.words[1]).x);
     }
     return uintBitsToFloat(uvec3(words.words[0], words.words[1], words.words[2]));
 }
 
+vec3 LoadPosition(uint64_t vertices, uint stride, uint position) {
+    return LoadPositionOf(vertices, stride, position, VERTEX_INDEX);
+}
+
 // A skinned position: the blend of four bones by their weights, in the order of operations of the
 // game's vertex programs. The skin stream holds four RGBA16 FLOAT weights, then four RGBA16 SINT
 // bone indices.
-vec3 SkinPosition(vec3 p, uint64_t skin, uint64_t palette, uint bones) {
-    Words words = Words(skin + uint(gl_VertexIndex) * 16u);
+vec3 SkinPositionOf(vec3 p, uint64_t skin, uint64_t palette, uint bones, uint vertex) {
+    Words words = Words(skin + vertex * 16u);
     const vec2 w01 = unpackHalf2x16(words.words[0]);
     const vec2 w23 = unpackHalf2x16(words.words[1]);
     const int b0 = bitfieldExtract(int(words.words[2]), 0, 16);
@@ -47,6 +63,10 @@ vec3 SkinPosition(vec3 p, uint64_t skin, uint64_t palette, uint bones) {
         skinned[r] = ((row.w + row.x * p.x) + row.y * p.y) + row.z * p.z;
     }
     return skinned;
+}
+
+vec3 SkinPosition(vec3 p, uint64_t skin, uint64_t palette, uint bones) {
+    return SkinPositionOf(p, skin, palette, bones, VERTEX_INDEX);
 }
 
 vec2 LoadTexcoord(uint64_t vertices, uint stride, uint element) {
@@ -66,8 +86,12 @@ vec2 LoadTexcoord(uint64_t vertices, uint stride, uint element) {
     return uintBitsToFloat(uvec2(words.words[0], words.words[1]));
 }
 
+vec3 LoadNormalOf(uint64_t vertices, uint stride, uint element, uint vertex) {
+    return UnpackNormal(ElementOf(vertices, stride, element, vertex).words[0]);
+}
+
 vec3 LoadNormal(uint64_t vertices, uint stride, uint element) {
-    return UnpackNormal(Element(vertices, stride, element).words[0]);
+    return LoadNormalOf(vertices, stride, element, VERTEX_INDEX);
 }
 
 vec4 LoadTangent(uint64_t vertices, uint stride, uint element) {
@@ -89,8 +113,8 @@ vec4 LoadVertexColor(uint64_t vertices, uint stride, uint element) {
 
 // A skinned direction: as SkinPosition, without the translation. It keeps the bones' scale, which
 // the game's vertex programs normalise away after the view matrix.
-vec3 SkinDirection(vec3 d, uint64_t skin, uint64_t palette, uint bones) {
-    Words words = Words(skin + uint(gl_VertexIndex) * 16u);
+vec3 SkinDirectionOf(vec3 d, uint64_t skin, uint64_t palette, uint bones, uint vertex) {
+    Words words = Words(skin + vertex * 16u);
     const vec2 w01 = unpackHalf2x16(words.words[0]);
     const vec2 w23 = unpackHalf2x16(words.words[1]);
     const int b0 = bitfieldExtract(int(words.words[2]), 0, 16);
@@ -105,4 +129,8 @@ vec3 SkinDirection(vec3 d, uint64_t skin, uint64_t palette, uint bones) {
         turned[r] = dot(row.xyz, d);
     }
     return turned;
+}
+
+vec3 SkinDirection(vec3 d, uint64_t skin, uint64_t palette, uint bones) {
+    return SkinDirectionOf(d, skin, palette, bones, VERTEX_INDEX);
 }

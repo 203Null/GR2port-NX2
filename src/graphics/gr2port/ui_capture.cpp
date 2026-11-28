@@ -60,6 +60,8 @@ constexpr u64 CurveBytes = 0x2000;
 // frame, the coordinates in the film frame, then the colour, which the filter does not read.
 constexpr VAddr PhotoMesh = 0x18adc40;
 constexpr u32 PhotoVertices = 4;
+// The vertices ui_stroke.vert draws for each triangle: two lines of two triangles.
+constexpr u32 StrokeCorners = 12;
 constexpr u32 PhotoFloats = 11;
 constexpr float PhotoSide = 1024.0f;
 // The vertex program's constants as the shot sets them: its master colour.
@@ -215,6 +217,8 @@ u32 g_back_buffers = 0;
 // The targets the game's movie program writes, each of which holds a movie's latest frame.
 u32 g_movie_targets = 0;
 std::array<Scene::VertexCommand, Scene::MaxUiDraws> g_commands;
+// The commands as lists of the draws' triangles, for Scene::UiListCommandsOffset.
+std::array<Scene::VertexCommand, Scene::MaxUiDraws> g_list_commands;
 std::array<u32, Scene::MaxUiDynamicTextures> g_dynamic;
 
 u32 g_logged_programs = 0;
@@ -328,6 +332,21 @@ u32 PhotoTarget(const Scene::UiHeader& ui) {
         }
     }
     return 0;
+}
+
+// The commands of draw `draw`, of `vertices` vertices in `topology`: as the game draws it, and with
+// `corners` vertices for each of its triangles.
+void SetCommands(u32 draw, u32 vertices, u32 topology, u32 corners) {
+    g_commands[draw] = {
+        .vertex_count = vertices,
+        .instance_count = 1,
+        .first_vertex = 0,
+        .first_instance = draw,
+    };
+    const u32 triangles =
+        topology == Scene::UiPrimitiveStrip ? std::max(vertices, 2u) - 2 : vertices / 3;
+    g_list_commands[draw] = g_commands[draw];
+    g_list_commands[draw].vertex_count = corners * triangles;
 }
 
 class Writer {
@@ -711,12 +730,8 @@ void Writer::Draw(const UiItems::Draw& item) {
         .count = 1,
         .kept = item.kept ? 1u : 0u,
     });
-    g_commands[ui.draws] = {
-        .vertex_count = count,
-        .instance_count = 1,
-        .first_vertex = 0,
-        .first_instance = ui.draws,
-    };
+    const bool stroke = vertex_index == static_cast<u32>(Scene::UiVertexProgram::Stroke);
+    SetCommands(ui.draws, count, primitive, stroke ? StrokeCorners : 3);
     std::memcpy(packet + Scene::UiDrawsOffset + u64{ui.draws} * sizeof(draw), &draw, sizeof(draw));
     ui.draws++;
 }
@@ -786,12 +801,7 @@ void Writer::Filter(u32 target) {
         .kept = 1,
     });
     ui.copy = ui.runs;
-    g_commands[ui.draws] = {
-        .vertex_count = PhotoVertices,
-        .instance_count = 1,
-        .first_vertex = 0,
-        .first_instance = ui.draws,
-    };
+    SetCommands(ui.draws, PhotoVertices, Scene::UiPrimitiveStrip, 3);
     std::memcpy(packet + Scene::UiDrawsOffset + u64{ui.draws} * sizeof(draw), &draw, sizeof(draw));
     ui.draws++;
 }
@@ -829,12 +839,7 @@ void Writer::Shape(std::span<const float> vertices, u32 target) {
         .count = 1,
         .kept = 0,
     });
-    g_commands[ui.draws] = {
-        .vertex_count = count,
-        .instance_count = 1,
-        .first_vertex = 0,
-        .first_instance = ui.draws,
-    };
+    SetCommands(ui.draws, count, Scene::UiPrimitiveList, 3);
     std::memcpy(packet + Scene::UiDrawsOffset + u64{ui.draws} * sizeof(draw), &draw, sizeof(draw));
     ui.draws++;
 }
@@ -845,6 +850,8 @@ void Writer::Finish() {
                 g_target_count * sizeof(Scene::UiTarget));
     std::memcpy(packet + Scene::UiRunsOffset, g_runs.data(), ui.runs * sizeof(Scene::UiRun));
     std::memcpy(packet + Scene::UiCommandsOffset, g_commands.data(),
+                ui.draws * sizeof(Scene::VertexCommand));
+    std::memcpy(packet + Scene::UiListCommandsOffset, g_list_commands.data(),
                 ui.draws * sizeof(Scene::VertexCommand));
     std::memcpy(packet + Scene::UiDynamicOffset, g_dynamic.data(), ui.dynamic * sizeof(u32));
 }

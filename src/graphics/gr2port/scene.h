@@ -63,6 +63,8 @@ inline constexpr u32 MaxCharacters = 1024;
 /// The vertices whose clip positions each half of the renderer's clip history holds.
 inline constexpr u32 ClipHistoryVertices = 1u << 20;
 inline constexpr u32 MaxContours = 512;
+/// The outlines' triangles in a frame, each with a word of contour_edges.comp's edge mask.
+inline constexpr u32 MaxContourTriangles = 1u << 20;
 /// The spheres that shade the world's ambient light.
 inline constexpr u32 MaxOccluders = 64;
 /// Leaf draws and leaf shadow draws per packet, together.
@@ -458,9 +460,10 @@ struct Header {
     /// Character draws, and those past MaxCharacters, which are not drawn.
     u32 characters;
     u32 dropped_characters;
-    /// Outlines, and those that cannot be drawn.
+    /// Outlines, and those that cannot be drawn; the outlines' triangles.
     u32 contours;
     u32 dropped_contours;
+    u32 contour_triangles;
     /// The commands of each draw list, which follow each other in the packet.
     u32 draw_commands[static_cast<u32>(DrawList::Count)];
     /// Shadow casters written, of them skinned ones; casters with no drawable mesh or palette, or
@@ -792,7 +795,9 @@ struct Contour {
     u32 bones;
     u64 skin;
     u64 palette;
-    u32 padding[2];
+    /// The mesh's first adjacency index, and the record's first triangle among the frame's.
+    u32 first_index;
+    u32 first_triangle;
 };
 static_assert(sizeof(Contour) == 288);
 
@@ -1478,7 +1483,7 @@ inline constexpr u64 FogOffset = LightOffset + sizeof(Light);
 inline constexpr u64 CharactersOffset = FogOffset + sizeof(Fog);
 inline constexpr u64 ContoursOffset = CharactersOffset + MaxCharacters * sizeof(Character);
 inline constexpr u64 ContourCommandsOffset = ContoursOffset + MaxContours * sizeof(Contour);
-inline constexpr u64 LeavesOffset = ContourCommandsOffset + MaxContours * sizeof(Command);
+inline constexpr u64 LeavesOffset = ContourCommandsOffset + MaxContours * sizeof(VertexCommand);
 inline constexpr u64 LeafCommandsOffset = LeavesOffset + MaxLeaves * sizeof(Leaf);
 /// MaxLeaves commands per cascade, at cascade * MaxLeaves.
 inline constexpr u64 LeafShadowCommandsOffset =
@@ -1538,8 +1543,11 @@ inline constexpr u64 UiTargetsOffset = PointLightsOffset + MaxPointLights * size
 inline constexpr u64 UiRunsOffset = UiTargetsOffset + MaxUiTargets * sizeof(UiTarget);
 inline constexpr u64 UiDrawsOffset = UiRunsOffset + MaxUiRuns * sizeof(UiRun);
 inline constexpr u64 UiCommandsOffset = UiDrawsOffset + MaxUiDraws * sizeof(UiDraw);
+/// The draws' commands as lists of their triangles: 3 vertices a triangle, or 12 for the strokes'
+/// program, which draws two lines of two triangles for each.
+inline constexpr u64 UiListCommandsOffset = UiCommandsOffset + MaxUiDraws * sizeof(VertexCommand);
 /// The handles of the textures that change each frame.
-inline constexpr u64 UiDynamicOffset = UiCommandsOffset + MaxUiDraws * sizeof(VertexCommand);
+inline constexpr u64 UiDynamicOffset = UiListCommandsOffset + MaxUiDraws * sizeof(VertexCommand);
 /// Copies of the game's vertices, indices and constants.
 inline constexpr u64 UiDataOffset = UiDynamicOffset + MaxUiDynamicTextures * sizeof(u32);
 inline constexpr u64 EnemyDrawsOffset = (UiDataOffset + MaxUiDataBytes + 15) & ~u64{15};

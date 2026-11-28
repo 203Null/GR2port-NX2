@@ -316,6 +316,9 @@ struct Contour {
     uint bones;
     uint64_t skin;
     uint64_t palette;
+    // The mesh's first adjacency index, and the record's first triangle among the frame's.
+    uint first_index;
+    uint first_triangle;
 };
 
 layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Contours {

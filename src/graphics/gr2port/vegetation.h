@@ -15,12 +15,11 @@ class Memory;
 // The game's vegetation. Grass: a compute pass grows every instance's tufts into blades in one
 // buffer, and one draw shades them all into the world's surfaces. Trees, the game's Branch system:
 // a compute pass sways each instance's copy of its curves. A multi-draw shades them as ribbons, and
-// each curve's patch tessellates into isolines, its leaves, which a geometry shader turns into
-// quads, drawn into the world's surfaces and into the shadow cascades.
+// each curve's patch grows isolines, its leaves, a quad for each of their segments, drawn into the
+// world's surfaces and into the shadow cascades.
 namespace Gr2Port::Vegetation {
 
-/// After Textures::Start: creates the blades' buffer and the pipelines. Without tessellation and
-/// geometry shaders no leaves are drawn.
+/// After Textures::Start: creates the blades' buffer and the pipelines.
 bool Start(const Device& device, Memory& memory, std::span<const vk::Format> surface_formats,
            vk::Format depth_format, vk::Format shadow_format);
 

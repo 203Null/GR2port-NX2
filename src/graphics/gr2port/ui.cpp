@@ -25,25 +25,30 @@
 #include "graphics/gr2port/shaders/ui_mask_frag.h"
 #include "graphics/gr2port/shaders/ui_mask_sprite_frag.h"
 #include "graphics/gr2port/shaders/ui_masked_frag.h"
+#include "graphics/gr2port/shaders/ui_master_text_vert.h"
 #include "graphics/gr2port/shaders/ui_master_vert.h"
 #include "graphics/gr2port/shaders/ui_movie_frag.h"
+#include "graphics/gr2port/shaders/ui_pass_flat_text_vert.h"
 #include "graphics/gr2port/shaders/ui_pass_flat_vert.h"
+#include "graphics/gr2port/shaders/ui_pass_text_vert.h"
 #include "graphics/gr2port/shaders/ui_pass_vert.h"
 #include "graphics/gr2port/shaders/ui_photo_frag.h"
+#include "graphics/gr2port/shaders/ui_photo_text_vert.h"
 #include "graphics/gr2port/shaders/ui_photo_vert.h"
 #include "graphics/gr2port/shaders/ui_present_frag.h"
 #include "graphics/gr2port/shaders/ui_present_hdr_frag.h"
+#include "graphics/gr2port/shaders/ui_skinned_b_text_vert.h"
 #include "graphics/gr2port/shaders/ui_skinned_b_vert.h"
+#include "graphics/gr2port/shaders/ui_skinned_text_vert.h"
 #include "graphics/gr2port/shaders/ui_skinned_vert.h"
 #include "graphics/gr2port/shaders/ui_sprite_frag.h"
 #include "graphics/gr2port/shaders/ui_sprite_matrix_frag.h"
 #include "graphics/gr2port/shaders/ui_stroke_frag.h"
-#include "graphics/gr2port/shaders/ui_stroke_geom.h"
 #include "graphics/gr2port/shaders/ui_stroke_vert.h"
-#include "graphics/gr2port/shaders/ui_text_flat_geom.h"
-#include "graphics/gr2port/shaders/ui_text_geom.h"
 #include "graphics/gr2port/shaders/ui_threshold_frag.h"
+#include "graphics/gr2port/shaders/ui_transform_b_text_vert.h"
 #include "graphics/gr2port/shaders/ui_transform_b_vert.h"
+#include "graphics/gr2port/shaders/ui_transform_text_vert.h"
 #include "graphics/gr2port/shaders/ui_transform_vert.h"
 #include "graphics/gr2port/textures.h"
 #include "graphics/gr2port/ui.h"
@@ -96,19 +101,21 @@ struct HdrPresentPush {
 };
 // The shape of the screen the game lays its screen drawing out for.
 constexpr float LayoutAspect = 16.0f / 9.0f;
-// The pipelines run ui_text.glsl: the chosen aspect is not 16:9, so the game stretches its screen
-// drawing.
+// The vertex programs fit text as ui_text.glsl's TEXT_STAGE does: the chosen aspect is not 16:9,
+// so the game stretches its screen drawing.
 bool g_narrow_text = false;
 // With g_narrow_text: the chosen aspect keeps the whole screen drawing at its 16:9 shape.
 bool g_fit_ui = false;
 
-// The draws' device address, then ui_text.glsl's scales, the target's size and the viewport.
+// The draws' device address, then ui_text.glsl's scales, the target's size, the viewport, and 1
+// when the run's strips are drawn as lists.
 struct Push {
     u64 draws;
     std::array<float, 2> text_scale;
     std::array<float, 2> fit_scale;
     std::array<float, 2> target_size;
     std::array<float, 4> viewport;
+    u32 strip;
 };
 
 bool Pairs(u32 vertex_program, u32 pixel_program) {
@@ -116,15 +123,9 @@ bool Pairs(u32 vertex_program, u32 pixel_program) {
            (vertex_program == StrokeVertex) == (pixel_program == StrokePixel);
 }
 
-std::span<const u32> GeometryCode(u32 vertex_program) {
-    if (vertex_program == StrokeVertex) {
-        return UI_STROKE_GEOM;
-    }
-    if (!g_narrow_text) {
-        return {};
-    }
-    return VertexOutputs[vertex_program] == 1 ? std::span<const u32>{UI_TEXT_FLAT_GEOM}
-                                              : std::span<const u32>{UI_TEXT_GEOM};
+// Whether a run's draws go through ui_text.glsl's TEXT_STAGE, which draws a strip as a list.
+bool FitsText(u32 vertex_program) {
+    return g_narrow_text && vertex_program != StrokeVertex;
 }
 
 // The scale that gives text its 16:9 shape in a target with the back buffer's shape; 1 for
@@ -357,25 +358,26 @@ vk::PipelineColorBlendAttachmentState WorldBlendState(u32 control) {
 }
 
 std::span<const u32> VertexCode(u32 program) {
+    const bool text = FitsText(program);
     switch (static_cast<Scene::UiVertexProgram>(program)) {
     case Scene::UiVertexProgram::Pass:
-        return UI_PASS_VERT;
+        return text ? std::span<const u32>{UI_PASS_TEXT_VERT} : UI_PASS_VERT;
     case Scene::UiVertexProgram::PassFlat:
-        return UI_PASS_FLAT_VERT;
+        return text ? std::span<const u32>{UI_PASS_FLAT_TEXT_VERT} : UI_PASS_FLAT_VERT;
     case Scene::UiVertexProgram::Master:
-        return UI_MASTER_VERT;
+        return text ? std::span<const u32>{UI_MASTER_TEXT_VERT} : UI_MASTER_VERT;
     case Scene::UiVertexProgram::TransformB:
-        return UI_TRANSFORM_B_VERT;
+        return text ? std::span<const u32>{UI_TRANSFORM_B_TEXT_VERT} : UI_TRANSFORM_B_VERT;
     case Scene::UiVertexProgram::Transform:
-        return UI_TRANSFORM_VERT;
+        return text ? std::span<const u32>{UI_TRANSFORM_TEXT_VERT} : UI_TRANSFORM_VERT;
     case Scene::UiVertexProgram::Skinned:
-        return UI_SKINNED_VERT;
+        return text ? std::span<const u32>{UI_SKINNED_TEXT_VERT} : UI_SKINNED_VERT;
     case Scene::UiVertexProgram::Photo:
-        return UI_PHOTO_VERT;
+        return text ? std::span<const u32>{UI_PHOTO_TEXT_VERT} : UI_PHOTO_VERT;
     case Scene::UiVertexProgram::Stroke:
         return UI_STROKE_VERT;
     default:
-        return UI_SKINNED_B_VERT;
+        return text ? std::span<const u32>{UI_SKINNED_B_TEXT_VERT} : UI_SKINNED_B_VERT;
     }
 }
 
@@ -427,7 +429,6 @@ const Pipeline& PipelineFor(const Scene::UiRun& run, bool over_world) {
         const std::array sets{Textures::SetLayout(), g_sampler_layout};
         entry->second = CreateGraphicsPipeline(*g_device, {
                                                               .vertex = VertexCode(run.vertex),
-                                                              .geometry = GeometryCode(run.vertex),
                                                               .fragment = PixelCode(run.pixel),
                                                               .color = TargetFormat,
                                                               .blend = &blend,
@@ -458,7 +459,7 @@ bool HasMovie(const u8* packet, const Scene::UiRun& run) {
 }
 
 // Clears to black the open target's area outside its middle at fit_scale of its size: beside a
-// movie's frame, which the geometry program fits there.
+// movie's frame, which ui_text.glsl fits there.
 void ClearSides(vk::CommandBuffer cmd, vk::Extent2D target, std::array<float, 2> fit_scale) {
     // The sides' inner edges, rounded outward: the frame draws over any overlap.
     const auto side = [](u32 size, float scale) {
@@ -550,19 +551,16 @@ bool Start(const Device& device, Memory& memory) {
     }
     const float aspect = GamePatches::AspectRatio();
     if (std::abs(aspect - LayoutAspect) > 0.01f) {
-        g_narrow_text = device.geometry_shaders;
-        g_fit_ui = g_narrow_text && GamePatches::FitsUi();
+        g_narrow_text = true;
+        g_fit_ui = GamePatches::FitsUi();
         if (g_fit_ui) {
             LOG_INFO(Render_Vulkan,
                      "GR2port UI: the screen drawing keeps its 16:9 shape in the middle of a "
                      "{:.3f} screen",
                      aspect);
-        } else if (g_narrow_text) {
+        } else {
             LOG_INFO(Render_Vulkan, "GR2port UI: text keeps its 16:9 shape on a {:.3f} screen",
                      aspect);
-        } else {
-            LOG_WARNING(Render_Vulkan, "GR2port UI: no geometry shaders; text stretches to {:.3f}",
-                        aspect);
         }
     }
     if (!device.dynamic_blend) {
@@ -575,13 +573,12 @@ bool Start(const Device& device, Memory& memory) {
     u32 made = 0;
     for (u32 vertex = 0; vertex < VertexPrograms; vertex++) {
         for (u32 pixel = 0; pixel < PixelPrograms; pixel++) {
-            if (!Pairs(vertex, pixel) || (vertex == StrokeVertex && !device.geometry_shaders)) {
+            if (!Pairs(vertex, pixel)) {
                 continue;
             }
             batch.Add(g_pairs[vertex * PixelPrograms + pixel],
                       {
                           .vertex = VertexCode(vertex),
-                          .geometry = GeometryCode(vertex),
                           .fragment = PixelCode(pixel),
                           .color = TargetFormat,
                           .dynamic_topology = true,
@@ -745,8 +742,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
             continue;
         }
         if (run.vertex >= VertexPrograms || run.pixel >= PixelPrograms ||
-            !Pairs(run.vertex, run.pixel) ||
-            (run.vertex == StrokeVertex && !g_device->geometry_shaders)) {
+            !Pairs(run.vertex, run.pixel)) {
             continue;
         }
         const bool over_world = g_world_gain && run.target == header.ui.picture;
@@ -787,9 +783,12 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
                                          dl);
         }
         cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline.layout, 0, sets, {}, dl);
-        cmd.setPrimitiveTopology(run.topology == Scene::UiPrimitiveStrip
-                                     ? vk::PrimitiveTopology::eTriangleStrip
-                                     : vk::PrimitiveTopology::eTriangleList,
+        const bool strip = run.topology == Scene::UiPrimitiveStrip;
+        // The strokes' program draws 12 vertices for each triangle, and it and the text's draw a
+        // strip as a list: Scene::UiListCommandsOffset's commands.
+        const bool listed = run.vertex == StrokeVertex || (strip && FitsText(run.vertex));
+        cmd.setPrimitiveTopology(strip && !listed ? vk::PrimitiveTopology::eTriangleStrip
+                                                  : vk::PrimitiveTopology::eTriangleList,
                                  dl);
         const vk::Extent2D target = g_images[run.target].extent;
         const auto [text_scale, fit_scale] = RunScales(screen, target);
@@ -799,6 +798,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
             .fit_scale = fit_scale,
             .target_size = {static_cast<float>(target.width), static_cast<float>(target.height)},
             .viewport = {run.viewport[0], run.viewport[1], run.viewport[2], run.viewport[3]},
+            .strip = listed && strip ? 1u : 0u,
         };
         cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
                           &push, dl);
@@ -810,8 +810,8 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
             .minDepth = 0.0f,
             .maxDepth = 1.0f,
         };
-        // The strokes' own geometry program does not fit them, so their viewport narrows around
-        // the target's middle instead.
+        // The strokes' program does not fit them, so their viewport narrows around the target's
+        // middle instead.
         if (run.vertex == StrokeVertex) {
             const float middle_x = 0.5f * static_cast<float>(target.width);
             const float middle_y = 0.5f * static_cast<float>(target.height);
@@ -827,9 +827,8 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
         if ((fit_scale[0] < 1.0f || fit_scale[1] < 1.0f) && HasMovie(packet, run)) {
             ClearSides(cmd, target, fit_scale);
         }
-        cmd.drawIndirect(buffer,
-                         offset + Scene::UiCommandsOffset +
-                             u64{run.first} * sizeof(Scene::VertexCommand),
+        const u64 commands = listed ? Scene::UiListCommandsOffset : Scene::UiCommandsOffset;
+        cmd.drawIndirect(buffer, offset + commands + u64{run.first} * sizeof(Scene::VertexCommand),
                          run.count, sizeof(Scene::VertexCommand), dl);
     }
     if (g_open_target != Scene::MaxUiTargets) {

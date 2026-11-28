@@ -871,9 +871,20 @@ float BoxDistance(const float* m, const float* low, const float* high) {
     }
     return std::isfinite(distance) ? distance : m[15];
 }
+
+// The vertices leaf.vert draws for a leaf item of `control_points` vertices: two triangles for each
+// segment of each leaf of each patch of three, the leaves and the segments counted from the hull
+// constants' factors, segments then leaves, as isolines.glsl counts them.
+u32 LeafVertices(VAddr hull, u32 control_points) {
+    const auto count = [](float factor) {
+        return factor > 0.0f ? static_cast<u32>(std::ceil(std::clamp(factor, 1.0f, 64.0f))) : 0u;
+    };
+    return control_points / 3 * count(Load<float>(hull + 4)) * count(Load<float>(hull)) * 6;
+}
+
 alignas(64) std::array<std::array<Scene::Command, Scene::MaxCasterCommands>,
                        Scene::Cascades * Scene::CasterLists> g_caster_commands;
-alignas(64) std::array<Scene::Command, Scene::MaxContours> g_contour_commands;
+alignas(64) std::array<Scene::VertexCommand, Scene::MaxContours> g_contour_commands;
 alignas(64) std::array<Scene::VertexCommand, Scene::MaxLeaves> g_leaf_commands;
 alignas(
     64) std::array<Scene::VertexCommand, Scene::Cascades * Scene::MaxLeaves> g_leaf_shadow_commands;
@@ -1099,9 +1110,9 @@ public:
                             header.caster_commands[c][list] * Bytes);
             }
         }
-        std::memcpy(packet + Scene::ContourCommandsOffset, g_contour_commands.data(),
-                    header.contours * Bytes);
         constexpr u64 VertexBytes = sizeof(Scene::VertexCommand);
+        std::memcpy(packet + Scene::ContourCommandsOffset, g_contour_commands.data(),
+                    header.contours * VertexBytes);
         std::memcpy(packet + Scene::LeafCommandsOffset, g_leaf_commands.data(),
                     header.leaf_commands * VertexBytes);
         for (u32 c = 0; c < Scene::Cascades; c++) {
@@ -1536,6 +1547,11 @@ public:
             header.dropped_contours++;
             return;
         }
+        const u32 triangles = count / 6;
+        if (triangles > Scene::MaxContourTriangles - header.contour_triangles) {
+            header.dropped_contours++;
+            return;
+        }
         if (vertex_buffer != shape + ShapeVertexBuffer) {
             vertices = Deformers::Get(vertex_buffer, shape, *mesh, frame).vertices;
             if (vertices == 0) {
@@ -1562,12 +1578,15 @@ public:
         contour.bones = skin.bones;
         contour.skin = skin.stream;
         contour.palette = skin.palette;
+        contour.first_index = mesh->first_index + first;
+        contour.first_triangle = header.contour_triangles;
+        header.contour_triangles += triangles;
+        // contour.vert draws the two triangles of each of a triangle's three ribbons.
         g_contour_commands[i] = {
-            .index_count = count,
+            .vertex_count = triangles * 18,
             .instance_count = 1,
-            .first_index = mesh->first_index + first,
-            .vertex_offset = 0,
-            .first_instance = 0,
+            .first_vertex = 0,
+            .first_instance = i,
         };
     }
 
@@ -2239,7 +2258,7 @@ public:
         std::memcpy(&leaf.alpha_reference, reinterpret_cast<const void*>(pixel + LeafPixelValues),
                     LeafPixelCount * sizeof(float));
         g_leaf_commands[header.leaf_commands++] = {
-            .vertex_count = vertices,
+            .vertex_count = LeafVertices(hull, vertices),
             .instance_count = 1,
             .first_vertex = 0,
             .first_instance = i,
@@ -2283,7 +2302,7 @@ public:
                 continue;
             }
             g_leaf_shadow_commands[c * Scene::MaxLeaves + header.leaf_shadow_commands[c]++] = {
-                .vertex_count = vertices,
+                .vertex_count = LeafVertices(hull, vertices),
                 .instance_count = 1,
                 .first_vertex = 0,
                 .first_instance = i,

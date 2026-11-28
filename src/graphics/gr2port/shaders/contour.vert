@@ -4,54 +4,98 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 
-#include "scene.glsl"
-#include "vertex.glsl"
+#include "contour_vertex.glsl"
 
 layout(push_constant) uniform Constants {
     Contours scene_contours;
+    // The meshes' 16-bit indices, and contour_edges.comp's edge masks.
+    uint64_t indices;
+    uint64_t masks;
 };
 
-// The direction a silhouette's vertex moves outward on the screen.
-layout(location = 0) out vec2 direction;
-layout(location = 1) out float facing;
-// A position along the line, for its waves.
-layout(location = 2) out float phase;
-layout(location = 3) out float strength;
-layout(location = 4) flat out uint contour_index;
+layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Masks {
+    uint masks[];
+};
 
-// The game's G2_CH_Contour vertex programs, in OpenGL clip space: the view normal's direction, and
-// a strength that grows with the distance from a point of the character.
+// x along the edge, y across the ribbon from its outer side, z the line's phase, w its strength.
+layout(location = 0) out vec4 ribbon;
+layout(location = 1) flat out uint ribbon_contour;
+
+// The two triangles of a ribbon's quad in the order of the geometry program's strip: each corner
+// an end of the edge in bit 1 and a side in bit 0, the outer side 0.
+const uint RibbonCorners[6] = uint[6](0u, 1u, 2u, 1u, 3u, 2u);
+
+// The game's G2_CH_Contour geometry program, for the record at gl_BaseInstance: triangles that face
+// the eye give the silhouette edges they share with triangles that do not, each a ribbon around
+// the edge's two vertices, its outer side pushed back in depth so that the character covers it. A
+// vertex is a corner of the ribbon of an edge of a triangle; contour_edges.comp has marked the
+// edges that give one.
 void main() {
     Contours table = scene_contours;
-    contour_index = gl_DrawID;
-    const uint64_t vertices = table.contours[gl_DrawID].vertices;
-    const uint stride = table.contours[gl_DrawID].stride;
-    const uint bones = table.contours[gl_DrawID].bones;
-    const uint64_t skin = table.contours[gl_DrawID].skin;
-    const uint64_t palette = table.contours[gl_DrawID].palette;
-    // A blanked record draws nothing; contour.geom drops its triangles.
-    if (!Loadable(vertices, bones, skin, palette)) {
-        gl_Position = vec4(0.0);
+    const uint record = gl_BaseInstance;
+    ribbon_contour = record;
+    const uint triangle = uint(gl_VertexIndex) / 18u;
+    const uint edge = uint(gl_VertexIndex) / 6u % 3u;
+    const uint corner = RibbonCorners[uint(gl_VertexIndex) % 6u];
+    gl_Position = vec4(0.0);
+    const uint mask = Masks(masks).masks[table.contours[record].first_triangle + triangle];
+    if ((mask >> edge & 1u) == 0u) {
         return;
     }
-    const vec3 unskinned = LoadPosition(vertices, stride, table.contours[gl_DrawID].position);
-    const vec3 model = bones != 0u ? SkinPosition(unskinned, skin, palette, bones) : unskinned;
-    vec3 n = LoadNormal(vertices, stride, table.contours[gl_DrawID].normal);
-    n = bones != 0u ? SkinDirection(n, skin, palette, bones) : n;
-    const mat4 world_view = table.contours[gl_DrawID].world_view;
-    gl_Position = table.contours[gl_DrawID].world_view_projection * vec4(model, 1.0);
-    const vec3 view_position = (world_view * vec4(model, 1.0)).xyz;
-    const vec3 view_normal = normalize(mat3(world_view) * n);
-    direction = -view_normal.xy * inversesqrt(max(dot(view_normal.xy, view_normal.xy), 1e-12));
-    facing = abs(view_normal.z);
-    phase = 0.001 * (unskinned.x + unskinned.y + unskinned.z);
-    const vec4 center = table.contours[gl_DrawID].fade_center;
-    const vec3 offset = view_position - center.xyz;
-    const float offset_length = length(offset);
-    const float turned =
-        max(1.0 - table.contours[gl_DrawID].fading * abs(offset.z / offset_length), 0.0);
-    const float reach = min(center.w * offset_length, 1.0);
-    strength = clamp(reach * (reach + turned - reach * turned) +
-                         table.contours[gl_DrawID].transparency,
-                     0.0, 1.0);
+    const uvec4 c = EdgeCorners[edge];
+    const ContourPoint a =
+        ContourVertex(table, record, ContourIndex(table, indices, record, triangle, c.x));
+    const ContourPoint b =
+        ContourVertex(table, record, ContourIndex(table, indices, record, triangle, c.z));
+    const vec3 pa = Ndc(a.clip);
+    const vec3 pb = Ndc(b.clip);
+    const vec3 po =
+        Ndc(ContourClip(table, record, ContourIndex(table, indices, record, triangle, c.w)));
+    const vec3 pn =
+        Ndc(ContourClip(table, record, ContourIndex(table, indices, record, triangle, c.y)));
+    // The triangle's corners 0, 2 and 4 are a, b and the opposite one, in the edge's turn.
+    const vec3 p0 = edge == 0u ? pa : (edge == 1u ? po : pb);
+    const vec3 p2 = edge == 0u ? pb : (edge == 1u ? pa : po);
+    const vec3 p4 = edge == 0u ? po : (edge == 1u ? pb : pa);
+    const float turn = ContourTurn(p0, p2, p4);
+    float neighbour_turn;
+    NeighbourTurn(pa, pb, po, pn, neighbour_turn);
+    const vec3 along = normalize(pb - pa);
+
+    const vec2 inverse_z = table.contours[record].inverse_z;
+    const float size = table.contours[record].size_amplitude;
+    const vec2 bias = table.contours[record].bias;
+    const vec2 to_opposite = po.xy - pa.xy;
+    const float t = dot(to_opposite, along.xy);
+    const vec2 perpendicular = to_opposite - along.xy * t;
+    const float distance_a = 1.0 / (inverse_z.x * pa.z + inverse_z.y);
+    const float distance_b = 1.0 / (inverse_z.x * pb.z + inverse_z.y);
+    const float distance_o = 1.0 / (inverse_z.x * po.z + inverse_z.y);
+    const float slope = (distance_b - distance_a) / length(pb.xy - pa.xy);
+    const float foot = distance_a + slope * t;
+    const float pushed = foot + (distance_o - foot) * size / length(perpendicular);
+    const float behind = max(table.contours[record].offset, pushed - slope * t - distance_a);
+    const float pushed_a = distance_a + behind;
+    const float pushed_b = distance_b + behind;
+
+    // A sharp turn shows the full line where the surface faces the eye.
+    const float sharp = table.contours[record].threshold >= abs(turn - neighbour_turn) ? 1.0 : 0.0;
+    const float fading = table.contours[record].fading_scale;
+    const float amount_a = max(clamp(2.0 * fading * a.facing * sharp, 0.0, 1.0) - bias.x, 0.0);
+    const float amount_b = max(clamp(2.0 * fading * b.facing * sharp, 0.0, 1.0) - bias.x, 0.0);
+    const float strength_a = a.strength * (1.0 - bias.y * amount_a);
+    const float strength_b = b.strength * (1.0 - bias.y * amount_b);
+
+    const bool at_b = (corner >> 1) != 0u;
+    const bool inner = (corner & 1u) != 0u;
+    const vec4 clip = at_b ? b.clip : a.clip;
+    const vec2 move = size * clip.w * (at_b ? b.direction : a.direction);
+    const float pushed_end = at_b ? pushed_b : pushed_a;
+    const float depth = (1.0 - inverse_z.y * pushed_end) / (inverse_z.x * pushed_end);
+    const vec2 xy = inner ? clip.xy + move : clip.xy - move;
+    const float z = inner ? clip.w * depth : clip.z;
+    // OpenGL depth, -w near to w far, to reverse depth, 1 near to 0 far.
+    gl_Position = vec4(xy, 0.5 * (clip.w - z), clip.w);
+    ribbon = vec4(at_b ? 1.0 : 0.0, inner ? 0.0 : 1.0, at_b ? b.phase : a.phase,
+                  at_b ? strength_b : strength_a);
 }
