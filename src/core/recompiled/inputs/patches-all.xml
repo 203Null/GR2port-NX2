@@ -35225,4 +35225,9 @@
             <Line Type="bytes" Address="0x0141d827" Value="c7839c0b000000004000"/>
         </PatchList>
     </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="GR2port cloth records" Category="GR2port" AppVer="01.11" AppElf="eboot.bin">
+        <PatchList>
+            <Line Type="bytes" Address="0x014209d6" Value="3ddf030000"/>
+        </PatchList>
+    </Metadata>
 </Patch>

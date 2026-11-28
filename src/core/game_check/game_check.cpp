@@ -115,6 +115,7 @@ constexpr std::array ExpectedBytes{
     Expected{0x008565c3, "b900000400"},
     Expected{0x0141d80c, "b900001000"},
     Expected{0x0141d827, "c7839c0b000000001000"},
+    Expected{0x014209d6, "3d2b010000"},
     Expected{0x014e6705, "b9001c0000"},
     Expected{0x018a9878, "0000000a00000000"},
     Expected{0x0119f917, "b900d80000"},

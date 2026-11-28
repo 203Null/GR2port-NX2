@@ -42,9 +42,9 @@ inline constexpr u32 CasterLists = 4;
 inline constexpr u32 ItemCategories = 37;
 /// Deformed instances the renderer skins per packet.
 inline constexpr u32 MaxSkinJobs = 256;
-/// Deformed instances the renderer simulates as cloth per packet, and the effector spheres they
-/// collide with.
-inline constexpr u32 MaxSoftBodyJobs = 512;
+/// Deformed instances the renderer simulates as cloth per packet, more than the game makes
+/// (GamePatches sets its limit below this), and the effector spheres they collide with.
+inline constexpr u32 MaxSoftBodyJobs = 1024;
 inline constexpr u32 MaxSpheres = 256;
 /// The vertices whose clip positions each half of the renderer's clip history holds at first; it
 /// grows when a frame wants more (Velocity).

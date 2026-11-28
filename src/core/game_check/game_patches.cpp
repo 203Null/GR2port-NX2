@@ -15,6 +15,7 @@
 #include "core/emulator_settings.h"
 #include "core/game_check/game_check.h"
 #include "core/game_check/game_patches.h"
+#include "graphics/gr2port/scene.h"
 #include "graphics/gr2port/settings.h"
 
 namespace Gr2Port::GamePatches {
@@ -147,6 +148,14 @@ constexpr u64 PalettesSizePassed = 0x0141d80c;
 constexpr u64 PalettesSizeStored = 0x0141d827;
 constexpr u32 PalettesBytes = 0x100000;
 constexpr u32 CrowdBufferGrowth = 4;
+
+// The game makes a SoftBody (cloth) record a frame for at most 300 meshes, shadow casters among
+// them, and the Max shadows cast cloth from far enough to want more: past the limit, cloth that
+// casts only a shadow can take a visible mesh's record, which then freezes. One compare holds
+// the limit. The renderer's cloth jobs hold the new one, and the few records that the game's
+// parallel jobs make past the compare.
+constexpr u64 ClothRecordsCompare = 0x014209d6;
+constexpr u32 ClothRecords = Scene::MaxSoftBodyJobs - 32;
 
 // Queues a patch of the bytes, as hexadecimal digits, at address.
 void QueueBytes(u64 address, std::string bytes) {
@@ -542,6 +551,7 @@ void ApplySettings() {
         QueuePhysicsWorld();
     }
     QueueMenuBones();
+    QueueBytes(ClothRecordsCompare, "3d" + WordBytes(ClothRecords - 1));
     QueueBytes(SlideKickPower, std::string(CallSkipped));
     QueuePhotoSquare(AspectRatio());
     QueuePhotoAlbum();
