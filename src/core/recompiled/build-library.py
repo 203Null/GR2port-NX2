@@ -5,10 +5,10 @@
 for this machine or for another target.
 
   build-library.py --game GAME --work WORK [--target TARGET] [--inputs IN] [--jobs N]
-                   [--toolchain LLVM] [--sysroot DIR] [--image-base ADDRESS] [--debug] [--check]
-                   [--progress] [--stop-with-parent]
+                   [--toolchain LLVM] [--sysroot DIR] [--ndk NDK] [--image-base ADDRESS] [--debug]
+                   [--check] [--progress] [--stop-with-parent]
   build-library.py --hook-code PREFIX --work WORK [--target TARGET] [--jobs N] [--toolchain LLVM]
-                   [--sysroot DIR] [--debug] [--progress] [--stop-with-parent]
+                   [--sysroot DIR] [--ndk NDK] [--debug] [--progress] [--stop-with-parent]
 
 GAME holds eboot.bin, sce_module/ (libc, libSceFios2, libSceJobManager, libSceNpToolkit) and
 sysdata/libSceSecure.prx. IN holds GR2port's side of the build: patches-all.xml (patches-all.sh
@@ -26,12 +26,15 @@ generated code on this machine (WORK/check): the fuzz test and, on an arm64 Mac,
 its interpreter and JIT against the x86-64 results Rosetta gives; it needs the full checkouts of the
 generator and the runtime (RECOMP, GUEST_CPU_DIR), whose tests GR2port does not carry.
 
-TARGET: host (default), arm64-apple-macos, aarch64-linux, x86_64-linux. A macOS target builds
-without an SDK (clang's own headers and the generator's stand-ins in tools/recomp/sdkless; ld64.lld
-off a Mac), so a Linux machine can check a Mac build; aarch64-linux off an ARM machine needs
---sysroot (the ARM64 test bench). LLVM: an LLVM release (bin/clang, bin/ld64.lld), else CLANG or
-the clang on PATH. The generator is RECOMP (default: third_party/recompiler of the GR2port tree this
-script is in) and the CPU runtime GUEST_CPU_DIR (default: third_party/cpu-runtime). Zydis, the x86
+TARGET: host (default), arm64-apple-macos, aarch64-linux, aarch64-linux-android, x86_64-linux. A
+macOS target builds without an SDK (clang's own headers and the generator's stand-ins in
+tools/recomp/sdkless; ld64.lld off a Mac), so a Linux machine can check a Mac build; aarch64-linux
+off an ARM machine needs --sysroot (the ARM64 test bench). aarch64-linux-android builds the game's
+code with the clang of the Android NDK (NDK, default: ANDROID_NDK_HOME) and the tools with
+LLVM's; GR2port maps the executable at 0x1000400000 there, the --image-base it needs. LLVM: an
+LLVM release (bin/clang, bin/ld64.lld), else CLANG or the clang on PATH. The generator is RECOMP
+(default: third_party/recompiler of the GR2port tree this script is in) and the CPU runtime
+GUEST_CPU_DIR (default: third_party/cpu-runtime). Zydis, the x86
 decoder, is RECOMP's deps/ when a build script made one, else compiled here from Zydis's sources
 (ZYDIS_SRC, default: externals/zydis-4.1 with Zycore in dependencies/zycore), which needs no cmake.
 The app carries the same tree. --progress prints a line for each file compiled, and
@@ -61,7 +64,7 @@ RECOMP = pathlib.Path(os.environ.get('RECOMP', TREE / 'third_party' / 'recompile
 GUEST = pathlib.Path(os.environ.get('GUEST_CPU_DIR', TREE / 'third_party' / 'cpu-runtime')).resolve()
 TOOLS = RECOMP / 'tools' / 'recomp'
 FORMAT = 1
-TARGETS = ('arm64-apple-macos', 'aarch64-linux', 'x86_64-linux')
+TARGETS = ('arm64-apple-macos', 'aarch64-linux', 'aarch64-linux-android', 'x86_64-linux')
 # The game's modules recompiled mode loads as libraries: name, file in GAME, register convention.
 MODULES = [('libc', 'sce_module/libc.prx', True),
            ('libSceJobManager', 'sce_module/libSceJobManager.prx', True),
@@ -144,6 +147,17 @@ class Toolchain:
         self.resource = pathlib.Path(resource) / 'include'
 
 
+def ndk_llvm(ndk):
+    """The LLVM of the Android NDK ndk, else of ANDROID_NDK_HOME's."""
+    root = ndk or os.environ.get('ANDROID_NDK_HOME')
+    if not root:
+        fail('aarch64-linux-android needs the Android NDK: name it with --ndk or ANDROID_NDK_HOME')
+    found = sorted((pathlib.Path(root) / 'toolchains' / 'llvm' / 'prebuilt').glob('*/bin/clang'))
+    if not found:
+        fail(f'{root} is not an Android NDK (no toolchains/llvm/prebuilt/*/bin/clang)')
+    return found[0].parents[1]
+
+
 def target_flags(target, toolchain, sysroot, headers):
     """The compile flags and the shared library link's leading and trailing flags for target;
     headers: Zydis's include directories (the runtime's headers include it)."""
@@ -157,6 +171,12 @@ def target_flags(target, toolchain, sysroot, headers):
             link.append('-fuse-ld=lld')
         # Apple's linker links a library only with libSystem, which it finds in the SDK.
         return compile_flags, link, ['-lSystem'] if toolchain.apple_ld else []
+    if target == 'aarch64-linux-android':
+        # The NDK's clang has its own sysroot and lld. Android 11 (API 30), as the app. armv8.5-a:
+        # what the cores of the Retroid Pocket 6 share (LSE atomics, RCpc loads), without the SVE
+        # its kernel does not offer.
+        triple = ['--target=aarch64-linux-android30']
+        return triple + ['-march=armv8.5-a', '-fPIC', '-D_GNU_SOURCE'] + include, triple + ['-shared'], ['-lm']
     # Another architecture's Linux: its triple, and lld, which links any of them.
     cross = target != host_target()
     triple = ([f'--target={target.split("-")[0]}-linux-gnu'] if cross else []) + \
@@ -452,6 +472,7 @@ def main():
     parser.add_argument('--inputs', type=pathlib.Path, default=HERE / 'inputs')
     parser.add_argument('--toolchain', type=pathlib.Path)
     parser.add_argument('--sysroot', type=pathlib.Path)
+    parser.add_argument('--ndk', type=pathlib.Path, help='the Android NDK, for aarch64-linux-android')
     parser.add_argument('--jobs', type=int, default=max(1, (os.cpu_count() or 2) - 2))
     parser.add_argument('--debug', action='store_true', help='compile with -g')
     parser.add_argument('--image-base', default='0x400000',
@@ -491,7 +512,9 @@ def main():
     deps = zydis(args.work, toolchain)
     headers, decoder = [deps / 'include'], [deps / 'lib' / 'libZydis.a', deps / 'lib' / 'libZycore.a']
     tools, tools_digest = build_tools(args.work, toolchain, headers, decoder)
-    flags, lead, tail = target_flags(target, toolchain, args.sysroot, headers)
+    # The game's code for Android builds with the NDK's clang, the tools with this machine's.
+    code = Toolchain(ndk_llvm(args.ndk)) if target == 'aarch64-linux-android' else toolchain
+    flags, lead, tail = target_flags(target, code, args.sysroot, headers)
     flags = CFLAGS + (['-g'] if args.debug else []) + flags
     # What the generated C can include: the runtime's headers, Zydis's, on macOS the SDK stand-ins.
     dirs = [GUEST / 'src', deps / 'include'] + ([TOOLS / 'sdkless'] if target.endswith('apple-macos') else [])
@@ -501,10 +524,10 @@ def main():
         hooks = args.work / 'hooks'
         shutil.rmtree(hooks / 'gen', ignore_errors=True)
         (hooks / 'generate.log').write_text(generate_hook_code(tools, args.hook_code, hooks / 'gen'))
-        objects = compile_all(toolchain, flags, hooks / 'gen', hooks / f'obj-{target}', args.jobs, included,
+        objects = compile_all(code, flags, hooks / 'gen', hooks / f'obj-{target}', args.jobs, included,
                               args.progress)
         say(f'== linking for {target}')
-        link(toolchain, lead, tail, list(objects.values()), hooks / 'hooks.so', apple)
+        link(code, lead, tail, list(objects.values()), hooks / 'hooks.so', apple)
         say(f'== done in {round(time.monotonic() - started)} s: {hooks / "hooks.so"}')
         return
     game_files = [args.game / 'eboot.bin'] + [args.game / m[1] for m in MODULES]
@@ -514,7 +537,7 @@ def main():
     key = {'format': FORMAT, 'tools': tools_digest, 'game': files_digest(game_files), 'inputs': files_digest(inputs),
            'scripts': files_digest(sorted(TOOLS.glob('*.py'))), 'image_base': image_base}
     generate(build, args.game, args.inputs, tools, key, image_base)
-    objects = compile_all(toolchain, flags, build / 'gen', build / f'obj-{target}', args.jobs, included,
+    objects = compile_all(code, flags, build / 'gen', build / f'obj-{target}', args.jobs, included,
                           args.progress)
     out = args.work / f'library-{target}'
     out.mkdir(exist_ok=True)
@@ -525,8 +548,8 @@ def main():
     else:
         (out / 'hooks.so').unlink(missing_ok=True)
     for name, pattern in groups:
-        link(toolchain, lead, tail, [objects[s] for s in sorted((build / 'gen').glob(pattern))], out / name, apple)
-    manifest = {**key, 'target': target, 'api': int(api.group(1)) if api else None, 'compiler': toolchain.version,
+        link(code, lead, tail, [objects[s] for s in sorted((build / 'gen').glob(pattern))], out / name, apple)
+    manifest = {**key, 'target': target, 'api': int(api.group(1)) if api else None, 'compiler': code.version,
                 'flags': ' '.join(map(str, flags)),
                 'built': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'),
                 'seconds': round(time.monotonic() - started)}
