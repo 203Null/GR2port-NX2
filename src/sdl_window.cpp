@@ -2,6 +2,8 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <algorithm>
+#include <array>
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
@@ -97,6 +99,12 @@ WindowSDL::WindowSDL(Input::GameControllers* controllers_) : controllers{*contro
     if (!SDL_SetHint(SDL_HINT_APP_NAME, "GR2port")) {
         UNREACHABLE_MSG("Failed to set SDL window hint: {}", SDL_GetError());
     }
+#ifdef __ANDROID__
+    // Touches stay touches and a mouse stays a mouse: the touchscreen is the game's touchpad
+    // (OnTouchscreen), and a mouse SDL made of its touches would turn the camera.
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+    SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
+#endif
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         UNREACHABLE_MSG("Failed to initialize SDL video subsystem: {}", SDL_GetError());
     }
@@ -146,6 +154,89 @@ void WindowSDL::SetIcon(std::span<const u8> png_data) {
     }
     SetWindowIcon(window, std::vector<u8>(png_data.begin(), png_data.end()));
 }
+
+#ifdef __ANDROID__
+namespace {
+
+// Main thread: the fingers that hold the touchpad's two touches (0 where none does), and the
+// finger that is ImGui's mouse (0 while none is down).
+std::array<SDL_FingerID, 2> g_touchpad_fingers{};
+SDL_FingerID g_mouse_finger = 0;
+
+// ImGui's mouse from the finger that went down while no other was, as SDL would make it: a move
+// to the finger, and the left button as it goes down or up. Returns whether ImGui takes the event.
+bool FingerToImGui(const SDL_TouchFingerEvent& finger) {
+    SDL_Window* const window = SDL_GetWindowFromID(finger.windowID);
+    int width = 0;
+    int height = 0;
+    if (window == nullptr || !SDL_GetWindowSize(window, &width, &height)) {
+        return false;
+    }
+    const float x = std::clamp(finger.x, 0.0f, 1.0f) * static_cast<float>(width);
+    const float y = std::clamp(finger.y, 0.0f, 1.0f) * static_cast<float>(height);
+    bool taken = false;
+    if (finger.type != SDL_EVENT_FINGER_UP && finger.type != SDL_EVENT_FINGER_CANCELED) {
+        SDL_Event motion{};
+        motion.motion.type = SDL_EVENT_MOUSE_MOTION;
+        motion.motion.timestamp = finger.timestamp;
+        motion.motion.windowID = finger.windowID;
+        motion.motion.which = SDL_TOUCH_MOUSEID;
+        motion.motion.x = x;
+        motion.motion.y = y;
+        taken = ImGui::Core::ProcessEvent(&motion);
+    }
+    if (finger.type != SDL_EVENT_FINGER_MOTION) {
+        SDL_Event button{};
+        button.button.type = finger.type == SDL_EVENT_FINGER_DOWN ? SDL_EVENT_MOUSE_BUTTON_DOWN
+                                                                  : SDL_EVENT_MOUSE_BUTTON_UP;
+        button.button.timestamp = finger.timestamp;
+        button.button.windowID = finger.windowID;
+        button.button.which = SDL_TOUCH_MOUSEID;
+        button.button.button = SDL_BUTTON_LEFT;
+        button.button.down = finger.type == SDL_EVENT_FINGER_DOWN;
+        button.button.clicks = 1;
+        button.button.x = x;
+        button.button.y = y;
+        taken = ImGui::Core::ProcessEvent(&button);
+    }
+    return taken;
+}
+
+// The touchscreen's first two fingers each hold one of the touchpad's two touches while they are
+// down, so that the game's own flick, tap and hold detection sees real touches. A finger that
+// lands where ImGui takes the mouse is the menu's alone.
+void OnTouchscreen(const SDL_TouchFingerEvent& finger, Input::GameController* pad) {
+    bool on_menu = false;
+    if (finger.type == SDL_EVENT_FINGER_DOWN && g_mouse_finger == 0) {
+        g_mouse_finger = finger.fingerID;
+    }
+    if (finger.fingerID == g_mouse_finger) {
+        on_menu = FingerToImGui(finger);
+    }
+    const bool down =
+        finger.type == SDL_EVENT_FINGER_DOWN || finger.type == SDL_EVENT_FINGER_MOTION;
+    if (!down && finger.fingerID == g_mouse_finger) {
+        g_mouse_finger = 0;
+    }
+    auto slot = std::ranges::find(g_touchpad_fingers, finger.fingerID);
+    if (finger.type == SDL_EVENT_FINGER_DOWN && !on_menu && slot == g_touchpad_fingers.end()) {
+        slot = std::ranges::find(g_touchpad_fingers, SDL_FingerID{0});
+        if (slot != g_touchpad_fingers.end()) {
+            *slot = finger.fingerID;
+        }
+    }
+    if (slot == g_touchpad_fingers.end()) {
+        return;
+    }
+    pad->SetTouchpadState(static_cast<int>(slot - g_touchpad_fingers.begin()), down,
+                          std::clamp(finger.x, 0.0f, 1.0f), std::clamp(finger.y, 0.0f, 1.0f));
+    if (!down) {
+        *slot = 0;
+    }
+}
+
+} // Anonymous namespace
+#endif
 
 void WindowSDL::WaitEvent() {
     // Called on main thread
@@ -203,6 +294,14 @@ void WindowSDL::WaitEvent() {
     case SDL_EVENT_GAMEPAD_SENSOR_UPDATE:
         OnGamepadEvent(&event);
         break;
+#ifdef __ANDROID__
+    case SDL_EVENT_FINGER_DOWN:
+    case SDL_EVENT_FINGER_MOTION:
+    case SDL_EVENT_FINGER_UP:
+    case SDL_EVENT_FINGER_CANCELED:
+        OnTouchscreen(event.tfinger, controllers[0]);
+        break;
+#endif
     case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
     case SDL_EVENT_QUIT:
         is_open = false;
