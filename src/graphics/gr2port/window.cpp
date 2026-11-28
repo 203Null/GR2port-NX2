@@ -145,11 +145,26 @@ void EnterFullscreen(SDL_DisplayID screen, const Settings::Display& display) {
     }
 }
 
+// Main thread: the settings ask for fullscreen, and the window has not had focus since it was
+// shown, so the fullscreen request waits for it.
+bool g_fullscreen_on_focus = false;
+
 void SDLCALL ShowOnMainThread(void*) {
     const Settings::Display display = Settings::Get().display;
     SDL_ShowWindow(g_window);
     if (display.fullscreen) {
+#ifdef __APPLE__
+        // macOS takes a fullscreen request only from the active app and drops any other without an
+        // error. Started without the launcher, nothing has made the app active yet: the raise asks
+        // macOS for that, which it may refuse, and the request waits until the window has focus.
+        SDL_RaiseWindow(g_window);
+        g_fullscreen_on_focus = (SDL_GetWindowFlags(g_window) & SDL_WINDOW_INPUT_FOCUS) == 0;
+        if (!g_fullscreen_on_focus) {
+            EnterFullscreen(ChosenDisplay(display), display);
+        }
+#else
         EnterFullscreen(ChosenDisplay(display), display);
+#endif
     }
     // The mouse turns the camera: while the window has focus, the cursor is hidden and held. Touch
     // pad swipes need a free cursor instead.
@@ -267,6 +282,17 @@ void Apply() {
     if (g_window != nullptr && !SDL_RunOnMainThread(&ApplyOnMainThread, nullptr, false)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the main thread did not take the display settings: {}",
                   SDL_GetError());
+    }
+}
+
+void OnFocusGained() {
+    if (!g_fullscreen_on_focus) {
+        return;
+    }
+    g_fullscreen_on_focus = false;
+    const Settings::Display display = Settings::Get().display;
+    if (display.fullscreen) {
+        EnterFullscreen(SDL_GetDisplayForWindow(g_window), display);
     }
 }
 

@@ -176,6 +176,9 @@ void WindowSDL::WaitEvent() {
         is_shown = event.type == SDL_EVENT_WINDOW_EXPOSED;
         OnResize();
         break;
+    case SDL_EVENT_WINDOW_FOCUS_GAINED:
+        Gr2Port::Window::OnFocusGained();
+        break;
     case SDL_EVENT_MOUSE_MOTION:
         Input::OnMouseMotion(event.motion.xrel, event.motion.yrel);
         break;

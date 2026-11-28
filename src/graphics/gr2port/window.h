@@ -43,6 +43,10 @@ void Apply();
 /// the monitor it is on.
 void ToggleFullscreen();
 
+/// Main thread, when the window gains focus: enters fullscreen if the settings ask for it and the
+/// window could not when it was shown, on macOS while the app was not yet active.
+void OnFocusGained();
+
 /// Any thread: if free is true, shows the cursor and lets it move over the window, where a
 /// prompt's buttons take the mouse; otherwise hides and holds it again for the camera.
 void FreeCursor(bool free);
