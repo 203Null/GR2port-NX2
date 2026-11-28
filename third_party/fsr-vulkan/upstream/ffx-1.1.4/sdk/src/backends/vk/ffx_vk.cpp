@@ -425,6 +425,10 @@ uint32_t findMemoryTypeIndex(
     vkGetPhysicalDeviceMemoryProperties(physicalDevice, &memProperties);
 
     uint32_t bestCandidate = UINT32_MAX;
+    // The first device-local type the host also sees, for unified memory: there, as on Apple GPUs,
+    // every device-local type is host-visible, and no invisible one exists.
+    uint32_t hostVisibleCandidate = UINT32_MAX;
+    VkMemoryPropertyFlags hostVisibleProperties = 0;
 
     for (uint32_t i = 0; i < memProperties.memoryTypeCount; i++) {
         const VkMemoryPropertyFlags memoryProperties = memProperties.memoryTypes[i].propertyFlags;
@@ -446,8 +450,13 @@ uint32_t findMemoryTypeIndex(
             (memoryProperties & requestedProperties) == requestedProperties) {
 
             // if just device-local memory is requested, make sure this is the invisible heap to prevent over-subscribing the local heap
-            if (requestedProperties == VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT && (memoryProperties & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT))
+            if (requestedProperties == VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT && (memoryProperties & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT)) {
+                if (hostVisibleCandidate == UINT32_MAX) {
+                    hostVisibleCandidate = i;
+                    hostVisibleProperties = memoryProperties;
+                }
                 continue;
+            }
 
             bestCandidate = i;
             outProperties = memoryProperties;
@@ -458,6 +467,10 @@ uint32_t findMemoryTypeIndex(
         }
     }
 
+    if (bestCandidate == UINT32_MAX && hostVisibleCandidate != UINT32_MAX) {
+        outProperties = hostVisibleProperties;
+        return hostVisibleCandidate;
+    }
     return bestCandidate;
 }
 
