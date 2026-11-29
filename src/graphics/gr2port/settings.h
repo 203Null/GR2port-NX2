@@ -231,9 +231,6 @@ struct Graphics {
     bool fog_shadows{true};
     /// Particles and effects draw at half the scene's size and blend into it.
     bool half_resolution_particles{false};
-    /// The two outer shadow cascades draw on alternate frames, each sampled with the projection it
-    /// was drawn with: distant shadows of moving things trail by a frame.
-    bool alternate_far_shadows{false};
     /// The smoke, steam and dust effects: chimneys, steam, fires' and machines' smoke, and the
     /// player's landings, jumps, runs, dodges and slides. Poison clouds always show. It takes
     /// effect at the next start.

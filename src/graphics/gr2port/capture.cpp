@@ -3624,8 +3624,6 @@ void WriteShadows(VAddr view, u8* packet, Writer& writer) {
                         reinterpret_cast<const void*>(matrix), MatrixBytes);
             writer.SetCasterClip(c, table, reinterpret_cast<const float*>(matrix));
         }
-        std::memcpy(shadows->texture[c], reinterpret_cast<const void*>(cascade + CascadeTexture),
-                    MatrixBytes);
     }
     writer.SetCascades(mask);
     // Clip depth grows away from the light, so the first cascade's depth row, negated, points

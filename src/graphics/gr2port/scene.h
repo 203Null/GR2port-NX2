@@ -576,11 +576,8 @@ struct Shadows {
     /// The device clock at which the shadow pass stops drawing, low word first, which the GPU
     /// writes as the pass begins (shadow_budget.comp).
     u32 deadline[2];
-    /// World space to each cascade's texture coordinates and depth, as the game's samplers take
-    /// them; the shaders read the view-space forms in Light.
-    float texture[Cascades][16];
 };
-static_assert(sizeof(Shadows) == 888 && offsetof(Shadows, deadline) == 688);
+static_assert(sizeof(Shadows) == 696 && offsetof(Shadows, deadline) == 688);
 
 /// A draw of a mesh, read by the vertex shader at gl_InstanceIndex. Matrices are the game's:
 /// row-major, positions multiply from the left, OpenGL clip space.
