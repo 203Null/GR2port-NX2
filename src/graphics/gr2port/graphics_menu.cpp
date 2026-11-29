@@ -290,7 +290,7 @@ Names SwitchNames(const Values&) {
 }
 
 Names DetailNames(const Values&) {
-    return Choices({"400%", "200%", "150%", "PS4 Original", "75%", "50%", "25%"});
+    return Choices({"800%", "400%", "200%", "150%", "PS4 Original", "75%", "50%", "25%"});
 }
 
 template <typename Value, size_t Count>
@@ -558,29 +558,29 @@ const std::array<Setting, 38> Table{{
      }},
     {"Character Detail", &DetailNames,
      [](const Values& values) {
-         return IndexOf(Settings::DetailLevels, values.graphics.character_detail, 3);
+         return IndexOf(Settings::DetailLevels, values.graphics.character_detail, 4);
      },
      [](Values& values, int choice) {
          values.graphics.character_detail = Settings::DetailLevels[choice];
      }},
     {"Near Environment LOD Quality", &DetailNames,
      [](const Values& values) {
-         return IndexOf(Settings::DetailLevels, values.graphics.near_environment_detail, 3);
+         return IndexOf(Settings::DetailLevels, values.graphics.near_environment_detail, 4);
      },
      [](Values& values, int choice) {
          values.graphics.near_environment_detail = Settings::DetailLevels[choice];
      }},
     {"Far Environment LOD Quality",
-     [](const Values&) { return Choices({"400%", "200%", "150%", "PS4 Original"}); },
+     [](const Values&) { return Choices({"800%", "400%", "200%", "150%", "PS4 Original"}); },
      [](const Values& values) {
-         return IndexOf(Settings::FarDetailLevels, values.graphics.far_environment_detail, 3);
+         return IndexOf(Settings::FarDetailLevels, values.graphics.far_environment_detail, 4);
      },
      [](Values& values, int choice) {
          values.graphics.far_environment_detail = Settings::FarDetailLevels[choice];
      }},
     {"Object Draw Distance", &DetailNames,
      [](const Values& values) {
-         return IndexOf(Settings::DetailLevels, values.graphics.object_distance, 3);
+         return IndexOf(Settings::DetailLevels, values.graphics.object_distance, 4);
      },
      [](Values& values, int choice) {
          values.graphics.object_distance = Settings::DetailLevels[choice];

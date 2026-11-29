@@ -175,10 +175,13 @@ constexpr float UpscaleRatio(UpscaleQuality quality) {
     return Ratios[static_cast<u32>(quality)];
 }
 
-/// The choices of Graphics::near_environment_detail and character_detail, from the finest.
-inline constexpr std::array<u32, 7> DetailLevels{400, 200, 150, 100, 75, 50, 25};
+/// The choices of Graphics::near_environment_detail, character_detail and object_distance, from
+/// the finest.
+inline constexpr std::array<u32, 8> DetailLevels{800, 400, 200, 150, 100, 75, 50, 25};
 /// The choices of Graphics::far_environment_detail: the game's own range last, longer ones before.
-inline constexpr std::array<u32, 4> FarDetailLevels{400, 200, 150, 100};
+inline constexpr std::array<u32, 5> FarDetailLevels{800, 400, 200, 150, 100};
+/// Four times the game's distances: from there the game's frame holds several times the items.
+inline constexpr u32 FourfoldDetail = 400;
 /// The choices of Graphics::shadow_distance, from the nearest.
 inline constexpr std::array<u32, 6> ShadowDistanceLevels{50, 75, 100, 125, 150, 200};
 /// The choices of Graphics::field_of_view, from the narrowest.
@@ -293,18 +296,12 @@ struct Graphics {
     bool pass_times{false};
 };
 
-/// Whether a level of detail setting of the environment is at its finest, four times the game's
-/// distances. The game's frame then holds several times the items: GamePatches gives the game
-/// room for them, and the renderer its packets.
-constexpr bool FinestDetail(const Graphics& graphics) {
-    return graphics.far_environment_detail >= FarDetailLevels.front() ||
-           graphics.near_environment_detail >= DetailLevels.front();
-}
-
 /// Whether the game's frame may hold more items than at its own settings: a level of detail
-/// setting at its finest, or shadows or objects that reach farther than the game's.
+/// setting of the environment at FourfoldDetail or finer, or shadows or objects that reach farther
+/// than the game's. GamePatches gives the game room for them.
 constexpr bool MoreItems(const Graphics& graphics) {
-    return FinestDetail(graphics) || graphics.shadow_distance > 100 ||
+    return graphics.far_environment_detail >= FourfoldDetail ||
+           graphics.near_environment_detail >= FourfoldDetail || graphics.shadow_distance > 100 ||
            graphics.object_distance > 100;
 }
 

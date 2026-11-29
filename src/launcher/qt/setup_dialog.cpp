@@ -382,10 +382,11 @@ constexpr std::array<u32, 5> AnisotropyLevels{0, 2, 4, 8, 16};
 // The near environment's and the characters' detail choices, in the order of
 // Settings::DetailLevels, the far environment's in the order of Settings::FarDetailLevels, and the
 // game's own among either.
-constexpr std::array<std::string_view, 7> DetailChoices{"400%", "200%", "150%", "PS4 Original",
-                                                        "75%",  "50%",  "25%"};
-constexpr std::array<std::string_view, 4> FarDetailChoices{"400%", "200%", "150%", "PS4 Original"};
-constexpr int OwnDetail = 3;
+constexpr std::array<std::string_view, 8> DetailChoices{"800%",         "400%", "200%", "150%",
+                                                        "PS4 Original", "75%",  "50%",  "25%"};
+constexpr std::array<std::string_view, 5> FarDetailChoices{"800%", "400%", "200%", "150%",
+                                                           "PS4 Original"};
+constexpr int OwnDetail = 4;
 // The field of view's choices, in the order of Settings::FieldOfViewLevels, and the game's own.
 constexpr std::array<std::string_view, 15> FieldOfViewChoices{
     "80%",  "85%",  "90%",  "95%",  "PS4 Original", "105%", "110%", "115%",

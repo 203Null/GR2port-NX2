@@ -608,11 +608,11 @@ constexpr std::array<u32, 5> AnisotropyLevels{0, 2, 4, 8, 16};
 // The near environment's and the characters' detail choices, in the order of
 // Settings::DetailLevels, the far environment's in the order of Settings::FarDetailLevels, and the
 // game's own among either.
-constexpr std::array<const wchar_t*, 7> DetailChoices{L"400%", L"200%", L"150%", L"PS4 Original",
-                                                      L"75%",  L"50%",  L"25%"};
-constexpr std::array<const wchar_t*, 4> FarDetailChoices{L"400%", L"200%", L"150%",
+constexpr std::array<const wchar_t*, 8> DetailChoices{L"800%",         L"400%", L"200%", L"150%",
+                                                      L"PS4 Original", L"75%",  L"50%",  L"25%"};
+constexpr std::array<const wchar_t*, 5> FarDetailChoices{L"800%", L"400%", L"200%", L"150%",
                                                          L"PS4 Original"};
-constexpr int OwnDetail = 3;
+constexpr int OwnDetail = 4;
 // The field of view's choices, in the order of Settings::FieldOfViewLevels, and the game's own.
 constexpr std::array<const wchar_t*, 15> FieldOfViewChoices{
     L"80%",  L"85%",  L"90%",  L"95%",  L"PS4 Original", L"105%", L"110%", L"115%",

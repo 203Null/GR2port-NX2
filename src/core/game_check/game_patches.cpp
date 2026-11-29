@@ -11,6 +11,7 @@
 #include <fmt/format.h>
 #include <pugixml.hpp>
 
+#include "common/logging/log.h"
 #include "common/memory_patcher.h"
 #include "core/emulator_settings.h"
 #include "core/game_check/game_check.h"
@@ -110,6 +111,11 @@ constexpr std::string_view ThreeStoresSkipped = "0f1f8400000000000f1f84000000000
 // The megabytes of the game's heap for meshes and textures that each percent of margin above
 // 100 may fill.
 constexpr u32 AreaHeapMegabytesPerPercent = 5;
+// The areas also fill the game's heap "User FragmentationFactor Malloc", and a full one hands the
+// game's vectors (FUN_017deff0) a null pointer that they copy into. FUN_00866ff0 gives the heap
+// all but 168 MiB of the flexible memory free at the game's start, so each percent of margin
+// above 100 adds this many megabytes of flexible memory, which the heap takes.
+constexpr u32 AreaFlexibleMegabytesPerPercent = 1;
 
 // A model with far culling on fades out of the frame once its centre is farther from the eye than
 // FarCullRadii times the radius of its box, small props first: a chair at about 70 m, a bench at
@@ -134,10 +140,21 @@ constexpr float PropGrabLead = 10.0f;
 // taken down with its props at once, without their fade. The pad grows only as far as this
 // margin does, so that props leave by their own fade first, as at the game's own settings.
 constexpr float SmallestAreaMargin = 50.0f;
+// An area makes its props (stalls, parasols, tables, benches) only once the player is within its
+// parent's box grown by the event margin of lua/area/areaAttrs.evd, 40 m in Hekseville and 50 m
+// elsewhere (FUN_0099b450); they then fade in all at once. FUN_00982340 stores the file's two
+// values over these two floats of the executable, with one eight-byte instruction each.
+constexpr u64 EventMargins = 0x01c80a60;
+constexpr std::array<u64, 2> EventMarginStores{0x009828ee, 0x009828f6};
+constexpr std::array EventMarginsOfFile{40.0f, 50.0f};
+constexpr std::string_view StoreSkipped = "0f1f840000000000";
 
 // The game draws its crowd's people within CrowdClip metres of the eye (cameraClip in
-// mob_value.evd), past the props' reach at its own settings.
+// mob_value.evd), past the props' reach at its own settings. They reach at most
+// CrowdScaleMost times as far: collectPawnIdsByVolume (FUN_010bf4f0) keeps the ids of the
+// people in a box in a stack array of 256 with no bound check, which more people overrun.
 constexpr float CrowdClip = 80.0f;
+constexpr float CrowdScaleMost = 2.0f;
 
 // A larger crowd fills more of two per-frame buffers that the game takes from without a bound
 // check: the crowd's two frame arenas, whose size two instructions pass to the allocator, and each
@@ -215,6 +232,16 @@ void QueueObjectDistance(u32 percent, u32 far_percent) {
         QueueBytes(PropPadAtStart, FloatBytes(pad));
         QueueBytes(PropPadOnMove, FloatBytes(pad));
     }
+    // An area makes its props as much further out as they reach, so they come in by their own
+    // fade at that reach. The pad's clamp keeps this margin below the areas' own margins.
+    const float reach = (PropProbeHalf + pad) / (PropProbeHalf + PropPad);
+    if (reach > 1.0f) {
+        for (const u64 store : EventMarginStores) {
+            QueueBytes(store, std::string(StoreSkipped));
+        }
+        QueueBytes(EventMargins, FloatBytes(EventMarginsOfFile[0] * reach) +
+                                     FloatBytes(EventMarginsOfFile[1] * reach));
+    }
 }
 
 // Queues the patches that give a crowd larger than the game's room in its unbounded buffers.
@@ -249,17 +276,24 @@ void QueueAreaMargins(u32 percent) {
 
 // The game keeps its meshes and textures in one heap of a fixed size, which it names VideoShared.
 // Eight bytes of the executable hold the size, VideoHeapBytes as shipped; the patches for the
-// largest pictures write up to VideoHeapMost there. Each area that shows its detailed models
-// takes room in the heap, and when the heap is full the game copies a model into a null pointer.
+// largest pictures write up to 10 GiB there. Each area that shows its detailed models takes room
+// in the heap, and when the heap is full the game copies a model into a null pointer. The heap
+// lies at 0x500000000, below the threads' stacks, which the kernel lays downward from
+// 0x7efff8000 (about 40 MiB of them in play): VideoHeapMost leaves them 768 MiB.
 constexpr u64 VideoHeapSize = 0x0183e088;
 constexpr u64 VideoHeapBytes = 0xba8d0000;
-constexpr u64 VideoHeapMost = 0x280000000;
+constexpr u64 VideoHeapMost = 0x2c0000000;
 // The system heap's size sits in the eight bytes before, and a patch may write both at once.
 constexpr u64 SystemHeapSize = 0x0183e080;
 
 // The megabytes of the heap that margins grown to percent may fill beyond the game's own.
 u32 AreaHeapMegabytes(u32 percent) {
     return percent <= 100 ? 0 : (percent - 100) * AreaHeapMegabytesPerPercent;
+}
+
+// The megabytes of flexible memory that margins grown to percent add.
+u32 AreaFlexibleMegabytes(u32 percent) {
+    return percent <= 100 ? 0 : (percent - 100) * AreaFlexibleMegabytesPerPercent;
 }
 
 // The heap's size as the chosen resolution patch leaves it.
@@ -297,6 +331,13 @@ u64 VideoHeapOfResolution() {
         return size;
     }
     return VideoHeapBytes;
+}
+
+// The areas' margins in percent of the file's: far_percent, as far as the heap can grow to hold
+// them at the chosen picture.
+u32 MarginPercent(u32 far_percent) {
+    const u64 room = (VideoHeapMost - std::min(VideoHeapOfResolution(), VideoHeapMost)) >> 20;
+    return static_cast<u32>(std::min<u64>(far_percent, 100 + room / AreaHeapMegabytesPerPercent));
 }
 
 // The megabytes the heap grows by for margins at percent; the heap never passes VideoHeapMost.
@@ -360,15 +401,14 @@ constexpr std::string_view CountLoaded = "b9";
 constexpr u32 PhysicsBodies = 0x1c00;
 constexpr u64 PhysicsHeapSize = 0x018a9878;
 constexpr u64 PhysicsHeapBytes = 0x0a000000;
-// With the areas' margins at their longest: the bodies as a multiple of the game's, and the
-// megabytes more of heap they take.
-constexpr u32 PhysicsBodyGrowth = 4;
+// The megabytes more of heap that the bodies of margins four times the file's or more take.
 constexpr u64 PhysicsHeapGrowth = 160;
 
-// Queues the patches that grow the physics world's bodies and its heap.
-void QueuePhysicsWorld() {
+// Queues the patches that grow the physics world's bodies by the areas' margins at percent,
+// and its heap.
+void QueuePhysicsWorld(u32 percent) {
     QueueBytes(PhysicsBodyCount,
-               std::string(CountLoaded) + WordBytes(PhysicsBodies * PhysicsBodyGrowth));
+               std::string(CountLoaded) + WordBytes(PhysicsBodies * percent / 100));
     const u64 heap = PhysicsHeapBytes + (PhysicsHeapGrowth << 20);
     QueueBytes(PhysicsHeapSize,
                WordBytes(static_cast<u32>(heap)) + WordBytes(static_cast<u32>(heap >> 32)));
@@ -525,30 +565,41 @@ void ApplySettings() {
     // The game's own 30 frames run with the PS4's 60 Hz vblank.
     EmulatorSettings.SetVblankFrequency(FrameRatePatch(fps).empty() ? 60 : fps, true);
     const Settings::Graphics graphics = Settings::Get().graphics;
+    const u32 margin = MarginPercent(graphics.far_environment_detail);
+    if (margin < graphics.far_environment_detail) {
+        LOG_WARNING(Loader,
+                    "GR2port: the islands keep their detail to {}% of the game's range, not {}%: "
+                    "at this picture the game's heap for meshes and textures holds no more",
+                    margin, graphics.far_environment_detail);
+    }
     // The heap's growth for the areas' margins comes out of direct memory too.
-    const u32 heap_growth = VideoHeapGrowth(graphics.far_environment_detail);
+    const u32 heap_growth = VideoHeapGrowth(margin);
     const int dmem = ResolutionDmem() + static_cast<int>(heap_growth);
     if (dmem > EmulatorSettings.GetExtraDmemInMBytes()) {
         EmulatorSettings.SetExtraDmemInMBytes(dmem, true);
+    }
+    const int fmem = static_cast<int>(AreaFlexibleMegabytes(margin));
+    if (fmem > EmulatorSettings.GetExtraFmemInMBytes()) {
+        EmulatorSettings.SetExtraFmemInMBytes(fmem, true);
     }
     EmulatorSettings.SetConnectedToNetwork(true, true);
     EmulatorSettings.SetShadNetEnabled(true, true);
     EmulatorSettings.SetShadNetServer(std::string(ShadNetServer), true);
     EmulatorSettings.SetShadNetWebApiServer(std::string(ShadNetWebApiServer), true);
     EmulatorSettings.SetP2PPort(P2pPort, true);
-    QueueAreaMargins(graphics.far_environment_detail);
+    QueueAreaMargins(margin);
     QueueVideoHeap(heap_growth);
     QueueDetail(WorldDetailRow, WorldDetail, graphics.near_environment_detail);
     QueueDetail(CharacterDetailRow, CharacterDetail, graphics.character_detail);
-    QueueObjectDistance(graphics.object_distance, graphics.far_environment_detail);
+    QueueObjectDistance(graphics.object_distance, margin);
     if (CrowdScale() > 1.0f) {
         QueueCrowdBuffers();
     }
     if (Settings::MoreItems(graphics)) {
         QueueFramePools();
     }
-    if (graphics.far_environment_detail >= Settings::FarDetailLevels.front()) {
-        QueuePhysicsWorld();
+    if (margin >= Settings::FourfoldDetail) {
+        QueuePhysicsWorld(margin);
     }
     QueueMenuBones();
     QueueBytes(ClothRecordsCompare, "3d" + WordBytes(ClothRecords - 1));
@@ -563,9 +614,9 @@ float AspectRatio() {
 
 float CrowdScale() {
     const Settings::Graphics& graphics = Settings::Get().graphics;
-    const float reach =
-        PropProbeHalf + PropPadAt(graphics.object_distance, graphics.far_environment_detail);
-    return std::max(reach / CrowdClip, 1.0f);
+    const float reach = PropProbeHalf + PropPadAt(graphics.object_distance,
+                                                  MarginPercent(graphics.far_environment_detail));
+    return std::clamp(reach / CrowdClip, 1.0f, CrowdScaleMost);
 }
 
 bool FitsUi() {
