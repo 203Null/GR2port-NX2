@@ -80,6 +80,7 @@
 #include "graphics/gr2port/shadow_trace.h"
 #include "graphics/gr2port/shadows.h"
 #include "graphics/gr2port/splash.h"
+#include "graphics/gr2port/start_error.h"
 #include "graphics/gr2port/swapchain.h"
 #include "graphics/gr2port/textures.h"
 #include "graphics/gr2port/ui.h"
@@ -332,6 +333,8 @@ private:
     bool SizeScene(const Scene::Header& header, const u8* packet);
     void TakeSettings();
 
+    // What Init is doing, for a start that throws.
+    const char* start_step = "";
     Device d;
     std::unique_ptr<Memory> memory;
     // Each scene ring slot's buffer.
@@ -411,10 +414,13 @@ private:
 std::atomic<bool> g_settings_changed{false};
 
 bool Thread::Init() {
+    start_step = "showing the window";
     SDL_Window* const window = Window::Show();
+    start_step = "starting Vulkan and picking the GPU";
     if (window == nullptr || !CreateDevice(window, d)) {
         return false;
     }
+    start_step = "setting up the renderer";
     const auto& dl = d.dispatch;
     for (Slot& slot : slots) {
         slot.pool = d.device
@@ -2326,7 +2332,7 @@ void Thread::PublishStats() {
 void Thread::Run() {
     Common::SetCurrentThreadName("GR2port Render");
     const auto started = std::chrono::steady_clock::now();
-    const bool ready = Init();
+    const bool ready = StartError::Run([this] { return Init(); }, start_step);
     PipelineBuildDone();
     if (!ready) {
         Splash::End();
