@@ -20,9 +20,14 @@ inline constexpr vk::Format DepthFormat = vk::Format::eD16Unorm;
 
 /// The shadow pass has a time budget where the GPU has a device clock and timestamps: past it, the
 /// rest of the pass's vertices land outside the maps. The shadow pipelines then take the
-/// programs built with SHADOW_BUDGET.
+/// programs built with SHADOW_BUDGET. Android and macOS go without it: the clock read at each
+/// shadow vertex costs the Adreno 740 3.2 to 3.9 ms a frame.
 inline bool Budgeted(const Device& device) {
+#if defined(__ANDROID__) || defined(__APPLE__)
+    return false;
+#else
     return device.device_clock && device.timestamp_period != 0.0;
+#endif
 }
 
 /// Render thread: creates the cascade maps, their sampler and set, the caster pipelines and, with
