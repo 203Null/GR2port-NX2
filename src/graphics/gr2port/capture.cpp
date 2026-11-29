@@ -3673,13 +3673,52 @@ std::pair<VAddr, VAddr> HeaviestTwo(VAddr list, s32 count, u64 bytes, u64 weight
     return {first, second};
 }
 
+// The game's worker jobs fill the view's sky list (FUN_0141dca0): its two places go to the
+// first two sky meshes they reach, and a sky model also has a mesh without a cube map. So while
+// two skies blend, that mesh takes one of the places in some frames, and one sky drops out of
+// them. The blending skies' weights add up to 1: the sky of the last frame that is missing from
+// a full list stays, with the rest of the weight, until that rest is gone.
+std::array<std::array<u8, SkyBytes>, 2> g_last_skies{};
+u32 g_last_sky_count = 0;
+std::array<u8, SkyBytes> g_kept_sky{};
+
+// The two heaviest skies of the view's list with a cube map, and one the list left out.
+std::pair<VAddr, VAddr> BlendingSkies(VAddr view) {
+    const s32 count = Load<s32>(view + ViewSkyCount);
+    auto [first, second] = HeaviestTwo(Load<VAddr>(view + ViewSkies), count, SkyBytes, SkyWeight,
+                                       [](VAddr sky) { return Load<VAddr>(sky + SkyCube) != 0; });
+    if (first != 0 && second == 0 && count >= 2) {
+        const VAddr cube = Load<VAddr>(first + SkyCube);
+        const float rest = 1.0f - Load<float>(first + SkyWeight);
+        for (u32 i = 0; i < g_last_sky_count && rest > 0.0f; i++) {
+            const VAddr last = reinterpret_cast<VAddr>(g_last_skies[i].data());
+            if (Load<VAddr>(last + SkyCube) == cube) {
+                continue;
+            }
+            g_kept_sky = g_last_skies[i];
+            std::memcpy(g_kept_sky.data() + SkyWeight, &rest, sizeof(rest));
+            second = reinterpret_cast<VAddr>(g_kept_sky.data());
+            if (rest > Load<float>(first + SkyWeight)) {
+                std::swap(first, second);
+            }
+            break;
+        }
+    }
+    g_last_sky_count = 0;
+    for (const VAddr sky : {first, second}) {
+        if (sky != 0) {
+            std::memcpy(g_last_skies[g_last_sky_count++].data(), reinterpret_cast<const void*>(sky),
+                        SkyBytes);
+        }
+    }
+    return {first, second};
+}
+
 // The sky of the game's sky pass: the two heaviest skies of the view's list with a cube map,
 // blended by weight. With no sky the pass fills the scene with the background colour.
 void WriteSky(VAddr frame_graph, VAddr view, u8* packet, Writer& writer) {
     const auto background = Load<std::array<float, 3>>(view + ViewBackground);
-    const auto [first, second] =
-        HeaviestTwo(Load<VAddr>(view + ViewSkies), Load<s32>(view + ViewSkyCount), SkyBytes,
-                    SkyWeight, [](VAddr sky) { return Load<VAddr>(sky + SkyCube) != 0; });
+    const auto [first, second] = BlendingSkies(view);
     const u32 cube = first != 0 ? Textures::GetCube(Load<VAddr>(first + SkyCube)) : 0;
     writer.SetSky(cube, background);
     if (cube == 0) {
