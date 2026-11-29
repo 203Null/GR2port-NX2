@@ -19,6 +19,7 @@ layout(push_constant) uniform Constants {
 layout(location = 0) out vec2 texcoord;
 layout(location = 1) flat out uint texture_index;
 layout(location = 2) flat out float alpha_reference;
+layout(location = 3) flat out float fade;
 #else
 layout(push_constant) uniform Constants {
     Leaves scene_leaves;
@@ -93,6 +94,8 @@ void main() {
     texcoord = vec2(float(s), leaf_along[e]);
     texture_index = leaves.leaves[i].texture;
     alpha_reference = leaves.leaves[i].alpha_reference;
+    // A leaf casts every fragment its texture lets through.
+    fade = 1.0;
     gl_Position = ShadowBudgeted(clip, AddressAt(Address(shadows), ShadowBudgetOffset));
 #else
     const vec3 segment_vector = leaf_position[1].xyz - leaf_position[0].xyz;

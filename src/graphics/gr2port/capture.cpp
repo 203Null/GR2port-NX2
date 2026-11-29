@@ -2534,18 +2534,23 @@ public:
         header.skinned_casters += skin.bones != 0;
         const u8 flags = Load<u8>(item + CasterFlags);
         const u32 table = (flags & 0x10) != 0 ? 1 : (flags & 0x20) != 0 ? 2 : 0;
-        // A reference below 0 passes every texel: the caster is opaque.
+        // A reference below 0 passes every texel, and a fade of 1 every fragment: the caster is
+        // opaque. A fading caster without a texture reads the white one.
         float alpha_reference = -1.0f;
+        float fade = 1.0f;
         u32 texture = 0;
-        if (category.constants != None && mesh->texcoord != 0) {
+        if (category.constants != None) {
             const VAddr constants = Load<VAddr>(item + category.constants);
             const VAddr object = Load<VAddr>(item + category.texture);
-            if (constants != 0 && object != 0) {
+            if (constants != 0) {
+                fade = Load<float>(constants + 4);
+            }
+            if (constants != 0 && object != 0 && mesh->texcoord != 0) {
                 alpha_reference = Load<float>(constants);
                 texture = Textures::Get(object);
             }
         }
-        const bool alpha_tested = alpha_reference >= 0.0f && texture != 0;
+        const bool alpha_tested = (alpha_reference >= 0.0f && texture != 0) || fade < 1.0f;
         const u32 list = (alpha_tested ? 2 : 0) + ((flags & 0x08) != 0 ? 0 : 1);
         // A caster that is neither deformed nor skinned draws its mesh's positions as they are.
         const bool boxed = vertices == mesh->vertices && skin.bones == 0;
@@ -2573,6 +2578,7 @@ public:
         caster.texture = texture;
         caster.texcoord = mesh->texcoord;
         caster.alpha_reference = alpha_reference;
+        caster.fade = fade;
         caster.skin = skin.stream;
         caster.palette = skin.palette;
         caster.bones = skin.bones;

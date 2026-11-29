@@ -17,6 +17,7 @@ layout(push_constant) uniform Constants {
 layout(location = 0) out vec2 texcoord;
 layout(location = 1) flat out uint texture_index;
 layout(location = 2) flat out float alpha_reference;
+layout(location = 3) flat out float fade;
 #endif
 
 // A caster in one cascade, as the game's vertex program draws it: the skinned position, the world
@@ -84,5 +85,6 @@ void main() {
                             casters.casters[i].texcoord);
     texture_index = casters.casters[i].texture;
     alpha_reference = casters.casters[i].alpha_reference;
+    fade = casters.casters[i].fade;
 #endif
 }

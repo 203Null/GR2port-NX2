@@ -530,6 +530,7 @@ struct Caster {
     Address skin;
     Address palette;
     uint bones;
+    float fade;
 };
 
 layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Casters {
@@ -680,6 +681,8 @@ layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Li
     uint point_lights;
     float shadow_influence;
     uint shadow_trace;
+    uint fine_shadows;
+    uint fine_shadows_padding[3];
     float jitter[2];
     vec4 occluder_spheres[MaxOccluders];
     vec4 sh[7];

@@ -635,7 +635,11 @@ struct Caster {
     u64 skin;
     u64 palette;
     u32 bones;
-    u32 padding[3];
+    /// The game's screen door, the second pixel constant of an alpha-tested caster: a fragment
+    /// casts where its hash is no more than this, so a prop fading in casts as much shadow as it
+    /// shows. 1 casts every fragment and -1 none.
+    float fade;
+    u32 padding[2];
 };
 static_assert(sizeof(Caster) == 128);
 
@@ -1381,6 +1385,11 @@ struct Light {
     float shadow_influence;
     /// Whether the game traced the point lights' screen-space shadows (view+0xc1c).
     u32 shadow_trace;
+    /// 1 at the High and Max shadow qualities: the last cascade's shadows take the four taps of the
+    /// first two (the game takes one), and each cascade's end blends into the next. The render
+    /// thread writes it.
+    u32 fine_shadows;
+    u32 fine_shadows_padding[3];
     /// The upscaler's jitter in the scene's pixels, by which it moves the scene's draws. The render
     /// thread writes it.
     float jitter[2];

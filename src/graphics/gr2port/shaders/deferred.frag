@@ -54,16 +54,47 @@ float ShadowTap(uint cascade, vec3 coord, vec2 offset) {
     return texture(shadow_map, vec4(coord.xy + offset, float(cascade), coord.z));
 }
 
-// How much of the key light reaches a point: four taps in the first two cascades, one in the last.
-float KeyShadow(uint cascade, vec3 position) {
-    const vec3 coord = ShadowCoord(cascade, position);
-    if (cascade == 2u) {
+// How much of the key light reaches a point through a cascade's map: four taps in the first two
+// cascades. The last takes one, as the game does, or four with fine_shadows: one tap leaves the
+// far map's texels as steps that crawl as its warp follows the camera. Those four spread over as
+// many of its texels as the first two maps' do at 4096: at the first two maps' spread they blur
+// the far map's shadows into blobs, and at half of it its edges stay steps.
+float Taps(uint cascade, vec3 coord) {
+    if (cascade == 2u && light.fine_shadows == 0u) {
         return ShadowTap(cascade, coord, vec2(0.0));
     }
-    return 0.25 * (ShadowTap(cascade, coord, vec2(1.3e-4, 3.64e-4)) +
-                   ShadowTap(cascade, coord, vec2(3.56e-4, 1.01e-4)) +
-                   ShadowTap(cascade, coord, vec2(-2.24e-4, 7.96e-5)) +
-                   ShadowTap(cascade, coord, vec2(2.02e-4, -4.23e-4)));
+    const float spread = cascade == 2u ? 4096.0 / float(textureSize(last_shadow_map, 0).x) : 1.0;
+    return 0.25 * (ShadowTap(cascade, coord, spread * vec2(1.3e-4, 3.64e-4)) +
+                   ShadowTap(cascade, coord, spread * vec2(3.56e-4, 1.01e-4)) +
+                   ShadowTap(cascade, coord, spread * vec2(-2.24e-4, 7.96e-5)) +
+                   ShadowTap(cascade, coord, spread * vec2(2.02e-4, -4.23e-4)));
+}
+
+// With fine_shadows the next cascade takes over across this share of a cascade's depths, at its
+// end: a sudden change of map shows as a line across the ground that moves with the camera.
+const float CascadeBlend = 0.25;
+// The taps reach this far in texture coordinates; nearer a map's edge, a point keeps its cascade.
+const float TapReach = 5e-4;
+
+float KeyShadow(uint cascade, vec3 position, float distance_to_eye) {
+    const float shadow = Taps(cascade, ShadowCoord(cascade, position));
+    if (light.fine_shadows == 0u || cascade == 2u) {
+        return shadow;
+    }
+    const float start = light.split_depths[cascade];
+    const float end = light.split_depths[cascade + 1u];
+    const float share = 1.0 - (end - distance_to_eye) / (CascadeBlend * (end - start));
+    if (share <= 0.0) {
+        return shadow;
+    }
+    // The next map was fitted to the depths past this one's end, so it may not hold the point.
+    const vec4 clip = light.shadow_projection[cascade + 1u] * vec4(position, 1.0);
+    const vec3 next = clip.xyz / clip.w;
+    if (clip.w <= 0.0 || any(lessThan(next, vec3(TapReach, TapReach, 0.0))) ||
+        any(greaterThan(next, vec3(1.0 - TapReach, 1.0 - TapReach, 1.0)))) {
+        return shadow;
+    }
+    return mix(shadow, Taps(cascade + 1u, next), share);
 }
 
 // The distance the key light travels through the surface to reach a point.
@@ -205,7 +236,8 @@ void main() {
     // The shadow maps are read only where their result shows: every use of it is multiplied by
     // n_dot_l, and past the fade it is 1 whatever the maps hold.
     const float visible = n_dot_l > 0.0 && shadow_fade > 0.0
-                              ? 1.0 - shadow_fade * (1.0 - KeyShadow(cascade, position))
+                              ? 1.0 - shadow_fade *
+                                          (1.0 - KeyShadow(cascade, position, distance_to_eye))
                               : 1.0;
     const vec3 halfway = normalize(-to_point - travel);
     const float n_dot_h = clamp(dot(normal, halfway), 0.0, 1.0);

@@ -1203,6 +1203,10 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         const Upscaler::Offset jitter = Upscaler::Jitter();
         std::memcpy(packet.data + Scene::LightOffset + offsetof(Scene::Light, jitter), &jitter,
                     sizeof(jitter));
+        const u32 fine = graphics.shadows == Settings::Quality::High ||
+                         graphics.shadows == Settings::Quality::Max;
+        std::memcpy(packet.data + Scene::LightOffset + offsetof(Scene::Light, fine_shadows), &fine,
+                    sizeof(fine));
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Deformers);
         Deformers::Record(cmd, header, packet.address);
         PassTimes::Mark(cmd, PassTimes::Pass::Deformers);

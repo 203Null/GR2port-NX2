@@ -5,21 +5,17 @@
 #extension GL_EXT_nonuniform_qualifier : require
 #extension GL_GOOGLE_include_directive : require
 
-#include "texture_slots.glsl"
-layout(set = 0, binding = 0) uniform texture2D textures[];
-layout(set = 0, binding = 1) uniform sampler texture_sampler;
+#include "surface.glsl"
 
 layout(location = 0) in vec2 texcoord;
 layout(location = 1) flat in uint texture_index;
 layout(location = 2) flat in float alpha_reference;
+layout(location = 3) flat in float fade;
 
-// Texels with less alpha than the caster's reference let the light through.
+// The game's caster program: the fragments its screen door shuts while a prop fades let the light
+// through, and so do texels with less alpha than the caster's reference.
 void main() {
-    const float alpha = texture(sampler2D(textures[nonuniformEXT(texture_index & TextureSlotMask)],
-                                          texture_sampler),
-                                texcoord)
-                            .a;
-    if (alpha < alpha_reference) {
+    if (ScreenDoorShut(fade) || Sample(texture_index, texcoord).a < alpha_reference) {
         discard;
     }
 }
