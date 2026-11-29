@@ -93,10 +93,16 @@ jobs:
     - name: Print CPU Info
       run: bash -c "cat /proc/cpuinfo"
 
-    # The image's Visual Studio 2026 C++ library asks for Clang 22 or newer.
+    # The image's Visual Studio 2026 C++ library asks for Clang 22 or newer. A failed choco
+    # download leaves the image's older clang-cl in place, so the step tries again and stops unless
+    # clang-cl reports 22.
     - name: Install LLVM 22
       run: |
-        choco upgrade llvm --version=22.1.8 -y --no-progress
+        for ($try = 1; $try -le 3; $try++) {
+          choco upgrade llvm --version=22.1.8 -y --no-progress
+          if ((clang-cl --version | Out-String) -match 'clang version 22\.') { break }
+          if ($try -eq 3) { throw "clang-cl is not LLVM 22 after three tries" }
+        }
         clang-cl --version
 
     - name: Configure CMake
