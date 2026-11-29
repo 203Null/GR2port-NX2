@@ -410,7 +410,7 @@ constexpr std::array<Quality, 3> OcclusionQualities{Quality::Original, Quality::
 constexpr std::array<Quality, 3> BlurQualities{Quality::Original, Quality::Low, Quality::Off};
 constexpr std::array<u32, 5> AnisotropyLevels{0, 2, 4, 8, 16};
 
-const std::array<Setting, 37> Table{{
+const std::array<Setting, 38> Table{{
     {"Preset",
      [](const Values&) {
          Names names;
@@ -485,6 +485,10 @@ const std::array<Setting, 37> Table{{
      [](Values& values, int choice) {
          values.graphics.shadow_distance = Settings::ShadowDistanceLevels[choice];
      }},
+    {"Far Shadow Updates",
+     [](const Values&) { return Choices({"Every Frame", "Alternate Frames"}); },
+     [](const Values& values) { return values.graphics.alternate_far_shadows ? 1 : 0; },
+     [](Values& values, int choice) { values.graphics.alternate_far_shadows = choice == 1; }},
     {"Volumetric Fog", [](const Values&) { return Choices({"PS4 Original", "Medium", "Low"}); },
      [](const Values& values) { return std::min(static_cast<int>(values.graphics.fog), 2); },
      [](Values& values, int choice) { values.graphics.fog = static_cast<Quality>(choice); }},

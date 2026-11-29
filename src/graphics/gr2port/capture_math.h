@@ -20,9 +20,10 @@ T Load(VAddr address) {
 
 using Matrix = std::array<float, 16>;
 
-// a * b for the game's row-major matrices.
-inline Matrix Multiply(const Matrix& a, const Matrix& b) {
-    Matrix result{};
+// a * b for the game's row-major matrices, of floats or of doubles.
+template <typename T>
+std::array<T, 16> Multiply(const std::array<T, 16>& a, const std::array<T, 16>& b) {
+    std::array<T, 16> result{};
     for (u32 row = 0; row < 4; row++) {
         for (u32 column = 0; column < 4; column++) {
             for (u32 i = 0; i < 4; i++) {
@@ -34,20 +35,21 @@ inline Matrix Multiply(const Matrix& a, const Matrix& b) {
 }
 
 // A's inverse.
-inline Matrix Invert(const Matrix& a) {
-    const float s0 = a[0] * a[5] - a[4] * a[1];
-    const float s1 = a[0] * a[6] - a[4] * a[2];
-    const float s2 = a[0] * a[7] - a[4] * a[3];
-    const float s3 = a[1] * a[6] - a[5] * a[2];
-    const float s4 = a[1] * a[7] - a[5] * a[3];
-    const float s5 = a[2] * a[7] - a[6] * a[3];
-    const float c5 = a[10] * a[15] - a[14] * a[11];
-    const float c4 = a[9] * a[15] - a[13] * a[11];
-    const float c3 = a[9] * a[14] - a[13] * a[10];
-    const float c2 = a[8] * a[15] - a[12] * a[11];
-    const float c1 = a[8] * a[14] - a[12] * a[10];
-    const float c0 = a[8] * a[13] - a[12] * a[9];
-    const float scale = 1.0f / (s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0);
+template <typename T>
+std::array<T, 16> Invert(const std::array<T, 16>& a) {
+    const T s0 = a[0] * a[5] - a[4] * a[1];
+    const T s1 = a[0] * a[6] - a[4] * a[2];
+    const T s2 = a[0] * a[7] - a[4] * a[3];
+    const T s3 = a[1] * a[6] - a[5] * a[2];
+    const T s4 = a[1] * a[7] - a[5] * a[3];
+    const T s5 = a[2] * a[7] - a[6] * a[3];
+    const T c5 = a[10] * a[15] - a[14] * a[11];
+    const T c4 = a[9] * a[15] - a[13] * a[11];
+    const T c3 = a[9] * a[14] - a[13] * a[10];
+    const T c2 = a[8] * a[15] - a[12] * a[11];
+    const T c1 = a[8] * a[14] - a[12] * a[10];
+    const T c0 = a[8] * a[13] - a[12] * a[9];
+    const T scale = T{1} / (s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0);
     return {
         (a[5] * c5 - a[6] * c4 + a[7] * c3) * scale,
         (-a[1] * c5 + a[2] * c4 - a[3] * c3) * scale,

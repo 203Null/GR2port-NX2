@@ -144,6 +144,8 @@ void ReadGraphics(const json& section, Graphics& graphics) {
     graphics.fog_shadows = ReadBool(section, "fog_shadows", graphics.fog_shadows);
     graphics.half_resolution_particles =
         ReadBool(section, "half_resolution_particles", graphics.half_resolution_particles);
+    graphics.alternate_far_shadows =
+        ReadBool(section, "alternate_far_shadows", graphics.alternate_far_shadows);
     graphics.smoke_and_dust = ReadBool(section, "smoke_and_dust", graphics.smoke_and_dust);
     graphics.distortion = ReadBool(section, "distortion", graphics.distortion);
     const u32 anisotropy =
@@ -324,6 +326,7 @@ json ToJson(const Values& values) {
         {"glass_refraction", values.graphics.glass_refraction},
         {"fog_shadows", values.graphics.fog_shadows},
         {"half_resolution_particles", values.graphics.half_resolution_particles},
+        {"alternate_far_shadows", values.graphics.alternate_far_shadows},
         {"smoke_and_dust", values.graphics.smoke_and_dust},
         {"distortion", values.graphics.distortion},
         {"anisotropic_filtering", values.graphics.anisotropic_filtering},
