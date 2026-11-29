@@ -13,8 +13,10 @@
 #include "particle_gpu_surface_vertex.glsl"
 #include "particle_gpu_sprite_vertex.glsl"
 #include "particle_gpu_ribbon_vertex.glsl"
+#include "shadow_budget.glsl"
 
 void main() {
     const vec4 clip = ParticleRibbonVertex();
-    gl_Position = vec4(clip.x, clip.y, 0.5 * (clip.z + clip.w), clip.w);
+    gl_Position = ShadowBudgeted(vec4(clip.x, clip.y, 0.5 * (clip.z + clip.w), clip.w),
+                                 shadow_budget_address);
 }

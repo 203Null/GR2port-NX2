@@ -6,6 +6,7 @@
 
 #include "isolines.glsl"
 #include "leaf.glsl"
+#include "shadow_budget.glsl"
 #include "vertex.glsl"
 
 #ifdef SHADOW
@@ -92,6 +93,7 @@ void main() {
     texcoord = vec2(float(s), leaf_along[e]);
     texture_index = leaves.leaves[i].texture;
     alpha_reference = leaves.leaves[i].alpha_reference;
+    gl_Position = ShadowBudgeted(clip, AddressAt(Address(shadows), ShadowBudgetOffset));
 #else
     const vec3 segment_vector = leaf_position[1].xyz - leaf_position[0].xyz;
     const vec2 lean = normalize(cross(segment_vector, leaf_side[e])).xy;
@@ -99,6 +101,6 @@ void main() {
     clip.z = 0.5 * (clip.w - clip.z);
     surface = vec4(lean, float(s), leaf_along[e]);
     leaf = i;
-#endif
     gl_Position = clip;
+#endif
 }

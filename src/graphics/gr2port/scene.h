@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <cstddef>
+
 #include "common/types.h"
 
 // The layout of a frame's scene packet in the scene ring; shaders/scene.glsl mirrors it.
@@ -561,8 +563,11 @@ struct Shadows {
     /// its light travels in.
     float key_light_color[4];
     float key_light_direction[4];
+    /// The device clock at which the shadow pass stops drawing, low word first, which the GPU
+    /// writes as the pass begins (shadow_budget.comp).
+    u32 deadline[2];
 };
-static_assert(sizeof(Shadows) == 688);
+static_assert(sizeof(Shadows) == 696 && offsetof(Shadows, deadline) == 688);
 
 /// A draw of a mesh, read by the vertex shader at gl_InstanceIndex. Matrices are the game's:
 /// row-major, positions multiply from the left, OpenGL clip space.

@@ -15,9 +15,11 @@
 #include "graphics/gr2port/shaders/grass_frag.h"
 #include "graphics/gr2port/shaders/grass_vert.h"
 #include "graphics/gr2port/shaders/leaf_frag.h"
+#include "graphics/gr2port/shaders/leaf_shadow_budget_vert.h"
 #include "graphics/gr2port/shaders/leaf_shadow_vert.h"
 #include "graphics/gr2port/shaders/leaf_vert.h"
 #include "graphics/gr2port/shaders/shadow_alpha_frag.h"
+#include "graphics/gr2port/shadows.h"
 #include "graphics/gr2port/textures.h"
 #include "graphics/gr2port/vegetation.h"
 
@@ -125,9 +127,12 @@ bool Start(const Device& device, Memory& memory, std::span<const vk::Format> sur
                                                   .push_constant_bytes = sizeof(u64),
                                                   .set_layouts = texture_set,
                                               });
+    const std::span<const u32> shadow_vertex = Shadows::Budgeted(device)
+                                                   ? std::span<const u32>{LEAF_SHADOW_BUDGET_VERT}
+                                                   : std::span<const u32>{LEAF_SHADOW_VERT};
     g_leaf_shadows =
         CreateGraphicsPipeline(device, {
-                                           .vertex = LEAF_SHADOW_VERT,
+                                           .vertex = shadow_vertex,
                                            .fragment = SHADOW_ALPHA_FRAG,
                                            .depth = shadow_format,
                                            .depth_test = true,

@@ -12,6 +12,7 @@
 #include "effect_mesh.glsl"
 #include "particle_gpu_vertex.glsl"
 #include "particle_gpu_model_vertex.glsl"
+#include "shadow_budget.glsl"
 
 // The colour's alpha in x.
 layout(location = 0) out vec4 attr0;
@@ -31,6 +32,6 @@ void main() {
         particle = TableWord(instance_address, particle, ParticleCount, 4u, 0u);
     }
     const ParticleModelPoint point = ParticleModel(particle, instance, mesh_position);
-    gl_Position = VulkanClip(ModelClip(point));
+    gl_Position = ShadowBudgeted(VulkanClip(ModelClip(point)), shadow_budget_address);
     attr0 = vec4(point.color.a, 0.0, 0.0, 0.0);
 }

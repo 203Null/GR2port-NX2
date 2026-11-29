@@ -1,0 +1,41 @@
+// SPDX-FileCopyrightText: Copyright 2026 GR2port
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+// Starts the shadow pass's time budget: the deadline is the device clock now plus the budget, or
+// never while the budget is 0. The clock also goes to the frame's sample, which shadows.cpp pairs
+// with a timestamp to learn the clock's rate.
+
+#version 460
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_shader_realtime_clock : require
+#extension GL_GOOGLE_include_directive : require
+
+#include "address.glsl"
+
+layout(local_size_x = 1) in;
+
+layout(buffer_reference, std430, buffer_reference_align = 8) writeonly buffer Deadline {
+    uvec2 deadline;
+};
+
+layout(buffer_reference, std430, buffer_reference_align = 8) writeonly buffer Sample {
+    uvec2 clock;
+};
+
+layout(push_constant) uniform Constants {
+    Deadline record;
+    Sample sample_out;
+    uvec2 budget;
+};
+
+void main() {
+    const uvec2 now = clockRealtime2x32EXT();
+    sample_out.clock = now;
+    uvec2 deadline = uvec2(0xffffffffu);
+    if (budget != uvec2(0u)) {
+        uint carry;
+        deadline.x = uaddCarry(now.x, budget.x, carry);
+        deadline.y = now.y + budget.y + carry;
+    }
+    record.deadline = deadline;
+}

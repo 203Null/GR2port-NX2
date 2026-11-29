@@ -18,8 +18,16 @@ namespace Gr2Port::Shadows {
 /// The game's cascade maps are all D16.
 inline constexpr vk::Format DepthFormat = vk::Format::eD16Unorm;
 
-/// Render thread: creates the cascade maps, their sampler and set, and the caster pipelines.
-bool Start(const Device& device, Memory& memory);
+/// The shadow pass has a time budget where the GPU has a device clock and timestamps: past it, the
+/// rest of the pass's vertices land outside the maps. The shadow pipelines then take the
+/// programs built with SHADOW_BUDGET.
+inline bool Budgeted(const Device& device) {
+    return device.device_clock && device.timestamp_period != 0.0;
+}
+
+/// Render thread: creates the cascade maps, their sampler and set, the caster pipelines and, with
+/// a budget, what measures it for frames_in_flight frame slots.
+bool Start(const Device& device, Memory& memory, u32 frames_in_flight);
 
 /// Render thread, with the GPU idle: takes a shadow quality. Its casters draw unless it is Off,
 /// into maps of its sizes, made again when they differ. False when the maps have no memory; the
@@ -29,9 +37,14 @@ bool Choose(Settings::Quality quality);
 /// Render thread, outside rendering: draws the casters of the packet at address into the
 /// cascades and leaves them for fragment and compute shaders to sample. The packet is at offset in
 /// buffer.
-/// With a query pool, writes a timestamp after each cascade from first_query on.
+/// With a query pool, writes a timestamp after each cascade from first_query on. With a budget,
+/// starts it for frame slot slot.
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,
-            vk::Buffer buffer, u64 offset, vk::QueryPool timestamps, u32 first_query);
+            vk::Buffer buffer, u64 offset, vk::QueryPool timestamps, u32 first_query, u32 slot);
+
+/// Render thread, once the GPU is done with frame slot slot: measures the device clock's rate
+/// until the budget is known, and logs a pass that ran past it.
+void Collect(u32 slot);
 
 /// The set with the cascades for fragment shaders: the first two cascades at binding 0 as a
 /// sampler2DArrayShadow and at 1 as a sampler2DArray of their depth; the last cascade at binding 2

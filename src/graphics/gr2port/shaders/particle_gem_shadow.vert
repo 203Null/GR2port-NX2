@@ -11,6 +11,7 @@
 #include "effect_mesh.glsl"
 #include "particle_gpu_vertex.glsl"
 #include "particle_gpu_model_vertex.glsl"
+#include "shadow_budget.glsl"
 
 // 0 in the first three; the colour's alpha in the fourth's x.
 layout(location = 0) out vec4 attr0;
@@ -29,7 +30,7 @@ void main() {
     const uint instance = uint(gl_InstanceIndex) & 0xfffffu;
     const ParticleModelPoint point =
         ParticleModel(DrawWords().words[80] + instance, instance, mesh_position);
-    gl_Position = VulkanClip(GemClip(point));
+    gl_Position = ShadowBudgeted(VulkanClip(GemClip(point)), shadow_budget_address);
     attr3 = vec4(point.color.a, 0.0, 0.0, 0.0);
     attr2 = vec4(0.0);
     attr1 = vec4(0.0);

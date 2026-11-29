@@ -57,6 +57,9 @@ struct Device {
     bool low_latency2 = false;
     /// AMD Anti-Lag 2 (VK_AMD_anti_lag), from the driver or from Mesa's layer.
     bool anti_lag = false;
+    /// Shaders read a clock that runs the same on the whole GPU (VK_KHR_shader_clock's
+    /// shaderDeviceClock): the shadow pass's time budget.
+    bool device_clock = false;
     /// Every pipeline is made through this cache, which a file keeps between runs.
     vk::PipelineCache pipeline_cache;
 };

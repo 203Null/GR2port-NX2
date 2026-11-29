@@ -391,6 +391,7 @@ bool CreateDevice(SDL_Window* window, Device& d) {
     };
     vk::PhysicalDevicePresentIdFeaturesKHR present_id_features{.presentId = true};
     vk::PhysicalDeviceAntiLagFeaturesAMD anti_lag_features{.antiLag = true};
+    vk::PhysicalDeviceShaderClockFeaturesKHR clock_features{.shaderDeviceClock = true};
     bool low_latency2 = false;
     bool present_id = false;
     for (const vk::ExtensionProperties& extension : available) {
@@ -434,6 +435,14 @@ bool CreateDevice(SDL_Window* window, Device& d) {
             low_latency2 = true;
         } else if (name == VK_KHR_PRESENT_ID_EXTENSION_NAME) {
             present_id = true;
+        } else if (name == VK_KHR_SHADER_CLOCK_EXTENSION_NAME) {
+            vk::PhysicalDeviceShaderClockFeaturesKHR supported;
+            vk::PhysicalDeviceFeatures2 query{.pNext = &supported};
+            d.gpu.getFeatures2(&query, d.dispatch);
+            d.device_clock = supported.shaderDeviceClock != VK_FALSE;
+            if (d.device_clock) {
+                extensions.push_back(VK_KHR_SHADER_CLOCK_EXTENSION_NAME);
+            }
         } else if (name == VK_AMD_ANTI_LAG_EXTENSION_NAME) {
             vk::PhysicalDeviceAntiLagFeaturesAMD supported;
             vk::PhysicalDeviceFeatures2 query{.pNext = &supported};
@@ -462,6 +471,10 @@ bool CreateDevice(SDL_Window* window, Device& d) {
     if (d.anti_lag) {
         anti_lag_features.pNext = features.pNext;
         features.pNext = &anti_lag_features;
+    }
+    if (d.device_clock) {
+        clock_features.pNext = features.pNext;
+        features.pNext = &clock_features;
     }
     if (d.dynamic_blend) {
         blend_features.pNext = features.pNext;
@@ -535,9 +548,9 @@ bool CreateDevice(SDL_Window* window, Device& d) {
     d.driver_id = driver.driverID;
     LOG_INFO(Render_Vulkan,
              "GR2port: renderer device {} (queue family {}), checkpoints {}, fault information {}, "
-             "dynamic blend {}, Reflex {}, Anti-Lag 2 {}, driver {} {}",
+             "dynamic blend {}, Reflex {}, Anti-Lag 2 {}, device clock {}, driver {} {}",
              properties.deviceName.data(), d.queue_family, d.checkpoints, d.device_fault,
-             d.dynamic_blend, d.low_latency2, d.anti_lag, driver.driverName.data(),
+             d.dynamic_blend, d.low_latency2, d.anti_lag, d.device_clock, driver.driverName.data(),
              driver.driverInfo.data());
     GraphicsMenu::SetGpuVendor(properties.vendorID);
     if (Catcher::On) {

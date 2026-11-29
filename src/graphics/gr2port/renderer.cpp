@@ -481,7 +481,7 @@ bool Thread::Init() {
     LowLatency::Start(d);
     LowLatency::Choose(graphics.low_latency);
     if (!Meshes::Start(d, *memory) || !Textures::Start(d, *memory) || !Ui::Start(d, *memory) ||
-        !ImGuiRelay::Start(d, *memory) || !Shadows::Start(d, *memory) ||
+        !ImGuiRelay::Start(d, *memory) || !Shadows::Start(d, *memory, FramesInFlight) ||
         !Deformers::Start(d, *memory) || !Velocity::Start(d, *memory) ||
         !Look::Start(d, *memory, DepthFormat) ||
         !World::Start(d, *memory, DepthFormat, Look::SceneFormat) ||
@@ -1221,7 +1221,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     if (drawn) {
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Shadows);
         Shadows::Record(cmd, header, packet.data, packet.address, scene_slots[packet.slot].buffer,
-                        offset, timestamps, Timestamps * slot_index + 3);
+                        offset, timestamps, Timestamps * slot_index + 3, slot_index);
     } else if (timestamps) {
         for (u32 c = 0; c < Scene::Cascades; c++) {
             cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, timestamps,
@@ -1897,6 +1897,7 @@ void Thread::Frame(const SceneRing::Packet& packet) {
     }
     ReadTimes(slot_index);
     PassTimes::Collect(slot_index);
+    Shadows::Collect(slot_index);
     Photo::Collect(slot_index);
     Screenshot::Collect(slot_index);
     if (slot.snapshot) {

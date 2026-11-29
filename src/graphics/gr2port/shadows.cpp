@@ -3,6 +3,9 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <cstring>
+#include <vector>
 
 #include "common/logging/log.h"
 #include "graphics/gr2port/memory.h"
@@ -11,8 +14,11 @@
 #include "graphics/gr2port/pass_times.h"
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/settings.h"
+#include "graphics/gr2port/shaders/shadow_alpha_budget_vert.h"
 #include "graphics/gr2port/shaders/shadow_alpha_frag.h"
 #include "graphics/gr2port/shaders/shadow_alpha_vert.h"
+#include "graphics/gr2port/shaders/shadow_budget_comp.h"
+#include "graphics/gr2port/shaders/shadow_budget_vert.h"
 #include "graphics/gr2port/shaders/shadow_vert.h"
 #include "graphics/gr2port/shadows.h"
 #include "graphics/gr2port/textures.h"
@@ -55,6 +61,34 @@ vk::DescriptorPool g_pool;
 vk::DescriptorSet g_set;
 // Indexed by caster list.
 std::array<Pipeline, Scene::CasterLists> g_pipelines;
+
+// The pass's time budget: over a hundred times a normal pass on an RTX A2000 (1.5 ms), and an
+// eighth of Windows' 2 s timeout. A pass past it draws the rest of its vertices outside the maps.
+constexpr double BudgetMs = 250.0;
+// The device clock's rate is measured against timestamps at least this many nanoseconds apart.
+constexpr double RateSpanNs = 1e9;
+
+struct BudgetPush {
+    u64 deadline;
+    u64 sample;
+    u32 budget[2];
+};
+
+bool g_budgeted = false;
+Pipeline g_budget;
+// Each frame slot's device clock as its pass began.
+Buffer g_samples;
+// Two a frame slot: after the budget's start and after the pass.
+vk::QueryPool g_budget_queries;
+std::vector<u8> g_slot_timed;
+// The first sample of the clock and of the timestamps, then the budget in clock ticks; 0 until
+// the rate is known, which leaves the deadline at never.
+u64 g_first_clock = 0;
+u64 g_first_tick = 0;
+u64 g_budget_ticks = 0;
+bool g_rate_measured = false;
+// Passes that ran past the budget; the log names the 1st, 2nd, 4th and so on.
+u64 g_over_budget = 0;
 
 bool AlphaTested(u32 list) {
     return list >= 2;
@@ -230,11 +264,28 @@ bool Choose(Settings::Quality quality) {
     return true;
 }
 
-bool Start(const Device& device, Memory& memory) {
+// Makes what the budget needs. The shadow programs read the deadline wherever Budgeted holds, so
+// the pass starts only with all of it.
+bool StartBudget(const Device& d, Memory& memory, u32 frames_in_flight) {
+    g_budget = CreateComputePipeline(d, SHADOW_BUDGET_COMP, sizeof(BudgetPush));
+    g_samples = memory.CreateBuffer(u64{frames_in_flight} * sizeof(u64),
+                                    vk::BufferUsageFlagBits::eStorageBuffer, Placement::Readback);
+    g_budget_queries = d.device
+                           .createQueryPool({.queryType = vk::QueryType::eTimestamp,
+                                             .queryCount = 2 * frames_in_flight},
+                                            nullptr, d.dispatch)
+                           .value;
+    g_slot_timed.assign(frames_in_flight, 0);
+    return g_budget.pipeline && g_samples.mapped != nullptr && g_budget_queries;
+}
+
+bool Start(const Device& device, Memory& memory, u32 frames_in_flight) {
     g_device = &device;
     g_memory = &memory;
-    if (!CreateSet(device) || !Choose(Settings::Get().graphics.shadows)) {
-        LOG_ERROR(Render_Vulkan, "GR2port: the shadow cascades' set or maps failed");
+    g_budgeted = Budgeted(device);
+    if ((g_budgeted && !StartBudget(device, memory, frames_in_flight)) || !CreateSet(device) ||
+        !Choose(Settings::Get().graphics.shadows)) {
+        LOG_ERROR(Render_Vulkan, "GR2port: the shadow cascades' set, maps or time budget failed");
         return false;
     }
     const std::array texture_set{Textures::SetLayout()};
@@ -243,8 +294,11 @@ bool Start(const Device& device, Memory& memory) {
         g_pipelines[list] = CreateGraphicsPipeline(
             device,
             {
-                .vertex = alpha_tested ? std::span<const u32>{SHADOW_ALPHA_VERT}
-                                       : std::span<const u32>{SHADOW_VERT},
+                .vertex = alpha_tested
+                              ? (g_budgeted ? std::span<const u32>{SHADOW_ALPHA_BUDGET_VERT}
+                                            : std::span<const u32>{SHADOW_ALPHA_VERT})
+                              : (g_budgeted ? std::span<const u32>{SHADOW_BUDGET_VERT}
+                                            : std::span<const u32>{SHADOW_VERT}),
                 .fragment =
                     alpha_tested ? std::span<const u32>{SHADOW_ALPHA_FRAG} : std::span<const u32>{},
                 .depth = DepthFormat,
@@ -265,8 +319,30 @@ bool Start(const Device& device, Memory& memory) {
 }
 
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,
-            vk::Buffer buffer, u64 offset, vk::QueryPool timestamps, u32 first_query) {
+            vk::Buffer buffer, u64 offset, vk::QueryPool timestamps, u32 first_query, u32 slot) {
     const auto& dl = g_device->dispatch;
+    if (g_budgeted) {
+        // The deadline for this frame's shadow programs, before their first vertex.
+        cmd.resetQueryPool(g_budget_queries, 2 * slot, 2, dl);
+        const BudgetPush push{
+            .deadline = address + Scene::ShadowsOffset + offsetof(Scene::Shadows, deadline),
+            .sample = g_samples.address + u64{slot} * sizeof(u64),
+            .budget = {static_cast<u32>(g_budget_ticks), static_cast<u32>(g_budget_ticks >> 32)},
+        };
+        cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_budget.pipeline, dl);
+        cmd.pushConstants(g_budget.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push),
+                          &push, dl);
+        cmd.dispatch(1, 1, 1, dl);
+        cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eComputeShader, g_budget_queries, 2 * slot,
+                            dl);
+        const vk::MemoryBarrier2 written{
+            .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader,
+            .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
+            .dstStageMask = vk::PipelineStageFlagBits2::eVertexShader,
+            .dstAccessMask = vk::AccessFlagBits2::eShaderStorageRead,
+        };
+        cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &written}, dl);
+    }
     Transition(cmd, vk::ImageLayout::eUndefined, vk::ImageLayout::eDepthStencilAttachmentOptimal,
                vk::PipelineStageFlagBits2::eFragmentShader |
                    vk::PipelineStageFlagBits2::eComputeShader,
@@ -352,6 +428,62 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
                vk::PipelineStageFlagBits2::eFragmentShader |
                    vk::PipelineStageFlagBits2::eComputeShader,
                vk::AccessFlagBits2::eShaderSampledRead);
+    if (g_budgeted) {
+        cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, g_budget_queries,
+                            2 * slot + 1, dl);
+        g_slot_timed[slot] = 1;
+    }
+}
+
+void Collect(u32 slot) {
+    if (!g_budgeted || g_slot_timed[slot] == 0) {
+        return;
+    }
+    g_slot_timed[slot] = 0;
+    std::array<u64, 2> ticks{};
+    if (g_device->device.getQueryPoolResults(
+            g_budget_queries, 2 * slot, 2, sizeof(ticks), ticks.data(), sizeof(u64),
+            vk::QueryResultFlagBits::e64, g_device->dispatch) != vk::Result::eSuccess ||
+        ticks[1] < ticks[0]) {
+        return;
+    }
+    const double period = g_device->timestamp_period;
+    if (g_rate_measured) {
+        const double ms = static_cast<double>(ticks[1] - ticks[0]) * period * 1e-6;
+        if (g_budget_ticks != 0 && ms >= BudgetMs && std::has_single_bit(++g_over_budget)) {
+            LOG_WARNING(Render_Vulkan,
+                        "GR2port: a shadow pass ran {:.0f} ms, past its budget of {:.0f} ms: "
+                        "the shadows it had not drawn by then were left out ({} passes so far)",
+                        ms, BudgetMs, g_over_budget);
+        }
+        return;
+    }
+    u64 clock = 0;
+    std::memcpy(&clock, g_samples.mapped + u64{slot} * sizeof(u64), sizeof(clock));
+    if (g_first_tick == 0 || ticks[0] < g_first_tick || clock < g_first_clock) {
+        g_first_clock = clock;
+        g_first_tick = ticks[0];
+        return;
+    }
+    const double ns = static_cast<double>(ticks[0] - g_first_tick) * period;
+    if (ns < RateSpanNs) {
+        return;
+    }
+    g_rate_measured = true;
+    const double per_ns = static_cast<double>(clock - g_first_clock) / ns;
+    // A rate outside 1 MHz to 100 GHz is no clock's: the budget stays off.
+    if (per_ns < 1e-3 || per_ns > 100.0) {
+        LOG_WARNING(Render_Vulkan,
+                    "GR2port: the device clock ran {:.6f} ticks a nanosecond, too far from any "
+                    "clock's rate: the shadow pass has no time budget",
+                    per_ns);
+        return;
+    }
+    g_budget_ticks = static_cast<u64>(per_ns * BudgetMs * 1e6);
+    LOG_INFO(Render_Vulkan,
+             "GR2port: the shadow pass's time budget is {:.0f} ms, {} device clock ticks at {:.4f} "
+             "ticks a nanosecond",
+             BudgetMs, g_budget_ticks, per_ns);
 }
 
 vk::DescriptorSetLayout SetLayout() {

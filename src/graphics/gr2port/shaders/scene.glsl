@@ -551,6 +551,7 @@ layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Sh
     vec4 light_direction;
     vec4 key_light_color;
     vec4 key_light_direction;
+    uvec2 deadline;
 };
 
 layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Sky {

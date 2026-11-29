@@ -4,7 +4,7 @@
 // The GPU particle pixel programs' push constants, included before particle_pixel.glsl: the draws,
 // then the particles, the emitters, the effects, the descriptions and the materials. Programs that
 // define PARTICLE_PUSH_LIGHTS also take the colours, the light, the fog, the instances, the point
-// lights and their grid.
+// lights, their grid and the shadow pass's budget record (shadow_budget.glsl).
 
 #include "address.glsl"
 
@@ -23,6 +23,7 @@ layout(push_constant) uniform Push {
     Address instance_address;
     Address point_lights_address;
     Address light_grid_address;
+    Address shadow_budget_address;
 #endif
 };
 

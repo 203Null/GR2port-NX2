@@ -49,14 +49,17 @@
 #include "graphics/gr2port/shaders/model_lit_soft_frag.h"
 #include "graphics/gr2port/shaders/model_plain_frag.h"
 #include "graphics/gr2port/shaders/model_plain_soft_frag.h"
+#include "graphics/gr2port/shaders/model_shadow_budget_vert.h"
 #include "graphics/gr2port/shaders/model_shadow_vert.h"
 #include "graphics/gr2port/shaders/model_vert.h"
 #include "graphics/gr2port/shaders/particle_active_comp.h"
 #include "graphics/gr2port/shaders/particle_effect_frag.h"
+#include "graphics/gr2port/shaders/particle_effect_shadow_budget_vert.h"
 #include "graphics/gr2port/shaders/particle_effect_shadow_frag.h"
 #include "graphics/gr2port/shaders/particle_effect_shadow_vert.h"
 #include "graphics/gr2port/shaders/particle_effect_vert.h"
 #include "graphics/gr2port/shaders/particle_gem_frag.h"
+#include "graphics/gr2port/shaders/particle_gem_shadow_budget_vert.h"
 #include "graphics/gr2port/shaders/particle_gem_shadow_vert.h"
 #include "graphics/gr2port/shaders/particle_gem_vert.h"
 #include "graphics/gr2port/shaders/particle_half_frag.h"
@@ -65,6 +68,7 @@
 #include "graphics/gr2port/shaders/particle_surface_color_frag.h"
 #include "graphics/gr2port/shaders/particle_surface_color_vert.h"
 #include "graphics/gr2port/shaders/particle_surface_frag.h"
+#include "graphics/gr2port/shaders/particle_surface_shadow_budget_vert.h"
 #include "graphics/gr2port/shaders/particle_surface_shadow_vert.h"
 #include "graphics/gr2port/shaders/particle_surface_tangent_color_frag.h"
 #include "graphics/gr2port/shaders/particle_surface_tangent_color_vert.h"
@@ -85,8 +89,10 @@
 #include "graphics/gr2port/shaders/sprite_lit_soft_frag.h"
 #include "graphics/gr2port/shaders/sprite_plain_frag.h"
 #include "graphics/gr2port/shaders/sprite_plain_soft_frag.h"
+#include "graphics/gr2port/shaders/sprite_ribbon_shadow_budget_vert.h"
 #include "graphics/gr2port/shaders/sprite_ribbon_shadow_vert.h"
 #include "graphics/gr2port/shaders/sprite_ribbon_vert.h"
+#include "graphics/gr2port/shaders/sprite_shadow_budget_vert.h"
 #include "graphics/gr2port/shaders/sprite_shadow_frag.h"
 #include "graphics/gr2port/shaders/sprite_shadow_soft_frag.h"
 #include "graphics/gr2port/shaders/sprite_shadow_vert.h"
@@ -185,6 +191,7 @@ struct DrawPush {
     u64 instance;
     u64 point_lights;
     u64 light_grid;
+    u64 shadow_budget;
 };
 
 struct UpdatePush {
@@ -571,17 +578,28 @@ void Build() {
         std::span<const u32> fragment;
         vk::PrimitiveTopology topology;
     };
+    // The shadow pass's programs, with its time budget where the GPU has one.
+    const bool budgeted = Shadows::Budgeted(*g_device);
+    const auto vertex = [budgeted](std::span<const u32> plain, std::span<const u32> budget) {
+        return budgeted ? budget : plain;
+    };
+    const std::span<const u32> sprite = vertex(SPRITE_SHADOW_VERT, SPRITE_SHADOW_BUDGET_VERT);
+    const std::span<const u32> ribbon =
+        vertex(SPRITE_RIBBON_SHADOW_VERT, SPRITE_RIBBON_SHADOW_BUDGET_VERT);
     const std::array<ProgramPair, ShadowPrograms> shadow_programs{{
-        {SPRITE_SHADOW_VERT, SPRITE_SHADOW_FRAG, vk::PrimitiveTopology::eTriangleStrip},
-        {SPRITE_SHADOW_VERT, SPRITE_SHADOW_SOFT_FRAG, vk::PrimitiveTopology::eTriangleStrip},
-        {MODEL_SHADOW_VERT, {}, vk::PrimitiveTopology::eTriangleList},
-        {SPRITE_RIBBON_SHADOW_VERT, SPRITE_SHADOW_FRAG, vk::PrimitiveTopology::eTriangleStrip},
-        {SPRITE_RIBBON_SHADOW_VERT, SPRITE_SHADOW_SOFT_FRAG, vk::PrimitiveTopology::eTriangleStrip},
-        {PARTICLE_SURFACE_SHADOW_VERT, PARTICLE_MESH_SHADOW_FRAG,
+        {sprite, SPRITE_SHADOW_FRAG, vk::PrimitiveTopology::eTriangleStrip},
+        {sprite, SPRITE_SHADOW_SOFT_FRAG, vk::PrimitiveTopology::eTriangleStrip},
+        {vertex(MODEL_SHADOW_VERT, MODEL_SHADOW_BUDGET_VERT),
+         {},
          vk::PrimitiveTopology::eTriangleList},
-        {PARTICLE_GEM_SHADOW_VERT, PARTICLE_MESH_SHADOW_FRAG, vk::PrimitiveTopology::eTriangleList},
-        {PARTICLE_EFFECT_SHADOW_VERT, PARTICLE_EFFECT_SHADOW_FRAG,
-         vk::PrimitiveTopology::eTriangleList},
+        {ribbon, SPRITE_SHADOW_FRAG, vk::PrimitiveTopology::eTriangleStrip},
+        {ribbon, SPRITE_SHADOW_SOFT_FRAG, vk::PrimitiveTopology::eTriangleStrip},
+        {vertex(PARTICLE_SURFACE_SHADOW_VERT, PARTICLE_SURFACE_SHADOW_BUDGET_VERT),
+         PARTICLE_MESH_SHADOW_FRAG, vk::PrimitiveTopology::eTriangleList},
+        {vertex(PARTICLE_GEM_SHADOW_VERT, PARTICLE_GEM_SHADOW_BUDGET_VERT),
+         PARTICLE_MESH_SHADOW_FRAG, vk::PrimitiveTopology::eTriangleList},
+        {vertex(PARTICLE_EFFECT_SHADOW_VERT, PARTICLE_EFFECT_SHADOW_BUDGET_VERT),
+         PARTICLE_EFFECT_SHADOW_FRAG, vk::PrimitiveTopology::eTriangleList},
     }};
     for (u32 i = 0; i < ShadowPrograms; i++) {
         batch.Add(g_shadow_pipelines[i], {
@@ -971,6 +989,7 @@ DrawPush MakePush(u64 address) {
         .instance = g_instances.address,
         .point_lights = address + Scene::PointLightsOffset,
         .light_grid = PointLights::GridAddress(),
+        .shadow_budget = address + Scene::ShadowsOffset + offsetof(Scene::Shadows, deadline),
     };
 }
 

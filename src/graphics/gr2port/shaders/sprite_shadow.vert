@@ -12,7 +12,8 @@
 #include "particle_gpu_model_vertex.glsl"
 #include "particle_gpu_surface_vertex.glsl"
 #include "particle_gpu_sprite_vertex.glsl"
+#include "shadow_budget.glsl"
 
 void main() {
-    gl_Position = VulkanClip(ParticleSpriteVertex());
+    gl_Position = ShadowBudgeted(VulkanClip(ParticleSpriteVertex()), shadow_budget_address);
 }

@@ -4,6 +4,7 @@
 // A shadow caster's vertex, for shadow.vert and, with ALPHA_TEST, shadow_alpha.vert.
 
 #include "scene.glsl"
+#include "shadow_budget.glsl"
 #include "vertex.glsl"
 
 layout(push_constant) uniform Constants {
@@ -44,7 +45,7 @@ void main() {
     }
     // OpenGL depth, -w to w, to Vulkan depth, 0 to w.
     clip.z = 0.5 * (clip.z + clip.w);
-    gl_Position = clip;
+    gl_Position = ShadowBudgeted(clip, AddressAt(Address(shadows), ShadowBudgetOffset));
 #ifdef ALPHA_TEST
     texcoord = LoadTexcoord(casters.casters[i].vertices, casters.casters[i].stride,
                             casters.casters[i].texcoord);
