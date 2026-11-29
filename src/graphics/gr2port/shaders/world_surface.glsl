@@ -14,7 +14,13 @@ layout(set = 0, binding = 2) uniform sampler clamp_sampler;
 layout(push_constant) uniform Constants {
     Draws scene_draws;
     Materials scene_materials;
+#ifdef GR2PORT_ANDROID
+    // The layer, gem and room materials' table, which each reads through its own reference type
+    // made from the address: Qualcomm's compiler fails on a cast between buffer reference types.
+    Address scene_layers;
+#else
     LayerMaterials scene_layers;
+#endif
     CATCHER_PUSH
 };
 
@@ -67,7 +73,11 @@ vec4 LayerSurface(LayerMaterials table, uint index, int layer) {
 // first, each by a channel of the vertex colour and its colour's alpha. A layer with its blend flag
 // multiplies the layers below by twice its colour and adds its normal to theirs.
 void WriteLayers(uint index, uint hatching, vec3 n) {
+#ifdef GR2PORT_ANDROID
+    LayerMaterials table = LayerMaterials(scene_layers);
+#else
     LayerMaterials table = scene_layers;
+#endif
 #ifdef ALPHA_TEST
     if (ScreenDoorShut(table.layers[index].punch_through)) {
         discard;

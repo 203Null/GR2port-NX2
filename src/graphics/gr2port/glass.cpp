@@ -13,6 +13,7 @@
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/shaders/glass_frag.h"
+#include "graphics/gr2port/shaders/glass_speedups_vert.h"
 #include "graphics/gr2port/shaders/glass_vert.h"
 #include "graphics/gr2port/shadows.h"
 #include "graphics/gr2port/textures.h"
@@ -129,7 +130,8 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format, vk::Fo
     g_set = sets[0];
     const std::array set_layouts{Textures::SetLayout(), Shadows::SetLayout(), g_layout};
     GraphicsPipelineInfo info{
-        .vertex = GLASS_VERT,
+        .vertex = Settings::Speedups() ? std::span<const u32>{GLASS_SPEEDUPS_VERT}
+                                       : std::span<const u32>{GLASS_VERT},
         .fragment = GLASS_FRAG,
         .color = scene_format,
         .depth = depth_format,

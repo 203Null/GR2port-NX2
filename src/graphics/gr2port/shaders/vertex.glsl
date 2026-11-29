@@ -42,10 +42,21 @@ vec3 LoadPosition(Address vertices, uint stride, uint position) {
     return LoadPositionOf(vertices, stride, position, VERTEX_INDEX);
 }
 
+#ifdef SPEEDUPS
+// A vertex's four bones blended by their weights, in the order of operations of the game's vertex
+// programs: three rows, which skin its position and its directions alike. The skin stream holds
+// four RGBA16 FLOAT weights, then four RGBA16 SINT bone indices.
+struct BlendedBones {
+    vec4 rows[3];
+};
+
+BlendedBones BlendBonesOf(Address skin, Address palette, uint bones, uint vertex) {
+#else
 // A skinned position: the blend of four bones by their weights, in the order of operations of the
 // game's vertex programs. The skin stream holds four RGBA16 FLOAT weights, then four RGBA16 SINT
 // bone indices.
 vec3 SkinPositionOf(vec3 p, Address skin, Address palette, uint bones, uint vertex) {
+#endif
     Words words = Words(AddressAt(skin, vertex * 16u));
     const vec2 w01 = unpackHalf2x16(words.words[0]);
     const vec2 w23 = unpackHalf2x16(words.words[1]);
@@ -54,17 +65,57 @@ vec3 SkinPositionOf(vec3 p, Address skin, Address palette, uint bones, uint vert
     const int b2 = bitfieldExtract(int(words.words[3]), 0, 16);
     const int b3 = bitfieldExtract(int(words.words[3]), 16, 16);
     Rows rows = Rows(palette);
+#ifdef SPEEDUPS
+    BlendedBones blended;
+#else
     vec3 skinned;
+#endif
     for (uint r = 0u; r < 3u; r++) {
+#ifdef SPEEDUPS
+        blended.rows[r] =
+#else
         const vec4 row =
+#endif
             ((BoneRow(rows, bones, b0, r) * w01.x + BoneRow(rows, bones, b1, r) * w01.y) +
              BoneRow(rows, bones, b2, r) * w23.x) +
             BoneRow(rows, bones, b3, r) * w23.y;
+#ifdef SPEEDUPS
+    }
+    return blended;
+}
+
+BlendedBones BlendBones(Address skin, Address palette, uint bones) {
+    return BlendBonesOf(skin, palette, bones, VERTEX_INDEX);
+}
+
+// A position skinned by blended bones.
+vec3 Skinned(BlendedBones blended, vec3 p) {
+    vec3 skinned;
+    for (uint r = 0u; r < 3u; r++) {
+        const vec4 row = blended.rows[r];
+#endif
         skinned[r] = ((row.w + row.x * p.x) + row.y * p.y) + row.z * p.z;
     }
     return skinned;
 }
 
+#ifdef SPEEDUPS
+// A direction turned by blended bones: without the translation, keeping the bones' scale, which
+// the game's vertex programs normalise away after the view matrix.
+vec3 Turned(BlendedBones blended, vec3 d) {
+    vec3 turned;
+    for (uint r = 0u; r < 3u; r++) {
+        turned[r] = dot(blended.rows[r].xyz, d);
+    }
+    return turned;
+}
+
+// A skinned position: the blend of four bones by their weights.
+vec3 SkinPositionOf(vec3 p, Address skin, Address palette, uint bones, uint vertex) {
+    return Skinned(BlendBonesOf(skin, palette, bones, vertex), p);
+}
+
+#endif
 vec3 SkinPosition(vec3 p, Address skin, Address palette, uint bones) {
     return SkinPositionOf(p, skin, palette, bones, VERTEX_INDEX);
 }
@@ -111,9 +162,16 @@ vec4 LoadVertexColor(Address vertices, uint stride, uint element) {
     return vec4(unpackHalf2x16(words.words[0]), unpackHalf2x16(words.words[1]));
 }
 
+#ifdef SPEEDUPS
+// A skinned direction: as SkinPosition, without the translation.
+#else
 // A skinned direction: as SkinPosition, without the translation. It keeps the bones' scale, which
 // the game's vertex programs normalise away after the view matrix.
+#endif
 vec3 SkinDirectionOf(vec3 d, Address skin, Address palette, uint bones, uint vertex) {
+#ifdef SPEEDUPS
+    return Turned(BlendBonesOf(skin, palette, bones, vertex), d);
+#else
     Words words = Words(AddressAt(skin, vertex * 16u));
     const vec2 w01 = unpackHalf2x16(words.words[0]);
     const vec2 w23 = unpackHalf2x16(words.words[1]);
@@ -129,6 +187,7 @@ vec3 SkinDirectionOf(vec3 d, Address skin, Address palette, uint bones, uint ver
         turned[r] = dot(row.xyz, d);
     }
     return turned;
+#endif
 }
 
 vec3 SkinDirection(vec3 d, Address skin, Address palette, uint bones) {

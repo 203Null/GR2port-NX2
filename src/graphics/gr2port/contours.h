@@ -13,15 +13,19 @@ class Memory;
 // The characters' ink lines, the game's G2_CH_Contour pass: the silhouette edges of each mesh's
 // triangles with adjacency become ribbons, blended over the scene. A compute pass marks the edges
 // before the scene's rendering, as the game's geometry program tests them, and the vertex program
-// draws their ribbons.
+// draws their ribbons. With the experimental speedups the compute pass lists the edges that give a
+// ribbon instead, and the vertex program draws the listed ribbons only.
 namespace Gr2Port::Contours {
 
-/// Creates the pipelines and the edge masks.
+/// Creates the pipelines and the edge masks, or with the experimental speedups the ribbon list and
+/// the outlines' draws.
 bool Start(const Device& device, Memory& memory, vk::Format color_format, vk::Format depth_format);
 
 /// Outside a rendering, after the deformers: marks the edges of the packet's outlines that give a
-/// ribbon.
-void RecordEdges(vk::CommandBuffer cmd, const Scene::Header& header, u64 address);
+/// ribbon. With the experimental speedups it lists the ribbons and counts them into the draws,
+/// from the packet's draws in buffer at offset.
+void RecordEdges(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,
+                 u64 offset);
 
 /// Inside the scene's forward rendering, after RecordEdges: draws the packet's outlines.
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,

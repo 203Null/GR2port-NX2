@@ -35,7 +35,16 @@ void main() {
         return;
     }
     const vec3 unskinned = LoadPosition(vertices, stride, draws.draws[gl_BaseInstance].position);
+#ifdef SPEEDUPS
+    // The position, the normal and the tangent take one blend of the bones.
+    BlendedBones blended;
+    if (bones != 0u) {
+        blended = BlendBones(skin, palette, bones);
+    }
+    const vec3 model = bones != 0u ? Skinned(blended, unskinned) : unskinned;
+#else
     const vec3 model = bones != 0u ? SkinPosition(unskinned, skin, palette, bones) : unskinned;
+#endif
     const mat4 world_view = draws.draws[gl_BaseInstance].world_view;
     view_position = (world_view * vec4(model, 1.0)).xyz;
     vec4 clip = draws.draws[gl_BaseInstance].world_view_projection * vec4(model, 1.0);
@@ -44,9 +53,17 @@ void main() {
     gl_Position = clip;
     texcoord = LoadTexcoord(vertices, stride, draws.draws[gl_BaseInstance].texcoord);
     const vec3 n = LoadNormal(vertices, stride, draws.draws[gl_BaseInstance].normal);
+#ifdef SPEEDUPS
+    const vec3 turned_normal = bones != 0u ? Turned(blended, n) : n;
+#else
     const vec3 turned_normal = bones != 0u ? SkinDirection(n, skin, palette, bones) : n;
+#endif
     normal = normalize(mat3(world_view) * turned_normal);
     const vec4 t = LoadTangent(vertices, stride, draws.draws[gl_BaseInstance].tangent);
+#ifdef SPEEDUPS
+    const vec3 turned_tangent = bones != 0u ? Turned(blended, t.xyz) : t.xyz;
+#else
     const vec3 turned_tangent = bones != 0u ? SkinDirection(t.xyz, skin, palette, bones) : t.xyz;
+#endif
     tangent = vec4(normalize(mat3(world_view) * turned_tangent), t.w);
 }

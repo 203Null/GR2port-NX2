@@ -24,22 +24,55 @@ layout(location = 2) flat out float alpha_reference;
 void main() {
     Casters casters = scene_casters;
     const uint i = gl_BaseInstance;
+#ifdef SPEEDUPS
+    // The record and the cascade's view-projections of each table load before any test of them, so
+    // that a draw waits for memory once: a load after a branch waits for the loads it tests.
+    const Address vertices = casters.casters[i].vertices;
+    const uint stride = casters.casters[i].stride;
+    const uint position_element = casters.casters[i].position;
+    const uint table = casters.casters[i].table;
+    const uint bones = casters.casters[i].bones;
+    const Address skin = casters.casters[i].skin;
+    const Address palette = casters.casters[i].palette;
+    const mat4 world_matrix = casters.casters[i].world;
+    const uint first_table = cascade * CasterTables;
+    const mat4 projection0 = shadows.view_projection[first_table];
+    const mat4 projection1 = shadows.view_projection[first_table + 1u];
+    const mat4 projection2 = shadows.view_projection[first_table + 2u];
+#endif
     // A blanked record, or a caster of a table past the cascade's, draws nothing.
+#ifdef SPEEDUPS
+    if (!Loadable(vertices, bones, skin, palette) || table >= CasterTables) {
+#else
     if (!Loadable(casters.casters[i].vertices, casters.casters[i].bones, casters.casters[i].skin,
                   casters.casters[i].palette) ||
         casters.casters[i].table >= CasterTables) {
+#endif
         gl_Position = vec4(0.0);
         return;
     }
+#ifdef SPEEDUPS
+    vec3 model = LoadPosition(vertices, stride, position_element);
+#else
     vec3 model = LoadPosition(casters.casters[i].vertices, casters.casters[i].stride,
                               casters.casters[i].position);
     const uint bones = casters.casters[i].bones;
+#endif
     if (bones != 0u) {
+#ifdef SPEEDUPS
+        model = SkinPosition(model, skin, palette, bones);
+#else
         model = SkinPosition(model, casters.casters[i].skin, casters.casters[i].palette, bones);
+#endif
     }
     const vec4 position = vec4(model, 1.0);
+#ifdef SPEEDUPS
+    const vec4 world = world_matrix * position;
+    vec4 clip = (table == 0u ? projection0 : table == 1u ? projection1 : projection2) * world;
+#else
     const vec4 world = casters.casters[i].world * position;
     vec4 clip = shadows.view_projection[cascade * CasterTables + casters.casters[i].table] * world;
+#endif
     if (clip.w > 0.5) {
         clip.z = max(-clip.w, clip.z);
     }

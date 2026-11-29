@@ -127,6 +127,7 @@ enum Control : int {
     IdAudioDevice,
     IdPadSpeakerDeviceLabel,
     IdPadSpeakerDevice,
+    IdSpeedups,
     IdDlc,
     IdHalloween,
     IdSignUp,
@@ -522,8 +523,8 @@ struct Row {
 
 // Rows RowStep pixels apart below the check boxes, then the upscaler's sharpening, frame
 // generation, low latency, the language, the volume, the audio backend, the HDR rows, the GPU Crash
-// Catcher check box in line with a row and the audio device rows. The page scrolls down to
-// DisplayPageBottom.
+// Catcher check box in line with a row, the audio device rows and the Experimental Speedups check
+// box. The page scrolls down to DisplayPageBottom.
 constexpr int RowStep = 28;
 constexpr std::array Rows{
     Row{IdMonitorLabel, IdMonitor, L"Monitor", 140},
@@ -553,7 +554,8 @@ constexpr std::array AudioRows{
     Row{IdAudioDeviceLabel, IdAudioDevice, L"Audio Device", 712},
     Row{IdPadSpeakerDeviceLabel, IdPadSpeakerDevice, L"DS4 Speaker Device", 740},
 };
-constexpr int DisplayPageBottom = 778;
+constexpr int SpeedupsTop = 770;
+constexpr int DisplayPageBottom = 806;
 
 // In the order of Settings::VSync.
 constexpr std::array VSyncNames{L"Off", L"Double Buffered", L"Triple Buffered"};
@@ -1853,6 +1855,7 @@ void Show(Dialog& dialog, const Settings::Display& display) {
     Select(Item(dialog, IdHdrWhite),
            IndexOf(Settings::HdrPaperWhiteLevels, display.hdr_paper_white_nits, 4));
     Check(dialog, IdCrashCatcher, display.gpu_crash_catcher);
+    Check(dialog, IdSpeedups, display.experimental_speedups);
     UpdateEnabled(dialog);
 }
 
@@ -1885,6 +1888,7 @@ Settings::Display Read(const Dialog& dialog) {
     ReadChoice(Item(dialog, IdHdrWhite), Settings::HdrPaperWhiteLevels,
                display.hdr_paper_white_nits);
     display.gpu_crash_catcher = Checked(dialog, IdCrashCatcher);
+    display.experimental_speedups = Checked(dialog, IdSpeedups);
     return display;
 }
 
@@ -2082,6 +2086,9 @@ void Build(HWND window, Dialog& dialog) {
     for (const Row& row : AudioRows) {
         add_row(row);
     }
+    page_order.push_back(MakeControl(dialog, display_page, page_origin, WC_BUTTONW,
+                                     L"Experimental Speedups", BS_AUTOCHECKBOX | WS_TABSTOP,
+                                     IdSpeedups, CheckLeft, SpeedupsTop, CheckWidth, CheckHeight));
     KeepTabOrder(page_order);
     // Sets the page's scroll bar to scroll it down to bottom.
     const auto set_scroll = [&](HWND page, int bottom) {

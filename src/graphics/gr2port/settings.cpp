@@ -270,6 +270,8 @@ Values FromJson(const json& root) {
     display.hdr_paper_white_nits =
         ReadU32(section, "hdr_paper_white_nits", display.hdr_paper_white_nits);
     display.gpu_crash_catcher = ReadBool(section, "gpu_crash_catcher", display.gpu_crash_catcher);
+    display.experimental_speedups =
+        ReadBool(section, "experimental_speedups", display.experimental_speedups);
     return values;
 }
 
@@ -299,6 +301,7 @@ json ToJson(const Values& values) {
         {"hdr_peak_nits", display.hdr_peak_nits},
         {"hdr_paper_white_nits", display.hdr_paper_white_nits},
         {"gpu_crash_catcher", display.gpu_crash_catcher},
+        {"experimental_speedups", display.experimental_speedups},
         {"frame_rate", game.frame_rate},
         {"aspect", game.aspect},
         {"render_size", game.render_size},
@@ -462,6 +465,11 @@ std::string Describe() {
     json values = ToJson(Loaded());
     values[HalloweenKey] = Loaded().game.halloween_items;
     return values.dump(-1, ' ', false, json::error_handler_t::replace);
+}
+
+bool Speedups() {
+    static const bool on = Get().display.experimental_speedups;
+    return on;
 }
 
 bool Update(const std::function<void(Values&)>& change) {

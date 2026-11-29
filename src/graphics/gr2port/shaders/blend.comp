@@ -1,0 +1,73 @@
+// SPDX-FileCopyrightText: Copyright 2026 GR2port
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+// The bones of the frame's outlined skinned instances, blended once for all their outlines: each
+// thread blends a vertex's bones and writes its position and normal skinned in the steps the
+// outlines' programs skin them in, for them to read. A thread is a vertex of the frame's blended
+// vertices; it finds its job among the jobs' first vertices.
+
+#version 460
+
+#extension GL_GOOGLE_include_directive : require
+
+// vertex.glsl's loads at a vertex program's own vertex, which this program does not call.
+#define VERTEX_INDEX 0u
+#include "scene.glsl"
+#include "vertex.glsl"
+
+layout(local_size_x = 64) in;
+
+// Laid out as Scene::BlendJob: 48 bytes.
+struct BlendJob {
+    Address vertices;
+    Address skin;
+    Address palette;
+    uint bones;
+    uint stride;
+    uint position;
+    uint normal;
+    uint count;
+    uint first;
+};
+
+layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer BlendJobs {
+    BlendJob jobs[];
+};
+
+layout(buffer_reference, std430, buffer_reference_align = 16) writeonly buffer BlendedValues {
+    vec4 values[2];
+};
+
+// The jobs, the blended vertices, and the counts of each.
+layout(push_constant) uniform Push {
+    Address jobs;
+    Address blended;
+    uint count;
+    uint vertices;
+};
+
+void main() {
+    const uint vertex = gl_GlobalInvocationID.x;
+    if (vertex >= vertices) {
+        return;
+    }
+    // The job of the vertex, among the jobs' first vertices, which rise.
+    uint low = 0u;
+    uint high = count - 1u;
+    while (low < high) {
+        const uint middle = (low + high + 1u) / 2u;
+        if (BlendJobs(jobs).jobs[middle].first <= vertex) {
+            low = middle;
+        } else {
+            high = middle - 1u;
+        }
+    }
+    const BlendJob job = BlendJobs(jobs).jobs[low];
+    const uint v = vertex - job.first;
+    const BlendedBones rows = BlendBonesOf(job.skin, job.palette, job.bones, v);
+    BlendedValues values = BlendedValues(AddressAt(blended, vertex, 32u));
+    values.values[0] =
+        vec4(Skinned(rows, LoadPositionOf(job.vertices, job.stride, job.position, v)), 0.0);
+    values.values[1] =
+        vec4(Turned(rows, LoadNormalOf(job.vertices, job.stride, job.normal, v)), 0.0);
+}

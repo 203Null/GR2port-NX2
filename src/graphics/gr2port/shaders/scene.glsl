@@ -318,6 +318,7 @@ struct Contour {
     // The mesh's first adjacency index, and the record's first triangle among the frame's.
     uint first_index;
     uint first_triangle;
+    Address blended;
 };
 
 layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Contours {

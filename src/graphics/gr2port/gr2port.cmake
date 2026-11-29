@@ -226,6 +226,11 @@ set(GR2PORT_SHADER_INCLUDE ${CMAKE_CURRENT_BINARY_DIR}/gr2port_shaders/include)
 set(GR2PORT_SHADER_DIR ${GR2PORT_SHADER_INCLUDE}/graphics/gr2port/shaders)
 set(GR2PORT_SHADER_HEADERS "")
 # Arguments after a shader's name go to glslang.
+# Android builds take shader workarounds for Qualcomm's own driver, which draws when Turnip does not
+# load: every shader is built with GR2PORT_ANDROID there.
+if (ANDROID)
+    set(GR2PORT_SHADER_DEFINES -DGR2PORT_ANDROID)
+endif()
 function(gr2port_add_shader FILENAME SHADER_NAME)
     set(HEADER_FILE ${GR2PORT_SHADER_DIR}/${SHADER_NAME}.h)
     set(SPIRV_FILE ${GR2PORT_SHADER_DIR}/${SHADER_NAME}.spv)
@@ -234,7 +239,7 @@ function(gr2port_add_shader FILENAME SHADER_NAME)
     add_custom_command(
         OUTPUT ${SPIRV_FILE} ${HEADER_FILE}
         COMMAND ${CMAKE_COMMAND} -E make_directory ${GR2PORT_SHADER_DIR}
-        COMMAND ${GR2PORT_GLSLANG} --target-env vulkan1.3 ${ARGN}
+        COMMAND ${GR2PORT_GLSLANG} --target-env vulkan1.3 ${GR2PORT_SHADER_DEFINES} ${ARGN}
                 -o ${SPIRV_FILE} --depfile ${DEPFILE}
                 ${GR2PORT_DIR}/shaders/${FILENAME}
         COMMAND ${GR2PORT_SPIRV_OPT} -O ${SPIRV_FILE} -o ${SPIRV_FILE}
@@ -255,14 +260,20 @@ gr2port_add_shader(character.frag character_frag)
 gr2port_add_shader(character_depth.frag character_depth_frag)
 # The Character list's depth with its motion, for the upscalers and frame generation.
 gr2port_add_shader(character.vert character_motion_vert -DCHARACTER_MOTION)
+# The experimental speedups' programs (Settings::Speedups).
+gr2port_add_shader(character.vert character_speedups_vert -DSPEEDUPS)
+gr2port_add_shader(character.vert character_motion_speedups_vert -DCHARACTER_MOTION -DSPEEDUPS)
 gr2port_add_shader(character_depth.frag character_depth_motion_frag -DCHARACTER_MOTION)
 gr2port_add_shader(interior.frag interior_frag)
 gr2port_add_shader(lambert.vert lambert_vert)
+gr2port_add_shader(lambert.vert lambert_speedups_vert -DSPEEDUPS)
 gr2port_add_shader(lambert.frag lambert_frag)
 gr2port_add_shader(vision.frag vision_frag)
 gr2port_add_shader(bloom_depth.frag bloom_depth_frag)
 gr2port_add_shader(contour.vert contour_vert)
 gr2port_add_shader(contour_edges.comp contour_edges_comp)
+gr2port_add_shader(contour.vert contour_speedups_vert -DSPEEDUPS)
+gr2port_add_shader(contour_edges.comp contour_edges_speedups_comp -DSPEEDUPS)
 gr2port_add_shader(contour.frag contour_frag)
 gr2port_add_shader(fullscreen.vert fullscreen_vert)
 gr2port_add_shader(sky.frag sky_frag)
@@ -288,6 +299,7 @@ gr2port_add_shader(fog_shadow.comp fog_shadow_comp)
 gr2port_add_shader(fog_scatter.comp fog_scatter_comp)
 gr2port_add_shader(fog_apply.frag fog_apply_frag)
 gr2port_add_shader(world.vert world_vert)
+gr2port_add_shader(world.vert world_speedups_vert -DSPEEDUPS)
 gr2port_add_shader(world.frag world_frag)
 gr2port_add_shader(world_alpha.frag world_alpha_frag)
 # The programs whose loops have limits once more, for the GPU Crash Catcher: they count the limits
@@ -302,6 +314,7 @@ gr2port_add_shader(gpu_emitter_spawn.comp gpu_emitter_spawn_catcher_comp -DCATCH
 gr2port_add_shader(world_decal.vert world_decal_vert)
 gr2port_add_shader(world_decal.frag world_decal_frag)
 gr2port_add_shader(glass.vert glass_vert)
+gr2port_add_shader(glass.vert glass_speedups_vert -DSPEEDUPS)
 gr2port_add_shader(glass.frag glass_frag)
 gr2port_add_shader(world_lines.comp world_lines_comp)
 gr2port_add_shader(occlusion.comp occlusion_comp)
@@ -315,6 +328,10 @@ gr2port_add_shader(shadow_alpha.vert shadow_alpha_vert)
 gr2port_add_shader(shadow_budget.comp shadow_budget_comp)
 gr2port_add_shader(shadow.vert shadow_budget_vert -DSHADOW_BUDGET)
 gr2port_add_shader(shadow_alpha.vert shadow_alpha_budget_vert -DSHADOW_BUDGET)
+gr2port_add_shader(shadow.vert shadow_speedups_vert -DSPEEDUPS)
+gr2port_add_shader(shadow_alpha.vert shadow_alpha_speedups_vert -DSPEEDUPS)
+gr2port_add_shader(shadow.vert shadow_budget_speedups_vert -DSHADOW_BUDGET -DSPEEDUPS)
+gr2port_add_shader(shadow_alpha.vert shadow_alpha_budget_speedups_vert -DSHADOW_BUDGET -DSPEEDUPS)
 gr2port_add_shader(shadow_alpha.frag shadow_alpha_frag)
 gr2port_add_shader(leaf.vert leaf_vert)
 gr2port_add_shader(leaf.frag leaf_frag)
@@ -464,6 +481,7 @@ gr2port_add_shader(imgui_relay.vert imgui_relay_vert)
 gr2port_add_shader(imgui_relay.frag imgui_relay_frag)
 gr2port_add_shader(imgui_relay_hdr.frag imgui_relay_hdr_frag)
 gr2port_add_shader(skin.comp skin_comp)
+gr2port_add_shader(blend.comp blend_comp -DSPEEDUPS)
 gr2port_add_shader(effector.comp effector_comp)
 gr2port_add_shader(soft_body.comp soft_body_comp)
 gr2port_add_shader(soft_body_write.comp soft_body_write_comp)

@@ -17,6 +17,7 @@
 #include "graphics/gr2port/shaders/bloom_blur_frag.h"
 #include "graphics/gr2port/shaders/bloom_depth_frag.h"
 #include "graphics/gr2port/shaders/bloom_extract_frag.h"
+#include "graphics/gr2port/shaders/character_speedups_vert.h"
 #include "graphics/gr2port/shaders/character_vert.h"
 #include "graphics/gr2port/shaders/composite_frag.h"
 #include "graphics/gr2port/shaders/composite_hdr_frag.h"
@@ -108,6 +109,7 @@ constexpr u32 BloomDivisor = 4;
 constexpr u32 AntialiasImages = 2;
 constexpr vk::Format AntialiasFormat = vk::Format::eR8G8B8A8Unorm;
 constexpr vk::Format AntialiasReadFormat = vk::Format::eR8G8B8A8Srgb;
+constexpr std::array AntialiasViewFormats{AntialiasFormat, AntialiasReadFormat};
 constexpr u32 AntialiasGroupPixels = 8;
 struct AntialiasConstants {
     std::array<float, 2> size;
@@ -428,19 +430,21 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format) {
                                                            .blend = &NoColor,
                                                            .set_layouts = pair_set,
                                                        });
-    g_glow = CreateGraphicsPipeline(device, {
-                                                .vertex = CHARACTER_VERT,
-                                                .fragment = VISION_FRAG,
-                                                .color = SceneFormat,
-                                                .depth = depth_format,
-                                                .cull = vk::CullModeFlagBits::eBack,
-                                                .depth_test = true,
-                                                .depth_write = false,
-                                                .depth_compare = vk::CompareOp::eGreaterOrEqual,
-                                                .blend = &GlowBlend,
-                                                .push_constant_bytes = sizeof(GlowPush),
-                                                .set_layouts = texture_set,
-                                            });
+    g_glow = CreateGraphicsPipeline(
+        device, {
+                    .vertex = Settings::Speedups() ? std::span<const u32>{CHARACTER_SPEEDUPS_VERT}
+                                                   : std::span<const u32>{CHARACTER_VERT},
+                    .fragment = VISION_FRAG,
+                    .color = SceneFormat,
+                    .depth = depth_format,
+                    .cull = vk::CullModeFlagBits::eBack,
+                    .depth_test = true,
+                    .depth_write = false,
+                    .depth_compare = vk::CompareOp::eGreaterOrEqual,
+                    .blend = &GlowBlend,
+                    .push_constant_bytes = sizeof(GlowPush),
+                    .set_layouts = texture_set,
+                });
     const std::array antialias_set{g_antialias_layout};
     g_antialias = CreateComputePipeline(device, ANTIALIAS_COMP, sizeof(u64), antialias_set);
     g_antialias_off = CreateComputePipeline(device, ANTIALIAS_OFF_COMP, 0, antialias_set);
@@ -530,7 +534,9 @@ bool Resize(vk::Extent2D extent, vk::Extent2D output, vk::Format picture_format,
             AntialiasFormat, output,
             vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eSampled |
                 vk::ImageUsageFlagBits::eTransferDst,
-            vk::ImageAspectFlagBits::eColor, 1, 1, vk::ImageCreateFlagBits::eMutableFormat);
+            vk::ImageAspectFlagBits::eColor, 1, 1, vk::ImageCreateFlagBits::eMutableFormat,
+            Settings::Speedups() ? std::span<const vk::Format>{AntialiasViewFormats}
+                                 : std::span<const vk::Format>{});
         if (!g_antialiased[i].image) {
             return false;
         }

@@ -47,6 +47,16 @@ struct Display {
     /// The next start traces the GPU and watches it, the renderer and the game for a stop, for
     /// the log (Gr2Port::Catcher).
     bool gpu_crash_catcher{false};
+    /// The next start draws with the renderer's experimental speedups (Speedups()), made for
+    /// Android's GPUs and on by default there: vertex programs that load before they test, one
+    /// blend of a skinned vertex's bones for its position and directions, the outlines' bones
+    /// blended once and their ribbons listed before they draw, and an anti-aliased image that the
+    /// driver may keep compressed.
+#ifdef __ANDROID__
+    bool experimental_speedups{true};
+#else
+    bool experimental_speedups{false};
+#endif
 };
 
 struct Game {
@@ -468,5 +478,9 @@ bool Update(const std::function<void(Values&)>& change);
 
 /// The settings in use, with the keys config.json holds them under, on one line.
 std::string Describe();
+
+/// Any thread: whether this run draws with the experimental speedups, as the settings had them when
+/// it first asked. A change takes effect at the next start.
+bool Speedups();
 
 } // namespace Gr2Port::Settings

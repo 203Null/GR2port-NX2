@@ -16,11 +16,15 @@
 #include "graphics/gr2port/pass_times.h"
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/settings.h"
+#include "graphics/gr2port/shaders/shadow_alpha_budget_speedups_vert.h"
 #include "graphics/gr2port/shaders/shadow_alpha_budget_vert.h"
 #include "graphics/gr2port/shaders/shadow_alpha_frag.h"
+#include "graphics/gr2port/shaders/shadow_alpha_speedups_vert.h"
 #include "graphics/gr2port/shaders/shadow_alpha_vert.h"
 #include "graphics/gr2port/shaders/shadow_budget_comp.h"
+#include "graphics/gr2port/shaders/shadow_budget_speedups_vert.h"
 #include "graphics/gr2port/shaders/shadow_budget_vert.h"
+#include "graphics/gr2port/shaders/shadow_speedups_vert.h"
 #include "graphics/gr2port/shaders/shadow_vert.h"
 #include "graphics/gr2port/shadows.h"
 #include "graphics/gr2port/textures.h"
@@ -407,16 +411,24 @@ bool Start(const Device& device, Memory& memory, u32 frames_in_flight) {
         return false;
     }
     const std::array texture_set{Textures::SetLayout()};
+    // The vertex programs by alpha test, then by time budget and experimental speedups.
+    const bool speedups = Settings::Speedups();
+    const std::array<std::span<const u32>, 2> vertex{
+        g_budgeted ? (speedups ? std::span<const u32>{SHADOW_BUDGET_SPEEDUPS_VERT}
+                               : std::span<const u32>{SHADOW_BUDGET_VERT})
+                   : (speedups ? std::span<const u32>{SHADOW_SPEEDUPS_VERT}
+                               : std::span<const u32>{SHADOW_VERT}),
+        g_budgeted ? (speedups ? std::span<const u32>{SHADOW_ALPHA_BUDGET_SPEEDUPS_VERT}
+                               : std::span<const u32>{SHADOW_ALPHA_BUDGET_VERT})
+                   : (speedups ? std::span<const u32>{SHADOW_ALPHA_SPEEDUPS_VERT}
+                               : std::span<const u32>{SHADOW_ALPHA_VERT}),
+    };
     for (u32 list = 0; list < Scene::CasterLists; list++) {
         const bool alpha_tested = AlphaTested(list);
         g_pipelines[list] = CreateGraphicsPipeline(
             device,
             {
-                .vertex = alpha_tested
-                              ? (g_budgeted ? std::span<const u32>{SHADOW_ALPHA_BUDGET_VERT}
-                                            : std::span<const u32>{SHADOW_ALPHA_VERT})
-                              : (g_budgeted ? std::span<const u32>{SHADOW_BUDGET_VERT}
-                                            : std::span<const u32>{SHADOW_VERT}),
+                .vertex = vertex[alpha_tested ? 1 : 0],
                 .fragment =
                     alpha_tested ? std::span<const u32>{SHADOW_ALPHA_FRAG} : std::span<const u32>{},
                 .depth = DepthFormat,

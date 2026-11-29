@@ -8,13 +8,27 @@
 
 layout(push_constant) uniform Constants {
     Contours scene_contours;
+#ifdef SPEEDUPS
+    // The meshes' 16-bit indices, and contour_edges.comp's ribbons.
+#else
     // The meshes' 16-bit indices, and contour_edges.comp's edge masks.
+#endif
     Address indices;
+#ifdef SPEEDUPS
+    Address ribbons;
+#else
     Address masks;
+#endif
 };
 
+#ifdef SPEEDUPS
+// A ribbon's triangle within its record above bit 2 and its edge in bits 0 and 1.
+layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Ribbons {
+    uint ribbons[];
+#else
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Masks {
     uint masks[];
+#endif
 };
 
 // x along the edge, y across the ribbon from its outer side, z the line's phase, w its strength.
@@ -28,20 +42,33 @@ const uint RibbonCorners[6] = uint[6](0u, 1u, 2u, 1u, 3u, 2u);
 // The game's G2_CH_Contour geometry program, for the record at gl_BaseInstance: triangles that face
 // the eye give the silhouette edges they share with triangles that do not, each a ribbon around
 // the edge's two vertices, its outer side pushed back in depth so that the character covers it. A
+#ifdef SPEEDUPS
+// vertex is a corner of a ribbon that contour_edges.comp has listed: six vertices a ribbon, from
+// the draw's first vertex, which puts the record's ribbons at three slots per triangle before it.
+#else
 // vertex is a corner of the ribbon of an edge of a triangle; contour_edges.comp has marked the
 // edges that give one.
+#endif
 void main() {
     Contours table = scene_contours;
     const uint record = gl_BaseInstance;
     ribbon_contour = record;
+#ifdef SPEEDUPS
+    const uint listed = Ribbons(ribbons).ribbons[uint(gl_VertexIndex) / 6u];
+    const uint triangle = listed >> 2u;
+    const uint edge = listed & 3u;
+#else
     const uint triangle = uint(gl_VertexIndex) / 18u;
     const uint edge = uint(gl_VertexIndex) / 6u % 3u;
+#endif
     const uint corner = RibbonCorners[uint(gl_VertexIndex) % 6u];
+#ifndef SPEEDUPS
     gl_Position = vec4(0.0);
     const uint mask = Masks(masks).masks[table.contours[record].first_triangle + triangle];
     if ((mask >> edge & 1u) == 0u) {
         return;
     }
+#endif
     const uvec4 c = EdgeCorners[edge];
     const ContourPoint a =
         ContourVertex(table, record, ContourIndex(table, indices, record, triangle, c.x));

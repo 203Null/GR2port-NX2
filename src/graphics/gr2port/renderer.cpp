@@ -67,10 +67,13 @@
 #include "graphics/gr2port/shaders/character_depth_motion_catcher_frag.h"
 #include "graphics/gr2port/shaders/character_depth_motion_frag.h"
 #include "graphics/gr2port/shaders/character_frag.h"
+#include "graphics/gr2port/shaders/character_motion_speedups_vert.h"
 #include "graphics/gr2port/shaders/character_motion_vert.h"
+#include "graphics/gr2port/shaders/character_speedups_vert.h"
 #include "graphics/gr2port/shaders/character_vert.h"
 #include "graphics/gr2port/shaders/interior_frag.h"
 #include "graphics/gr2port/shaders/lambert_frag.h"
+#include "graphics/gr2port/shaders/lambert_speedups_vert.h"
 #include "graphics/gr2port/shaders/lambert_vert.h"
 #include "graphics/gr2port/shaders/vision_frag.h"
 #include "graphics/gr2port/shadow_distance.h"
@@ -512,8 +515,16 @@ bool Thread::Init() {
         character_depth_fragment = CHARACTER_DEPTH_CATCHER_FRAG;
         character_motion_fragment = CHARACTER_DEPTH_MOTION_CATCHER_FRAG;
     }
+    std::span<const u32> character_vertex{CHARACTER_VERT};
+    std::span<const u32> character_motion_vertex{CHARACTER_MOTION_VERT};
+    std::span<const u32> lambert_vertex{LAMBERT_VERT};
+    if (Settings::Speedups()) {
+        character_vertex = CHARACTER_SPEEDUPS_VERT;
+        character_motion_vertex = CHARACTER_MOTION_SPEEDUPS_VERT;
+        lambert_vertex = LAMBERT_SPEEDUPS_VERT;
+    }
     character_pipeline = CreateGraphicsPipeline(d, {
-                                                       .vertex = CHARACTER_VERT,
+                                                       .vertex = character_vertex,
                                                        .fragment = character_fragment,
                                                        .color = Look::SceneFormat,
                                                        .depth = DepthFormat,
@@ -524,7 +535,7 @@ bool Thread::Init() {
                                                    });
     const std::array depth_set_layouts{Textures::SetLayout()};
     character_depth_pipeline = CreateGraphicsPipeline(d, {
-                                                             .vertex = CHARACTER_VERT,
+                                                             .vertex = character_vertex,
                                                              .fragment = character_depth_fragment,
                                                              .depth = DepthFormat,
                                                              .cull = vk::CullModeFlagBits::eBack,
@@ -535,7 +546,7 @@ bool Thread::Init() {
     if (Velocity::CharacterMotion()) {
         character_motion_pipeline =
             CreateGraphicsPipeline(d, {
-                                          .vertex = CHARACTER_MOTION_VERT,
+                                          .vertex = character_motion_vertex,
                                           .fragment = character_motion_fragment,
                                           .color = Velocity::CharacterMotionFormat,
                                           .depth = DepthFormat,
@@ -547,7 +558,7 @@ bool Thread::Init() {
     }
     interior_pipeline =
         CreateGraphicsPipeline(d, {
-                                      .vertex = CHARACTER_VERT,
+                                      .vertex = character_vertex,
                                       .fragment = INTERIOR_FRAG,
                                       .color = Look::SceneFormat,
                                       .depth = DepthFormat,
@@ -559,7 +570,7 @@ bool Thread::Init() {
                                   });
     interior_depth_pipeline =
         CreateGraphicsPipeline(d, {
-                                      .vertex = CHARACTER_VERT,
+                                      .vertex = character_vertex,
                                       .depth = DepthFormat,
                                       .cull = vk::CullModeFlagBits::eBack,
                                       .depth_test = true,
@@ -569,7 +580,7 @@ bool Thread::Init() {
                                   });
     lambert_pipeline =
         CreateGraphicsPipeline(d, {
-                                      .vertex = LAMBERT_VERT,
+                                      .vertex = lambert_vertex,
                                       .fragment = LAMBERT_FRAG,
                                       .color = Look::SceneFormat,
                                       .depth = DepthFormat,
@@ -581,7 +592,7 @@ bool Thread::Init() {
                                   });
     lambert_depth_pipeline =
         CreateGraphicsPipeline(d, {
-                                      .vertex = LAMBERT_VERT,
+                                      .vertex = lambert_vertex,
                                       .depth = DepthFormat,
                                       .cull = vk::CullModeFlagBits::eBack,
                                       .depth_test = true,
@@ -590,7 +601,7 @@ bool Thread::Init() {
                                       .set_layouts = depth_set_layouts,
                                   });
     vision_pipeline = CreateGraphicsPipeline(d, {
-                                                    .vertex = CHARACTER_VERT,
+                                                    .vertex = character_vertex,
                                                     .fragment = VISION_FRAG,
                                                     .color = Look::SceneFormat,
                                                     .depth = DepthFormat,
@@ -603,7 +614,7 @@ bool Thread::Init() {
     // The characters' glow, category 9, added into the bloom where the scene's depth shows it.
     character_glow_pipeline =
         CreateGraphicsPipeline(d, {
-                                      .vertex = CHARACTER_VERT,
+                                      .vertex = character_vertex,
                                       .fragment = character_fragment,
                                       .color = Look::SceneFormat,
                                       .depth = DepthFormat,
@@ -1198,7 +1209,8 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Kernels);
         Vegetation::RecordKernels(cmd, header, packet.address, game_step);
         if (graphics.outlines) {
-            Contours::RecordEdges(cmd, header, packet.address);
+            Contours::RecordEdges(cmd, header, packet.address, scene_slots[packet.slot].buffer,
+                                  offset);
         }
         PassTimes::Mark(cmd, PassTimes::Pass::Kernels);
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Simulation);

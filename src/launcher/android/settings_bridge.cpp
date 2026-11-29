@@ -212,6 +212,14 @@ Page DisplayPage() {
             page.rows.push_back(MenuRow(*setting));
         }
     }
+    page.rows.push_back(
+        {Switch("Experimental Speedups", g_model.values.display.experimental_speedups),
+         [](const std::string& value) {
+             g_model.values.display.experimental_speedups = On(value);
+         }});
+    page.rows.push_back({Note("Rendering changes made for Android's GPUs, on by default on Android "
+                              "and off elsewhere. A change takes effect at the next start."),
+                         nullptr});
     return page;
 }
 

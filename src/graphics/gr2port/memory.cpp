@@ -312,9 +312,16 @@ void Memory::Destroy(Buffer& buffer) {
 
 Image Memory::CreateImage(vk::Format format, vk::Extent2D extent, vk::ImageUsageFlags usage,
                           vk::ImageAspectFlags aspect, u32 layers, u32 levels,
-                          vk::ImageCreateFlags flags, std::source_location where) {
+                          vk::ImageCreateFlags flags, std::span<const vk::Format> view_formats,
+                          std::source_location where) {
+    const VkImageFormatListCreateInfo format_list{
+        .sType = VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO,
+        .viewFormatCount = static_cast<u32>(view_formats.size()),
+        .pViewFormats = reinterpret_cast<const VkFormat*>(view_formats.data()),
+    };
     const VkImageCreateInfo image_info{
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
+        .pNext = view_formats.empty() ? nullptr : &format_list,
         .flags = static_cast<VkImageCreateFlags>(flags),
         .imageType = VK_IMAGE_TYPE_2D,
         .format = static_cast<VkFormat>(format),

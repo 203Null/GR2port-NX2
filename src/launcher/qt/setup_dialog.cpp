@@ -297,8 +297,8 @@ struct Pad {
 
 // The Display tab's rows, 28 pixels apart below the check boxes, then the upscaler's sharpening,
 // frame generation, low latency, the language, the volume, the audio backend, the HDR rows, the
-// GPU Crash Catcher check box in line with a row and the audio device rows. The page scrolls down
-// to DisplayPageBottom.
+// GPU Crash Catcher check box in line with a row, the audio device rows and the Experimental
+// Speedups check box. The page scrolls down to DisplayPageBottom.
 constexpr int MonitorTop = 140;
 constexpr int ResolutionTop = 168;
 constexpr int RefreshTop = 196;
@@ -320,7 +320,8 @@ constexpr int HdrWhiteTop = 656;
 constexpr int CrashCatcherTop = 686;
 constexpr int AudioDeviceTop = 712;
 constexpr int PadSpeakerDeviceTop = 740;
-constexpr int DisplayPageBottom = 778;
+constexpr int SpeedupsTop = 770;
+constexpr int DisplayPageBottom = 806;
 
 // In the order of Settings::VSync.
 constexpr std::array<std::string_view, 3> VSyncNames{"Off", "Double Buffered", "Triple Buffered"};
@@ -510,6 +511,7 @@ struct Dialog {
     QLabel* hdr_white_label = nullptr;
     QComboBox* hdr_white = nullptr;
     QCheckBox* crash_catcher = nullptr;
+    QCheckBox* speedups = nullptr;
     QComboBox* audio_backend = nullptr;
     QComboBox* audio_device = nullptr;
     QComboBox* pad_speaker_device = nullptr;
@@ -1252,6 +1254,7 @@ void Show(Dialog& dialog, const Settings::Display& display) {
     dialog.hdr_white->setCurrentIndex(
         IndexOf(Settings::HdrPaperWhiteLevels, display.hdr_paper_white_nits, 4));
     dialog.crash_catcher->setChecked(display.gpu_crash_catcher);
+    dialog.speedups->setChecked(display.experimental_speedups);
     UpdateEnabled(dialog);
 }
 
@@ -1303,6 +1306,7 @@ Settings::Display Read(const Dialog& dialog) {
     ReadChoice(dialog.hdr_peak, Settings::HdrPeakLevels, display.hdr_peak_nits);
     ReadChoice(dialog.hdr_white, Settings::HdrPaperWhiteLevels, display.hdr_paper_white_nits);
     display.gpu_crash_catcher = dialog.crash_catcher->isChecked();
+    display.experimental_speedups = dialog.speedups->isChecked();
     return display;
 }
 
@@ -1507,6 +1511,8 @@ void BuildDisplay(Dialog& dialog, QWidget* page) {
                   Place(page, CheckLeft, CrashCatcherTop, CheckWidth, CheckHeight));
     dialog.audio_device = MakeRow(dialog, page, "Audio Device", AudioDeviceTop);
     dialog.pad_speaker_device = MakeRow(dialog, page, "DS4 Speaker Device", PadSpeakerDeviceTop);
+    dialog.speedups = MakeCheck(dialog, page, "Experimental Speedups",
+                                Place(page, CheckLeft, SpeedupsTop, CheckWidth, CheckHeight));
 }
 
 // Tab order follows creation: the preset and the field of view, the left column's rows, then the

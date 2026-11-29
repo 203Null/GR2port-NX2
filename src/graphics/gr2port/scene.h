@@ -44,6 +44,10 @@ inline constexpr u32 CasterLists = 4;
 inline constexpr u32 ItemCategories = 37;
 /// Deformed instances the renderer skins per packet.
 inline constexpr u32 MaxSkinJobs = 256;
+/// Outlined skinned instances whose bones the renderer blends once for all their outlines per
+/// packet, and the vertices it has room for in a frame (BlendJob).
+inline constexpr u32 MaxBlendJobs = 512;
+inline constexpr u32 MaxBlendedVertices = 1u << 19;
 /// Deformed instances the renderer simulates as cloth per packet, more than the game makes
 /// (GamePatches sets its limit below this), and the effector spheres they collide with.
 inline constexpr u32 MaxSoftBodyJobs = 1024;
@@ -53,7 +57,8 @@ inline constexpr u32 MaxSpheres = 256;
 inline constexpr u32 ClipHistoryVertices = 1u << 20;
 /// Character outlines per packet.
 inline constexpr u32 MaxContours = 512;
-/// The outlines' triangles in a frame, each with a word of contour_edges.comp's edge mask.
+/// The outlines' triangles in a frame, each with room for its three ribbons in contour_edges.comp's
+/// list.
 inline constexpr u32 MaxContourTriangles = 1u << 20;
 /// The spheres that shade the world's ambient light.
 inline constexpr u32 MaxOccluders = 64;
@@ -438,6 +443,11 @@ struct Header {
     u32 skin_jobs;
     u32 skin_groups;
     u32 dropped_skins;
+    /// Blend jobs written and their vertices; outlined instances past the room, whose outlines
+    /// blend their bones themselves.
+    u32 blend_jobs;
+    u32 blended_vertices;
+    u32 dropped_blends;
     /// SoftBody jobs written, the workgroups of the largest particle count and of the largest
     /// vertex count, SoftBody records not written by reason, and the effector spheres copied.
     u32 soft_body_jobs;
@@ -647,6 +657,25 @@ struct SkinJob {
 };
 static_assert(sizeof(SkinJob) == 64);
 
+/// An outlined skinned instance whose bones the renderer blends once a frame, for all its outlines
+/// to read: each of the count vertices of its shape's vertex data, from first on in the renderer's
+/// blended vertices, as its position and normal skinned in the steps the outlines' programs skin
+/// them in, each four floats. The shape's values are as Draw's.
+struct BlendJob {
+    u64 vertices;
+    u64 skin;
+    u64 palette;
+    u32 bones;
+    u32 stride;
+    u32 position;
+    u32 normal;
+    u32 count;
+    u32 first;
+};
+static_assert(sizeof(BlendJob) == 48);
+/// The bytes of a blended vertex.
+inline constexpr u32 BlendedVertexBytes = 32;
+
 /// The effector constants as the game's effector program reads them, then the spheres: 32 bytes
 /// each, {center xyz, radii (outer and inner half floats), ..., mask and strength half float}.
 struct Effectors {
@@ -802,8 +831,11 @@ struct Contour {
     /// The mesh's first adjacency index, and the record's first triangle among the frame's.
     u32 first_index;
     u32 first_triangle;
+    /// A skinned mesh's blended vertices (BlendJob), 0 when the outline blends its bones itself.
+    u64 blended;
+    u64 padding;
 };
-static_assert(sizeof(Contour) == 288);
+static_assert(sizeof(Contour) == 304);
 
 /// A tree's leaves, from the game's Branch draws: each patch of three vertices is a quadratic
 /// Bezier curve that grows isolines leaves, as the game's leaf hull, domain, geometry and pixel
@@ -1558,10 +1590,12 @@ inline constexpr u64 ShadowTraceOffset =
     (CharacterGlassStatesOffset + MaxCharacterGlassDraws * sizeof(u32) + 15) & ~u64{15};
 inline constexpr u64 MotionBlurOffset = ShadowTraceOffset + sizeof(ShadowTrace);
 inline constexpr u64 CameraOffset = MotionBlurOffset + sizeof(MotionBlur);
+inline constexpr u64 BlendJobsOffset = (CameraOffset + sizeof(Camera) + 15) & ~u64{15};
 /// The arrays that take the packet's room come last, each after the one before: the draws, their
 /// commands, the casters, CasterCommands() commands per cascade, the world materials, the layer
 /// materials, the palette rows of 16 bytes, the characters and their decals.
-inline constexpr u64 DrawsOffset = (CameraOffset + sizeof(Camera) + 63) & ~u64{63};
+inline constexpr u64 DrawsOffset =
+    (BlendJobsOffset + MaxBlendJobs * sizeof(BlendJob) + 63) & ~u64{63};
 inline u64 CommandsOffset(const Room& room) {
     return DrawsOffset + u64{room.draws} * sizeof(Draw);
 }

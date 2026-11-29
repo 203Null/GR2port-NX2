@@ -15,6 +15,8 @@
 #include "graphics/gr2port/meshes.h"
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/scene.h"
+#include "graphics/gr2port/settings.h"
+#include "graphics/gr2port/shaders/blend_comp.h"
 #include "graphics/gr2port/shaders/effector_comp.h"
 #include "graphics/gr2port/shaders/skin_comp.h"
 #include "graphics/gr2port/shaders/soft_body_comp.h"
@@ -106,6 +108,16 @@ struct Retiring {
 };
 const Device* g_device = nullptr;
 Pipeline g_skin;
+// blend.comp, and the blended vertices it writes, whose address the capture gives the outlines.
+struct BlendPush {
+    u64 jobs;
+    u64 blended;
+    u32 count;
+    u32 vertices;
+};
+Pipeline g_blend;
+Buffer g_blended;
+std::atomic<u64> g_blended_address{0};
 Pipeline g_effector;
 Pipeline g_soft_body;
 Pipeline g_soft_body_write;
@@ -271,6 +283,15 @@ Copy Get(VAddr vertex_buffer, VAddr shape, const Meshes::Mesh& mesh, u64 frame, 
 bool Start(const Device& device, Memory& memory) {
     g_device = &device;
     g_skin = CreateComputePipeline(device, SKIN_COMP, sizeof(u64));
+    // The experimental speedups blend the outlines' bones once a frame.
+    if (Settings::Speedups()) {
+        g_blend = CreateComputePipeline(device, BLEND_COMP, sizeof(BlendPush));
+        g_blended = memory.CreateBuffer(u64{Scene::MaxBlendedVertices} * Scene::BlendedVertexBytes,
+                                        vk::BufferUsageFlagBits::eStorageBuffer, Placement::Device);
+        if (g_blend.pipeline && g_blended.buffer) {
+            g_blended_address.store(g_blended.address, std::memory_order_relaxed);
+        }
+    }
     g_effector = CreateComputePipeline(device, EFFECTOR_COMP, 3 * sizeof(u64));
     g_soft_body = CreateComputePipeline(device, SOFT_BODY_COMP, 3 * sizeof(u64));
     g_soft_body_write = CreateComputePipeline(device, SOFT_BODY_WRITE_COMP, 3 * sizeof(u64));
@@ -348,10 +369,11 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed, u64 game_frame) {
 
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address) {
     const bool skins = header.skin_jobs != 0 && header.skin_jobs <= Scene::MaxSkinJobs;
+    const bool blends = header.blend_jobs != 0 && header.blend_jobs <= Scene::MaxBlendJobs;
     const bool cloth =
         header.soft_body_jobs != 0 && header.soft_body_jobs <= Scene::MaxSoftBodyJobs;
     const bool grid = cloth || header.grass != 0 || header.branch_jobs != 0;
-    if (!skins && !grid) {
+    if (!skins && !blends && !grid) {
         return;
     }
     const auto& dl = g_device->dispatch;
@@ -391,6 +413,18 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address) {
                           dl);
         cmd.dispatch(header.skin_groups, header.skin_jobs, 1, dl);
     }
+    if (blends) {
+        const BlendPush blend_push{
+            .jobs = address + Scene::BlendJobsOffset,
+            .blended = g_blended.address,
+            .count = header.blend_jobs,
+            .vertices = header.blended_vertices,
+        };
+        cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_blend.pipeline, dl);
+        cmd.pushConstants(g_blend.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(blend_push),
+                          &blend_push, dl);
+        cmd.dispatch((header.blended_vertices + 63) / 64, 1, 1, dl);
+    }
     if (cloth) {
         cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &computed}, dl);
         bind(g_soft_body);
@@ -410,6 +444,10 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address) {
 
 u64 GridAddress() {
     return g_grid.address;
+}
+
+u64 BlendedAddress() {
+    return g_blended_address.load(std::memory_order_relaxed);
 }
 
 Stats TakeStats() {

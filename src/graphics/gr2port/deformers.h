@@ -52,11 +52,16 @@ bool Start(const Device& device, Memory& memory);
 void Update(vk::CommandBuffer cmd, u64 frame, u64 completed, u64 game_frame);
 
 /// Render thread, outside rendering: runs the packet's effector grid, skin jobs and SoftBody jobs,
-/// in the game's order, and makes the copies visible to vertex shaders. The packet is at address.
+/// in the game's order, and its blend jobs, and makes the copies visible to vertex shaders. The
+/// packet is at address.
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address);
 
 /// The device address of the effector grid that Record fills for a packet with cloth or vegetation.
 u64 GridAddress();
+
+/// Any thread: the device address of the blended vertices that Record fills from a packet's blend
+/// jobs, 0 before Start or without the experimental speedups.
+u64 BlendedAddress();
 
 struct Stats {
     /// Instances with a copy, and the bytes of the copies.

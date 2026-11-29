@@ -37,8 +37,17 @@ void main() {
         return;
     }
     const vec3 unskinned = LoadPosition(vertices, stride, draws.draws[gl_BaseInstance].position);
+#ifdef SPEEDUPS
+    // The position and the normal take one blend of the bones.
+    BlendedBones blended;
+    if (bones != 0u) {
+        blended = BlendBones(skin, palette, bones);
+    }
+    const vec4 model = vec4(bones != 0u ? Skinned(blended, unskinned) : unskinned, 1.0);
+#else
     const vec4 model =
         vec4(bones != 0u ? SkinPosition(unskinned, skin, palette, bones) : unskinned, 1.0);
+#endif
     vec4 clip = draws.draws[gl_BaseInstance].world_view_projection * model;
     // OpenGL depth, -w near to w far, to reverse depth, 1 near to 0 far.
     clip.z = 0.5 * (clip.w - clip.z);
@@ -53,6 +62,10 @@ void main() {
     const uint normal_element = draws.draws[gl_BaseInstance].normal;
     const vec3 normal = (normal_element >> 8) != 0u ? LoadNormal(vertices, stride, normal_element)
                                                     : vec3(0.0, 0.0, 1.0);
+#ifdef SPEEDUPS
+    model_normal = bones != 0u ? Turned(blended, normal) : normal;
+#else
     model_normal = bones != 0u ? SkinDirection(normal, skin, palette, bones) : normal;
+#endif
     texcoord = LoadTexcoord(vertices, stride, draws.draws[gl_BaseInstance].texcoord);
 }

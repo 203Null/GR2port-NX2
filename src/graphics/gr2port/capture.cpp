@@ -816,6 +816,17 @@ struct KnownPalette {
 constexpr u32 KnownPaletteBits = 14;
 alignas(64) std::array<KnownPalette, 1u << KnownPaletteBits> g_known_palettes{};
 
+// The outlined skinned instances whose bones the frame's blend jobs blend, by skin stream and
+// palette: an object's outlines, one for each part of its mesh, read one instance's vertices.
+struct KnownBlend {
+    u64 skin;
+    u64 palette;
+    u32 frame;
+    u64 address;
+};
+constexpr u32 KnownBlendBits = 10;
+alignas(64) std::array<KnownBlend, 1u << KnownBlendBits> g_known_blends{};
+
 // A Character list draw in the renderer's clip history: its mesh (a deformed instance's vertex
 // buffer, or else the shape) and part (the first index), where its origin is in the world, and the
 // first of its vertices in the history. If unmatched is true, no unit of the last frame had its
@@ -1039,6 +1050,7 @@ public:
           palettes{packet + Scene::PalettesOffset(room)},
           palettes_address{address + Scene::PalettesOffset(room)},
           skin_jobs{reinterpret_cast<Scene::SkinJob*>(packet + Scene::SkinJobsOffset)},
+          blend_jobs{reinterpret_cast<Scene::BlendJob*>(packet + Scene::BlendJobsOffset)},
           soft_body_jobs{reinterpret_cast<Scene::SoftBodyJob*>(packet + Scene::SoftBodyJobsOffset)},
           decals{reinterpret_cast<Scene::Decal*>(packet + Scene::DecalsOffset(room))},
           materials{reinterpret_cast<Scene::Material*>(packet + Scene::MaterialsOffset(room))},
@@ -1653,13 +1665,18 @@ public:
         contour.skin = skin.stream;
         contour.palette = skin.palette;
         contour.first_index = mesh->first_index + first;
-        contour.first_triangle = header.contour_triangles;
+        const u32 first_triangle = header.contour_triangles;
+        contour.first_triangle = first_triangle;
+        contour.blended = Blended(skin, *mesh, vertices);
         header.contour_triangles += triangles;
-        // contour.vert draws the two triangles of each of a triangle's three ribbons.
+        // contour.vert draws the two triangles of each of a triangle's three ribbons. With the
+        // experimental speedups contour_edges.comp adds the six vertices of each ribbon it lists,
+        // and the record's ribbons start at three slots per triangle before it.
+        const bool listed = Settings::Speedups();
         g_contour_commands[i] = {
-            .vertex_count = triangles * 18,
+            .vertex_count = listed ? 0 : triangles * 18,
             .instance_count = 1,
-            .first_vertex = 0,
+            .first_vertex = listed ? first_triangle * 18 : 0,
             .first_instance = i,
         };
     }
@@ -3331,6 +3348,44 @@ private:
         return address != 0;
     }
 
+    // The device address of an outlined skinned instance's blended vertices, from the job the
+    // frame writes for it the first time one of its outlines asks; 0 for a mesh without bones, and
+    // past the room, where the outlines blend their bones themselves.
+    u64 Blended(const Skin& skin, const Meshes::Mesh& mesh, u64 vertices) {
+        const u64 base = Deformers::BlendedAddress();
+        if (skin.bones == 0 || base == 0 || mesh.stride == 0) {
+            return 0;
+        }
+        KnownBlend& known = g_known_blends[((skin.stream ^ skin.palette) * 0x9e3779b97f4a7c15ull) >>
+                                           (64 - KnownBlendBits)];
+        if (known.skin == skin.stream && known.palette == skin.palette &&
+            known.frame == g_known_frame) {
+            return known.address;
+        }
+        const u32 count = std::min(mesh.vertex_bytes / mesh.stride, mesh.skin_bytes / 16);
+        u64 address = 0;
+        if (header.blend_jobs < Scene::MaxBlendJobs &&
+            count <= Scene::MaxBlendedVertices - header.blended_vertices) {
+            blend_jobs[header.blend_jobs++] = {
+                .vertices = vertices,
+                .skin = skin.stream,
+                .palette = skin.palette,
+                .bones = skin.bones,
+                .stride = mesh.stride,
+                .position = mesh.position,
+                .normal = mesh.normal,
+                .count = count,
+                .first = header.blended_vertices,
+            };
+            address = base + u64{header.blended_vertices} * Scene::BlendedVertexBytes;
+            header.blended_vertices += count;
+        } else {
+            header.dropped_blends++;
+        }
+        known = {skin.stream, skin.palette, g_known_frame, address};
+        return address;
+    }
+
     // The skin of an item whose shape is skinned, with the item's palette in the packet. False
     // when the item cannot be drawn.
     bool ReadSkin(VAddr item, VAddr shape, const Meshes::Mesh& mesh, Skin& skin) {
@@ -3409,6 +3464,7 @@ private:
     u8* palettes;
     u64 palettes_address;
     Scene::SkinJob* skin_jobs;
+    Scene::BlendJob* blend_jobs;
     Scene::SoftBodyJob* soft_body_jobs;
     Scene::Decal* decals;
     Scene::Material* materials;
@@ -4289,6 +4345,7 @@ void OnFrame(VAddr frame_graph, VAddr view) {
     if (g_known_frame == 0) {
         // The low word came round: the entries of 2^32 frames ago go.
         g_known_palettes.fill({});
+        g_known_blends.fill({});
     }
     Writer writer{packet, SceneRing::Address(packet), SceneRing::WritingRoom(), frame, start};
     WriteShadows(view, packet, writer);

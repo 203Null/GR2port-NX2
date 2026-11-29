@@ -12,21 +12,51 @@ layout(local_size_x = 64) in;
 
 layout(push_constant) uniform Constants {
     Contours scene_contours;
+#ifdef SPEEDUPS
+    // The meshes' 16-bit indices, the ribbons, room for each edge of the frame's triangles, and
+    // the records' draws.
+#else
     // The meshes' 16-bit indices, and the edge masks, a word for each of the frame's triangles.
+#endif
     Address indices;
+#ifdef SPEEDUPS
+    Address ribbons;
+    Address draws;
+#else
     Address masks;
+#endif
     uint records;
     uint triangles;
 };
 
+#ifdef SPEEDUPS
+// A ribbon's triangle within its record above bit 2 and its edge in bits 0 and 1.
+layout(buffer_reference, std430, buffer_reference_align = 4) buffer Ribbons {
+    uint ribbons[];
+#else
 layout(buffer_reference, std430, buffer_reference_align = 4) buffer Masks {
     uint masks[];
+#endif
 };
 
+#ifdef SPEEDUPS
+// The records' draws, four words each; the first is the vertex count.
+layout(buffer_reference, std430, buffer_reference_align = 4) buffer RibbonDraws {
+    uint words[];
+};
+
+#endif
 // The test of the game's G2_CH_Contour geometry program: the edges of each triangle that faces the
+#ifdef SPEEDUPS
+// eye that it shares with a triangle that does not, each a ribbon for contour.vert to draw. A
+// record's ribbons start at three slots per triangle before it, and its draw counts their six
+// vertices each. A thread is a triangle of the frame's outlines; it finds its record among the
+// records' first triangles.
+#else
 // eye that it shares with a triangle that does not, in bits 0 to 2 of the triangle's mask, for
 // contour.vert to draw their ribbons. A thread is a triangle of the frame's outlines; it finds its
 // record among the records' first triangles.
+#endif
 void main() {
     const uint triangle = gl_GlobalInvocationID.x;
     if (triangle >= triangles) {
@@ -64,5 +94,17 @@ void main() {
             }
         }
     }
+#ifdef SPEEDUPS
+    if (mask != 0u) {
+        uint slot = 3u * table.contours[record].first_triangle +
+                    atomicAdd(RibbonDraws(draws).words[4u * record], 6u * bitCount(mask)) / 6u;
+        for (uint e = 0u; e < 3u; e++) {
+            if ((mask >> e & 1u) != 0u) {
+                Ribbons(ribbons).ribbons[slot++] = local << 2u | e;
+            }
+        }
+    }
+#else
     Masks(masks).masks[triangle] = mask;
+#endif
 }

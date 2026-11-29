@@ -5,6 +5,7 @@
 
 #include <atomic>
 #include <source_location>
+#include <span>
 #include <string>
 
 #include "graphics/gr2port/device.h"
@@ -82,10 +83,12 @@ public:
     void Destroy(Buffer& buffer);
 
     /// A 2D image with layers layers of levels mip levels, and a view of all of it (an array view
-    /// when there are several layers).
+    /// when there are several layers). A mutable-format image names the formats of its views in
+    /// view_formats, which lets a driver keep it compressed.
     Image CreateImage(vk::Format format, vk::Extent2D extent, vk::ImageUsageFlags usage,
                       vk::ImageAspectFlags aspect, u32 layers = 1, u32 levels = 1,
                       vk::ImageCreateFlags flags = {},
+                      std::span<const vk::Format> view_formats = {},
                       std::source_location where = std::source_location::current());
     /// A 3D image of one mip level, and a 3D view of it.
     Image CreateVolume(vk::Format format, vk::Extent3D extent, vk::ImageUsageFlags usage,
