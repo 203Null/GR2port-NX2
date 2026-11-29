@@ -14,8 +14,11 @@ class Memory;
 
 // The GPU Crash Catcher's marks; with the catcher off nothing here runs. On a device with
 // VK_AMD_buffer_marker the GPU writes a number as it reaches each draw and dispatch the render
-// thread records and another as it finishes it, so a stall's lines and a lost device's report name
-// the calls the GPU did not finish.
+// thread records and another as it finishes it, each draw of a multi-draw apart, so a stall's lines
+// and a lost device's report name the calls the GPU did not finish. Each call keeps the state it
+// runs with, and the report shows the calls the GPU began in full: their push constants, bound
+// state and command, and the blocks and records their push constants point at, which the shaders'
+// SPIR-V describes.
 namespace Gr2Port::Catcher::Marks {
 
 /// With the device made, catcher on: the device's pipeline calls, and with buffer markers its

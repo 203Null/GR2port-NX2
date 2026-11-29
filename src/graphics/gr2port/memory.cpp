@@ -198,7 +198,8 @@ Buffer Memory::CreateBuffer(u64 size, vk::BufferUsageFlags usage, Placement plac
     }
     buffer.mapped = static_cast<u8*>(result.pMappedData);
     buffer.address = d.device.getBufferAddress({.buffer = buffer.buffer}, d.dispatch);
-    DeviceLost::AddBuffer(buffer.address, size, where);
+    DeviceLost::AddBuffer(buffer.address, size, where, buffer.mapped,
+                          reinterpret_cast<u64>(static_cast<VkBuffer>(buffer.buffer)));
     return buffer;
 }
 

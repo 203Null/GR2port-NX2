@@ -82,6 +82,8 @@ struct BufferNote {
     const char* file = "";
     u32 line = 0;
     u64 freed = 0;
+    const u8* mapped = nullptr;
+    u64 handle = 0;
 };
 
 // A live buffer's addresses.
@@ -656,14 +658,50 @@ void Start(const Device& device, Memory& memory, u32 frames_in_flight) {
              g_reason);
 }
 
-void AddBuffer(u64 address, u64 size, const std::source_location& where) {
+void AddBuffer(u64 address, u64 size, const std::source_location& where, const u8* mapped,
+               u64 handle) {
     if (address == 0) {
         return;
     }
     const std::scoped_lock lock{g_buffers_mutex};
-    g_buffers[address] = {
-        .address = address, .size = size, .file = where.file_name(), .line = where.line()};
+    g_buffers[address] = {.address = address,
+                          .size = size,
+                          .file = where.file_name(),
+                          .line = where.line(),
+                          .mapped = mapped,
+                          .handle = handle};
     g_ranges_stale = true;
+}
+
+std::string DescribeAddress(u64 address) {
+    const std::scoped_lock lock{g_buffers_mutex};
+    return Describe(address);
+}
+
+std::vector<u8> Read(u64 address, u64 bytes) {
+    const std::scoped_lock lock{g_buffers_mutex};
+    const auto after = g_buffers.upper_bound(address);
+    if (after == g_buffers.begin()) {
+        return {};
+    }
+    const BufferNote& note = std::prev(after)->second;
+    const u64 offset = address - note.address;
+    if (note.mapped == nullptr || offset >= note.size) {
+        return {};
+    }
+    std::vector<u8> copy(std::min(bytes, note.size - offset));
+    std::memcpy(copy.data(), note.mapped + offset, copy.size());
+    return copy;
+}
+
+std::pair<u64, u64> FindHandle(u64 handle) {
+    const std::scoped_lock lock{g_buffers_mutex};
+    for (const auto& [address, note] : g_buffers) {
+        if (handle != 0 && note.handle == handle) {
+            return {address, note.size};
+        }
+    }
+    return {0, 0};
 }
 
 void RemoveBuffer(u64 address) {

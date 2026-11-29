@@ -6,7 +6,10 @@
 #include <array>
 #include <filesystem>
 #include <source_location>
+#include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include "graphics/gr2port/device.h"
 
@@ -82,9 +85,22 @@ bool LastRunLost(const std::filesystem::path& path);
 /// GPU writes its passes into. frames_in_flight frames keep their packets until they are done.
 void Start(const Device& device, Memory& memory, u32 frames_in_flight);
 
-/// Any thread: a buffer the GPU reads by address exists from here on, or is freed.
-void AddBuffer(u64 address, u64 size, const std::source_location& where);
+/// Any thread: a buffer the GPU reads by address exists from here on, or is freed. mapped is the
+/// CPU's view of a host-visible one, and handle its VkBuffer.
+void AddBuffer(u64 address, u64 size, const std::source_location& where, const u8* mapped = nullptr,
+               u64 handle = 0);
 void RemoveBuffer(u64 address);
+
+/// Any thread, for a report: where address lies among the buffers, live and freed.
+std::string DescribeAddress(u64 address);
+
+/// Any thread, for a report: a copy of the bytes at address, up to the end of its buffer, when a
+/// live buffer the CPU sees holds it; else none.
+std::vector<u8> Read(u64 address, u64 bytes);
+
+/// Any thread, for a report: the address and size of the live buffer of a VkBuffer handle, or
+/// zeros.
+std::pair<u64, u64> FindHandle(u64 handle);
 
 /// Outside a rendering: records that the GPU reached the start of pass.
 void Mark(const Device& device, vk::CommandBuffer cmd, Pass pass);
