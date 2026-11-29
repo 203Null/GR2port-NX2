@@ -21,6 +21,14 @@ layout(location = 3) out vec4 vertex_color;
 layout(location = 4) out vec3 gradation;
 layout(location = 5) flat out uint draw_index;
 
+#ifdef SPEEDUPS
+// The elements of a vertex read whole (WholeVertexStride), or one at a time.
+#define VERTEX_ELEMENT(Whole, Load, element)                                                      \
+    (whole ? Whole(whole_vertex, element) : Load(vertices, stride, element))
+#else
+#define VERTEX_ELEMENT(Whole, Load, element) Load(vertices, stride, element)
+#endif
+
 // The game's G2_BG_Main vertex programs without their velocity: the view-space frame, the parallax
 // direction in the frame's tangent plane, and the colour the model's height blends to.
 void main() {
@@ -32,7 +40,13 @@ void main() {
     // material reads the first material's, which it does not use.
 #endif
     const Address vertices = draws.draws[gl_BaseInstance].vertices;
+#ifdef SPEEDUPS
+    const uint stride_bits = draws.draws[gl_BaseInstance].stride;
+    const uint stride = stride_bits & ~WholeVertexStride;
+    const bool whole = (stride_bits & WholeVertexStride) != 0u;
+#else
     const uint stride = draws.draws[gl_BaseInstance].stride;
+#endif
     const uint bones = draws.draws[gl_BaseInstance].bones;
     const Address skin = draws.draws[gl_BaseInstance].skin;
     const Address palette = draws.draws[gl_BaseInstance].palette;
@@ -57,7 +71,11 @@ void main() {
         return;
     }
 #ifdef SPEEDUPS
-    const vec3 unskinned = LoadPosition(vertices, stride, position_element);
+    WholeVertex whole_vertex;
+    if (whole) {
+        whole_vertex = LoadWholeVertex(vertices, stride);
+    }
+    const vec3 unskinned = VERTEX_ELEMENT(WholePosition, LoadPosition, position_element);
     // The position, the normal and the tangent take one blend of the bones.
     BlendedBones blended;
     if (bones != 0u) {
@@ -81,7 +99,7 @@ void main() {
     gl_Position = clip;
 
 #ifdef SPEEDUPS
-    const vec2 uv = LoadTexcoord(vertices, stride, texcoord_element);
+    const vec2 uv = VERTEX_ELEMENT(WholeTexcoord, LoadTexcoord, texcoord_element);
 #else
     const vec4 transform = draws.draws[gl_BaseInstance].texcoord_transform;
     const vec2 uv = LoadTexcoord(vertices, stride, draws.draws[gl_BaseInstance].texcoord);
@@ -97,7 +115,7 @@ void main() {
     tangent = vec4(0.0);
     vec3 model_normal = vec3(0.0);
     if ((normal_element >> 8) != 0u) {
-        vec3 n = LoadNormal(vertices, stride, normal_element);
+        vec3 n = VERTEX_ELEMENT(WholeNormal, LoadNormal, normal_element);
 #ifdef SPEEDUPS
         n = bones != 0u ? Turned(blended, n) : n;
 #else
@@ -107,7 +125,7 @@ void main() {
         normal = normalize(mat3(world_view) * n);
     }
     if ((normal_element >> 8) != 0u && (tangent_element >> 8) != 0u) {
-        const vec4 t = LoadTangent(vertices, stride, tangent_element);
+        const vec4 t = VERTEX_ELEMENT(WholeTangent, LoadTangent, tangent_element);
 #ifdef SPEEDUPS
         const vec3 turned = bones != 0u ? Turned(blended, t.xyz) : t.xyz;
 #else
@@ -122,8 +140,9 @@ void main() {
 #ifndef SPEEDUPS
     const uint color_element = draws.draws[gl_BaseInstance].vertex_color;
 #endif
-    vertex_color = (color_element >> 8) != 0u ? LoadVertexColor(vertices, stride, color_element)
-                                              : vec4(1.0);
+    vertex_color = (color_element >> 8) != 0u
+                       ? VERTEX_ELEMENT(WholeVertexColor, LoadVertexColor, color_element)
+                       : vec4(1.0);
     gradation = vec3(1.0);
 #ifdef SPEEDUPS
     const uint flags = material != 0u ? material_flags : 0u;

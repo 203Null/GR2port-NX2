@@ -855,7 +855,8 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {
             const u32 data_end =
                 valid_cloth ? map_offset + ((source.map_bytes + 3) & ~3u) : skin_end;
             // An element's read at the last vertex reaches up to its offset (at most 255 bytes)
-            // plus 16 bytes past it; the zeroed tail keeps such reads inside the buffer.
+            // plus 16 bytes past it, and world.vert's whole read of a vertex 32 bytes past its
+            // start (Scene::WholeVertexStride); the zeroed tail keeps such reads inside the buffer.
             constexpr u32 ElementTail = 272;
             const u32 vertex_region = data_end + ElementTail;
             const u64 bytes = u64{vertex_region} + source.index_bytes;

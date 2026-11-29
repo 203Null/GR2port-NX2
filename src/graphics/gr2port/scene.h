@@ -614,6 +614,11 @@ struct Draw {
     u32 material;
 };
 static_assert(sizeof(Draw) == 224);
+/// With the experimental speedups, the bit of a world Draw's stride that has world.vert read each
+/// vertex's first WholeVertexBytes at once: a draw of its mesh's own vertex data, whose buffer
+/// ends in a zeroed tail, in the layout of vertex.glsl's WholeVertex.
+inline constexpr u32 WholeVertexStride = 1u << 31;
+inline constexpr u32 WholeVertexBytes = 32;
 
 /// A static shadow caster, read by the vertex shader at gl_InstanceIndex.
 struct Caster {

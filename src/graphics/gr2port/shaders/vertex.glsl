@@ -163,6 +163,49 @@ vec4 LoadVertexColor(Address vertices, uint stride, uint element) {
 }
 
 #ifdef SPEEDUPS
+// A world draw's vertex whose stride has WholeVertexStride (Scene::WholeVertexStride), of the
+// layout the capture checked: an RGB32 FLOAT position at 0, the packed normal at 12, then from 16
+// the RG16 SINT texture coordinates, after an RGBA8 UNORM vertex colour when there is one, and
+// right after them the RGBA16 FLOAT tangent when there is one. Its first 32 bytes load from one
+// address, 16 at a time, and the elements decode as the Load functions decode them.
+const uint WholeVertexStride = 0x80000000u;
+
+struct WholeVertex {
+    uvec4 low;
+    uvec4 high;
+};
+
+WholeVertex LoadWholeVertex(Address vertices, uint stride) {
+    Words words = Words(AddressAt(vertices, VERTEX_INDEX * stride));
+    WholeVertex vertex;
+    vertex.low = uvec4(words.words[0], words.words[1], words.words[2], words.words[3]);
+    vertex.high = uvec4(words.words[4], words.words[5], words.words[6], words.words[7]);
+    return vertex;
+}
+
+vec3 WholePosition(WholeVertex vertex, uint position) {
+    return uintBitsToFloat(vertex.low.xyz);
+}
+
+vec3 WholeNormal(WholeVertex vertex, uint element) {
+    return UnpackNormal(vertex.low.w);
+}
+
+// The texture coordinates at 16, or at 20 after a vertex colour.
+vec2 WholeTexcoord(WholeVertex vertex, uint element) {
+    const uint word = (element & 0xffu) == 16u ? vertex.high.x : vertex.high.y;
+    return vec2(int(word << 16) >> 16, int(word) >> 16) / 1024.0;
+}
+
+vec4 WholeTangent(WholeVertex vertex, uint element) {
+    const uvec2 words = (element & 0xffu) == 20u ? vertex.high.yz : vertex.high.zw;
+    return vec4(unpackHalf2x16(words.x), unpackHalf2x16(words.y));
+}
+
+vec4 WholeVertexColor(WholeVertex vertex, uint element) {
+    return unpackUnorm4x8(vertex.high.x);
+}
+
 // A skinned direction: as SkinPosition, without the translation.
 #else
 // A skinned direction: as SkinPosition, without the translation. It keeps the bones' scale, which

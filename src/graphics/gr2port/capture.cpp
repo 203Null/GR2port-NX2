@@ -876,6 +876,23 @@ u32 DepthStep(float distance) {
     return std::min((bits >> 18) - (std::bit_cast<u32>(Nearest) >> 18), DepthSteps - 1);
 }
 
+// Whether world.vert can read a mesh's vertices whole (Scene::WholeVertexStride): an RGB32 FLOAT
+// position at 0, the packed normal at 12, then from 16 the RG16 SINT texture coordinates, after an
+// RGBA8 UNORM vertex colour when there is one, and right after them the RGBA16 FLOAT tangent when
+// there is one, all within the first Scene::WholeVertexBytes.
+bool WholeLayout(const Meshes::Mesh& mesh) {
+    constexpr auto element = [](u32 format, u32 offset) { return format << 8 | offset; };
+    const bool colored = (mesh.vertex_color >> 8) != 0;
+    const bool tangent = (mesh.tangent >> 8) != 0;
+    const u32 texcoord = colored ? 20 : 16;
+    const u32 end = texcoord + 4 + (tangent ? 8 : 0);
+    return mesh.position == element(3, 0) && mesh.normal == element(20, 12) &&
+           (!colored || mesh.vertex_color == element(16, 16)) &&
+           mesh.texcoord == element(12, texcoord) &&
+           (!tangent || mesh.tangent == element(7, texcoord + 4)) &&
+           end <= Scene::WholeVertexBytes && end <= mesh.stride;
+}
+
 // The least clip w of a box under the column-major matrix m: the view distance of its nearest
 // corner. The distance of the model's origin for a box without bounds.
 float BoxDistance(const float* m, const float* low, const float* high) {
@@ -1435,7 +1452,12 @@ public:
         std::memcpy(draw.color_scale, color_scale, sizeof(draw.color_scale));
         std::memcpy(draw.texcoord_transform, texcoord_transform, sizeof(draw.texcoord_transform));
         draw.vertices = vertices;
-        draw.stride = mesh->stride;
+        // With the experimental speedups, world.vert reads the vertices of a world draw of its
+        // mesh's own vertex data whole (Scene::WholeVertexStride).
+        const bool whole = Settings::Speedups() &&
+                           static_cast<u32>(list) <= static_cast<u32>(Scene::DrawList::Alpha) &&
+                           vertices == mesh->vertices && WholeLayout(*mesh);
+        draw.stride = mesh->stride | (whole ? Scene::WholeVertexStride : 0u);
         draw.position = mesh->position;
         draw.texcoord = mesh->texcoord;
         draw.texture = texture;
