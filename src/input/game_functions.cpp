@@ -51,7 +51,10 @@ constexpr Function Table[]{
      {"R2", "Flick the touch pad", "Flick the touch pad", "Flick the touch pad",
       "Flick the touch pad"},
      "",
-     "e"},
+     "lshift"},
+    // Keyboards have no stick to tilt partly: while Walk's key is held, the left stick goes half as
+    // far.
+    {"gr2_walk", "Walk (Hold)", Same("Tilt the left stick partly"), "", "lctrl"},
     {"gr2_lunar_style",
      "Lunar Style",
      {"Flick the touch pad up", "R2 until Lunar", "R2 + left stick up", "R2 + right stick up",
@@ -185,6 +188,49 @@ Uint32 SDLCALL CycleStep(void* data, SDL_TimerID, Uint32) {
     return TapMs;
 }
 
+// A key that Evade shares with Gravity Slide: held for SlideHoldMs it holds L2 until its release,
+// released sooner it evades, as a press of EvadeTapMs.
+constexpr u32 SlideHoldMs = 200;
+constexpr u32 EvadeTapMs = 80;
+std::mutex g_tap_mutex;
+u32 g_tap = 0;
+bool g_sliding = false;
+
+struct Tap {
+    GameController* controller;
+    u32 id;
+};
+
+void PressL2(GameController* controller, bool pressed) {
+    controller->Axis(Axis::TriggerLeft, pressed ? 255 : 0);
+    controller->Button(OrbisPadButtonDataOffset::L2, pressed);
+}
+
+Uint32 SDLCALL SlideStart(void* data, SDL_TimerID, Uint32) {
+    const std::unique_ptr<Tap> tap{static_cast<Tap*>(data)};
+    std::scoped_lock lock{g_tap_mutex};
+    if (g_tap == tap->id) {
+        g_sliding = true;
+        PressL2(tap->controller, true);
+    }
+    return 0;
+}
+
+Uint32 SDLCALL EvadeEnd(void* data, SDL_TimerID, Uint32) {
+    const std::unique_ptr<Tap> tap{static_cast<Tap*>(data)};
+    Evade(tap->controller, false, 0, 0);
+    return 0;
+}
+
+void AddTapTimer(u32 ms, SDL_TimerCallback callback, GameController* controller, u32 id) {
+    auto tap = std::make_unique<Tap>(controller, id);
+    if (SDL_AddTimer(ms, callback, tap.get()) != 0) {
+        tap.release();
+    } else {
+        LOG_ERROR(Input, "GR2port: no timer for the Evade and Gravity Slide key");
+    }
+}
+
 Uint32 SDLCALL ChordStep(void* data, SDL_TimerID, Uint32) {
     const std::unique_ptr<Chord> chord{static_cast<Chord*>(data)};
     std::scoped_lock lock{g_chord_mutex};
@@ -238,6 +284,20 @@ void Evade(GameController* controller, bool pressed, s16 left_x, s16 left_y) {
         direction = BUTTON_SWIPE_UP;
     }
     TriggerButtonSwipe(controller, direction);
+}
+
+void EvadeOrSlide(GameController* controller, bool pressed, s16 left_x, s16 left_y) {
+    std::scoped_lock lock{g_tap_mutex};
+    ++g_tap;
+    if (pressed) {
+        AddTapTimer(SlideHoldMs, SlideStart, controller, g_tap);
+    } else if (g_sliding) {
+        g_sliding = false;
+        PressL2(controller, false);
+    } else {
+        Evade(controller, true, left_x, left_y);
+        AddTapTimer(EvadeTapMs, EvadeEnd, controller, g_tap);
+    }
 }
 
 void ChangeStyle(GameController* controller, Style style, bool pressed, s16 left_y, s16 right_y) {

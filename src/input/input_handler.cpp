@@ -81,7 +81,8 @@ gr2_shift_gravity = rightbutton
 gr2_return_gravity = q
 gr2_gravity_slide = lshift
 
-gr2_evade = e
+gr2_evade = lshift
+gr2_walk = lctrl
 gr2_lunar_style = mousewheelup
 gr2_jupiter_style = mousewheeldown
 gr2_normal_style = middlebutton
@@ -268,6 +269,8 @@ std::filesystem::path GetInputConfigFile(const std::string& game_id) {
 }
 
 bool leftjoystick_halfmode = false, rightjoystick_halfmode = false;
+// GR2port: Evade's key is also Gravity Slide's, whose binding to L2 Evade's output then drives.
+static bool evade_slides = false;
 std::array<std::pair<int, int>, 4> leftjoystick_deadzone, rightjoystick_deadzone,
     lefttrigger_deadzone, righttrigger_deadzone;
 
@@ -960,6 +963,19 @@ void ParseInputConfig(const std::string game_id = "") {
         SetMouseToJoystick(2);
         SetMouseMode(MouseMode::Joystick);
     }
+    // GR2port: a key bound to both Evade and Gravity Slide evades when tapped and slides when held.
+    std::vector<InputBinding> evade_bindings;
+    for (const BindingConnection& c : connections) {
+        if (c.output->button == GR2_EVADE) {
+            evade_bindings.push_back(c.binding);
+        }
+    }
+    evade_slides = std::erase_if(connections, [&](const BindingConnection& c) {
+                       return c.output->axis == SDL_GAMEPAD_AXIS_LEFT_TRIGGER &&
+                              std::ranges::any_of(evade_bindings, [&](InputBinding& evade) {
+                                  return evade == c.binding;
+                              });
+                   }) != 0;
     std::sort(connections.begin(), connections.end());
     for (auto& c : connections) {
         LOG_DEBUG(Input, "Binding: {} : {}", c.output->ToString(), c.binding.ToString());
@@ -1244,9 +1260,9 @@ void ControllerOutput::FinalizeUpdate(u8 gamepad_index) {
             controller->SetMotionShake(new_button_state);
             break;
         case GR2_EVADE:
-            GameFunctions::Evade(controller, new_button_state,
-                                 OutputPosition(gamepad_index, SDL_GAMEPAD_AXIS_LEFTX),
-                                 OutputPosition(gamepad_index, SDL_GAMEPAD_AXIS_LEFTY));
+            (evade_slides ? GameFunctions::EvadeOrSlide : GameFunctions::Evade)(
+                controller, new_button_state, OutputPosition(gamepad_index, SDL_GAMEPAD_AXIS_LEFTX),
+                OutputPosition(gamepad_index, SDL_GAMEPAD_AXIS_LEFTY));
             break;
         case GR2_NORMAL_STYLE:
         case GR2_LUNAR_STYLE:

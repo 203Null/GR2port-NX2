@@ -173,6 +173,7 @@ const std::map<std::string, u32> string_to_cbutton_map = {
     {"motion_tilt_right", MOTION_TILT_RIGHT},
     {"motion_shake", MOTION_SHAKE},
     {"gr2_evade", GR2_EVADE},
+    {"gr2_walk", LEFTJOYSTICK_HALFMODE},
     {"gr2_normal_style", GR2_NORMAL_STYLE},
     {"gr2_lunar_style", GR2_LUNAR_STYLE},
     {"gr2_jupiter_style", GR2_JUPITER_STYLE},

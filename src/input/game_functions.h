@@ -62,6 +62,11 @@ void SetControlType(u32 type);
 /// picks the direction of a touch pad flick.
 void Evade(GameController* controller, bool pressed, s16 left_x, s16 left_y);
 
+/// Input handling, when the key that Evade shares with Gravity Slide goes down or up: a tap of it
+/// evades when it comes up, a hold slides until it comes up. The left stick's position at the
+/// release, -127 to 127, picks the direction of a touch pad flick.
+void EvadeOrSlide(GameController* controller, bool pressed, s16 left_x, s16 left_y);
+
 /// Input handling, when a style's key goes down or up. The sticks' vertical positions, -127 to
 /// 127, are where they go back to when a stick tilt ends.
 void ChangeStyle(GameController* controller, Style style, bool pressed, s16 left_y, s16 right_y);
