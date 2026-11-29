@@ -18,6 +18,7 @@
 #include "common/logging/log.h"
 #include "common/path_util.h"
 #include "core/emulator_settings.h"
+#include "core/file_format/npbind.h"
 #include "core/file_format/psf.h"
 #include "core/file_sys/fs.h"
 #include "core/file_sys/ifile.h"
@@ -54,6 +55,7 @@ constexpr std::array ExtractedFolders{"bin", "debug", "eaf", "font", "gcd", "gfx
 // One of them that the update's archives do not hold.
 constexpr std::string_view GameFolder = "xml";
 constexpr u64 PatchBase = 0x400000;
+constexpr std::string_view NpBind = "sce_sys/npbind.dat";
 
 constexpr std::string_view PkgNote =
     "If your game dump is in .pkg format, please extract it beforehand.";
@@ -175,6 +177,11 @@ std::string Say(std::string_view english, const Args&... args) {
 void Tell(const std::string& text) {
     LOG_ERROR(Loader, "GR2port: {}", text);
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Gravity Rush 2", text.c_str(), nullptr);
+}
+
+void Warn(const std::string& text) {
+    LOG_WARNING(Loader, "GR2port: {}", text);
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Gravity Rush 2", text.c_str(), nullptr);
 }
 
 // The title IDs of the regions the patches fit, from the patch file's own list.
@@ -434,6 +441,29 @@ std::vector<Dump> ListDumps(const std::filesystem::path& folder,
     return dumps;
 }
 
+// The game takes its trophy list's ID from npbind.dat, the update's over the game's. A missing or
+// unreadable one fails the game's trophy setup for the whole run, so the player is warned.
+void CheckTrophyIds(IBackend& game, IBackend* update, const std::string& game_name,
+                    const std::string& update_name) {
+    const auto holds = [](IBackend* files) {
+        return files != nullptr && files->Exists(NpBind) && !files->IsDirectory(NpBind);
+    };
+    IBackend* const files = holds(update) ? update : holds(&game) ? &game : nullptr;
+    if (files == nullptr) {
+        Warn(Say("No sce_sys\\npbind.dat found in:\n{}\n\nYou will not be able to earn trophies. "
+                 "Please dump the game and the update again.",
+                 update != nullptr ? update_name + '\n' + game_name : game_name));
+        return;
+    }
+    const std::optional<std::vector<u8>> bytes = files->ReadFile(NpBind);
+    NPBindFile npbind;
+    if (!bytes || !npbind.Load(std::span<const u8>{*bytes}) || npbind.GetNpCommIds().empty()) {
+        Warn(Say("sce_sys\\npbind.dat in {} is corrupted. You will not be able to earn trophies. "
+                 "Please dump the game and the update again.",
+                 files == update ? update_name : game_name));
+    }
+}
+
 // unusable holds the folders beside root and update_root named as dumps that hold no param.sfo.
 std::optional<Game> Check(const std::string& id, const std::optional<std::filesystem::path>& root,
                           const std::optional<std::filesystem::path>& update_root,
@@ -542,6 +572,7 @@ std::optional<Game> Check(const std::string& id, const std::optional<std::filesy
     LOG_INFO(Loader, "GR2port: Gravity Rush 2 v1.11 {} in {}, {}; update in {}", id,
              Common::FS::PathToUTF8String(*root), loose_files ? "loose files" : "archives",
              update_root ? Common::FS::PathToUTF8String(*update_root) : "the game's folder");
+    CheckTrophyIds(*game, update.get(), game_name, update_name);
     return Game{*root, loose_files};
 }
 

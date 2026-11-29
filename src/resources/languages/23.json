@@ -176,6 +176,8 @@
     "extracted folder": "rozbalená složka",
     "Bad dump: the game's four archives must all be .psarc files, or all be extracted to folders of the same names.\n{}": "Chybný dump: čtyři archivy hry musí být buď všechny soubory .psarc, nebo všechny rozbalené do složek se stejnými názvy.\n{}",
     "Bad dump: these game files differ from a good dump of Gravity Rush 2 with its 1.11 update. Please dump the game and the update again.\n{}": "Chybný dump: tyto soubory hry se liší od správného dumpu hry Gravity Rush 2 s aktualizací 1.11. Vytvořte dump hry i aktualizace znovu.\n{}",
+    "No sce_sys\\npbind.dat found in:\n{}\n\nYou will not be able to earn trophies. Please dump the game and the update again.": "Soubor sce_sys\\npbind.dat nebyl nalezen v:\n{}\n\nNebudete moci získávat trofeje. Vytvořte dump hry i aktualizace znovu.",
+    "sce_sys\\npbind.dat in {} is corrupted. You will not be able to earn trophies. Please dump the game and the update again.": "Soubor sce_sys\\npbind.dat v {} je poškozený. Nebudete moci získávat trofeje. Vytvořte dump hry i aktualizace znovu.",
     "Bad game files detected. Please re-dump your game.": "Byly zjištěny chybné soubory hry. Vytvořte dump hry znovu.",
     "Game Files": "Soubory hry",
     "Verify Game Files": "Ověřit soubory hry",

@@ -176,6 +176,8 @@
     "extracted folder": "‫مجلد مستخرج‬",
     "Bad dump: the game's four archives must all be .psarc files, or all be extracted to folders of the same names.\n{}": "‫نسخة غير صالحة: يجب أن تكون أرشيفات اللعبة الأربعة كلها ملفات .psarc، أو كلها مستخرجة إلى مجلدات بالأسماء نفسها.‬\n{}",
     "Bad dump: these game files differ from a good dump of Gravity Rush 2 with its 1.11 update. Please dump the game and the update again.\n{}": "‫نسخة غير صالحة: تختلف ملفات اللعبة هذه عن نسخة سليمة من Gravity Rush 2 مع تحديثها 1.11. يُرجى نسخ اللعبة والتحديث من جديد.‬\n{}",
+    "No sce_sys\\npbind.dat found in:\n{}\n\nYou will not be able to earn trophies. Please dump the game and the update again.": "‫لم يُعثر على sce_sys\\npbind.dat في:‬\n{}\n\n‫لن تتمكن من الحصول على الجوائز. يُرجى نسخ اللعبة والتحديث من جديد.‬",
+    "sce_sys\\npbind.dat in {} is corrupted. You will not be able to earn trophies. Please dump the game and the update again.": "‫ملف sce_sys\\npbind.dat في {} تالف. لن تتمكن من الحصول على الجوائز. يُرجى نسخ اللعبة والتحديث من جديد.‬",
     "Bad game files detected. Please re-dump your game.": "‫تم اكتشاف ملفات لعبة غير صالحة. يُرجى نسخ اللعبة من جديد.‬",
     "Game Files": "‫ملفات اللعبة‬",
     "Verify Game Files": "‫التحقق من ملفات اللعبة‬",

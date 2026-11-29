@@ -66,6 +66,8 @@
     "Your game files are corrupted: eboot.bin in {} is not the Gravity Rush 2 v1.11 eboot.bin that GR2port's patches fit.": "Os ficheiros do jogo estão corrompidos: o eboot.bin em {} não é o eboot.bin v1.11 do Gravity Rush 2 a que os patches do GR2port se aplicam.",
     "Bad dump: the game's four archives must all be .psarc files, or all be extracted to folders of the same names.\n{}": "Dump inválido: os quatro arquivos do jogo têm de ser todos ficheiros .psarc, ou estar todos extraídos em pastas com os mesmos nomes.\n{}",
     "Bad dump: these game files differ from a good dump of Gravity Rush 2 with its 1.11 update. Please dump the game and the update again.\n{}": "Dump inválido: estes ficheiros do jogo são diferentes dos de um dump correto de Gravity Rush 2 com a atualização 1.11. Volte a fazer o dump do jogo e da atualização.\n{}",
+    "No sce_sys\\npbind.dat found in:\n{}\n\nYou will not be able to earn trophies. Please dump the game and the update again.": "Nenhum sce_sys\\npbind.dat encontrado em:\n{}\n\nNão vai conseguir obter troféus. Volte a fazer o dump do jogo e da atualização.",
+    "sce_sys\\npbind.dat in {} is corrupted. You will not be able to earn trophies. Please dump the game and the update again.": "O ficheiro sce_sys\\npbind.dat em {} está corrompido. Não vai conseguir obter troféus. Volte a fazer o dump do jogo e da atualização.",
     "Bad game files detected. Please re-dump your game.": "Foram detetados ficheiros do jogo inválidos. Volte a fazer o dump do jogo.",
     "Game Files": "Ficheiros do jogo",
     "Verify Game Files": "Verificar ficheiros do jogo",

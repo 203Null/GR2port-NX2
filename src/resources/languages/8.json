@@ -176,6 +176,8 @@
     "extracted folder": "распакованная папка",
     "Bad dump: the game's four archives must all be .psarc files, or all be extracted to folders of the same names.\n{}": "Неверный дамп: четыре архива игры должны либо все быть файлами .psarc, либо все быть распакованы в папки с теми же именами.\n{}",
     "Bad dump: these game files differ from a good dump of Gravity Rush 2 with its 1.11 update. Please dump the game and the update again.\n{}": "Неверный дамп: эти файлы игры отличаются от правильного дампа Gravity Rush 2 с обновлением 1.11. Сделайте дамп игры и обновления заново.\n{}",
+    "No sce_sys\\npbind.dat found in:\n{}\n\nYou will not be able to earn trophies. Please dump the game and the update again.": "Файл sce_sys\\npbind.dat не найден в:\n{}\n\nВы не сможете получать призы. Сделайте дамп игры и обновления заново.",
+    "sce_sys\\npbind.dat in {} is corrupted. You will not be able to earn trophies. Please dump the game and the update again.": "Файл sce_sys\\npbind.dat в {} повреждён. Вы не сможете получать призы. Сделайте дамп игры и обновления заново.",
     "Bad game files detected. Please re-dump your game.": "Обнаружены неверные файлы игры. Сделайте дамп игры заново.",
     "Game Files": "Файлы игры",
     "Verify Game Files": "Проверить файлы игры",

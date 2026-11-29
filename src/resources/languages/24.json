@@ -176,6 +176,8 @@
     "extracted folder": "kicsomagolt mappa",
     "Bad dump: the game's four archives must all be .psarc files, or all be extracted to folders of the same names.\n{}": "Hibás dump: a játék négy archívumának vagy mind .psarc fájlnak kell lennie, vagy mindnek azonos nevű mappába kicsomagolva.\n{}",
     "Bad dump: these game files differ from a good dump of Gravity Rush 2 with its 1.11 update. Please dump the game and the update again.\n{}": "Hibás dump: ezek a játékfájlok eltérnek a Gravity Rush 2 és az 1.11-es frissítés hibátlan dumpjától. Készítsd el újra a játék és a frissítés dumpját.\n{}",
+    "No sce_sys\\npbind.dat found in:\n{}\n\nYou will not be able to earn trophies. Please dump the game and the update again.": "Nem található sce_sys\\npbind.dat itt:\n{}\n\nNem fogsz tudni trófeákat szerezni. Készítsd el újra a játék és a frissítés dumpját.",
+    "sce_sys\\npbind.dat in {} is corrupted. You will not be able to earn trophies. Please dump the game and the update again.": "A(z) {} mappában lévő sce_sys\\npbind.dat sérült. Nem fogsz tudni trófeákat szerezni. Készítsd el újra a játék és a frissítés dumpját.",
     "Bad game files detected. Please re-dump your game.": "Hibás játékfájlok észlelve. Készítsd el újra a játék dumpját.",
     "Game Files": "Játékfájlok",
     "Verify Game Files": "Játékfájlok ellenőrzése",

@@ -176,6 +176,8 @@
     "extracted folder": "utpakket mappe",
     "Bad dump: the game's four archives must all be .psarc files, or all be extracted to folders of the same names.\n{}": "Ugyldig dump: spillets fire arkiver må enten alle være .psarc-filer eller alle være pakket ut til mapper med samme navn.\n{}",
     "Bad dump: these game files differ from a good dump of Gravity Rush 2 with its 1.11 update. Please dump the game and the update again.\n{}": "Ugyldig dump: disse spillfilene avviker fra en korrekt dump av Gravity Rush 2 med oppdatering 1.11. Dump spillet og oppdateringen på nytt.\n{}",
+    "No sce_sys\\npbind.dat found in:\n{}\n\nYou will not be able to earn trophies. Please dump the game and the update again.": "Fant ingen sce_sys\\npbind.dat i:\n{}\n\nDu vil ikke kunne få trofeer. Dump spillet og oppdateringen på nytt.",
+    "sce_sys\\npbind.dat in {} is corrupted. You will not be able to earn trophies. Please dump the game and the update again.": "sce_sys\\npbind.dat i {} er skadet. Du vil ikke kunne få trofeer. Dump spillet og oppdateringen på nytt.",
     "Bad game files detected. Please re-dump your game.": "Ugyldige spillfiler oppdaget. Dump spillet på nytt.",
     "Game Files": "Spillfiler",
     "Verify Game Files": "Verifiser spillfiler",

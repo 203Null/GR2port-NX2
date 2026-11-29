@@ -176,6 +176,8 @@
     "extracted folder": "thư mục đã giải nén",
     "Bad dump: the game's four archives must all be .psarc files, or all be extracted to folders of the same names.\n{}": "Bản dump lỗi: bốn tệp nén của trò chơi phải đều là tệp .psarc, hoặc đều được giải nén vào các thư mục cùng tên.\n{}",
     "Bad dump: these game files differ from a good dump of Gravity Rush 2 with its 1.11 update. Please dump the game and the update again.\n{}": "Bản dump lỗi: các tệp trò chơi này khác với bản dump chuẩn của Gravity Rush 2 kèm bản cập nhật 1.11. Vui lòng dump lại trò chơi và bản cập nhật.\n{}",
+    "No sce_sys\\npbind.dat found in:\n{}\n\nYou will not be able to earn trophies. Please dump the game and the update again.": "Không tìm thấy sce_sys\\npbind.dat trong:\n{}\n\nBạn sẽ không thể nhận cúp. Vui lòng dump lại trò chơi và bản cập nhật.",
+    "sce_sys\\npbind.dat in {} is corrupted. You will not be able to earn trophies. Please dump the game and the update again.": "Tệp sce_sys\\npbind.dat trong {} đã hỏng. Bạn sẽ không thể nhận cúp. Vui lòng dump lại trò chơi và bản cập nhật.",
     "Bad game files detected. Please re-dump your game.": "Phát hiện tệp trò chơi bị lỗi. Vui lòng dump lại trò chơi.",
     "Game Files": "Tệp trò chơi",
     "Verify Game Files": "Kiểm tra tệp trò chơi",

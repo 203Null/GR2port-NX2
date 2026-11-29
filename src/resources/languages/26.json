@@ -176,6 +176,8 @@
     "extracted folder": "dosar extras",
     "Bad dump: the game's four archives must all be .psarc files, or all be extracted to folders of the same names.\n{}": "Dump greșit: cele patru arhive ale jocului trebuie să fie toate fișiere .psarc sau toate extrase în dosare cu aceleași nume.\n{}",
     "Bad dump: these game files differ from a good dump of Gravity Rush 2 with its 1.11 update. Please dump the game and the update again.\n{}": "Dump greșit: aceste fișiere ale jocului diferă de un dump corect al Gravity Rush 2 cu actualizarea 1.11. Faceți din nou dump-ul jocului și al actualizării.\n{}",
+    "No sce_sys\\npbind.dat found in:\n{}\n\nYou will not be able to earn trophies. Please dump the game and the update again.": "Nu s-a găsit sce_sys\\npbind.dat în:\n{}\n\nNu veți putea obține trofee. Faceți din nou dump-ul jocului și al actualizării.",
+    "sce_sys\\npbind.dat in {} is corrupted. You will not be able to earn trophies. Please dump the game and the update again.": "Fișierul sce_sys\\npbind.dat din {} este corupt. Nu veți putea obține trofee. Faceți din nou dump-ul jocului și al actualizării.",
     "Bad game files detected. Please re-dump your game.": "Au fost detectate fișiere ale jocului greșite. Faceți din nou dump-ul jocului.",
     "Game Files": "Fișierele jocului",
     "Verify Game Files": "Verifică fișierele jocului",

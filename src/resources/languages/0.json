@@ -176,6 +176,8 @@
     "extracted folder": "展開済みフォルダー",
     "Bad dump: the game's four archives must all be .psarc files, or all be extracted to folders of the same names.\n{}": "ダンプが正しくありません。ゲームの4つのアーカイブは、すべて.psarcファイルのままか、すべて同じ名前のフォルダーに展開されている必要があります。\n{}",
     "Bad dump: these game files differ from a good dump of Gravity Rush 2 with its 1.11 update. Please dump the game and the update again.\n{}": "ダンプが正しくありません。これらのゲームファイルは、アップデート1.11を適用したGravity Rush 2の正しいダンプと異なります。ゲームとアップデートをもう一度ダンプしてください。\n{}",
+    "No sce_sys\\npbind.dat found in:\n{}\n\nYou will not be able to earn trophies. Please dump the game and the update again.": "次の場所にsce_sys\\npbind.datが見つかりません：\n{}\n\nトロフィーを獲得できません。ゲームとアップデートをもう一度ダンプしてください。",
+    "sce_sys\\npbind.dat in {} is corrupted. You will not be able to earn trophies. Please dump the game and the update again.": "{}のsce_sys\\npbind.datが破損しています。トロフィーを獲得できません。ゲームとアップデートをもう一度ダンプしてください。",
     "Bad game files detected. Please re-dump your game.": "不正なゲームファイルが検出されました。ゲームをもう一度ダンプしてください。",
     "Game Files": "ゲームファイル",
     "Verify Game Files": "ゲームファイルを検証",

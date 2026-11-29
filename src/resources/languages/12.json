@@ -176,6 +176,8 @@
     "extracted folder": "purettu kansio",
     "Bad dump: the game's four archives must all be .psarc files, or all be extracted to folders of the same names.\n{}": "Virheellinen vedos: pelin neljän arkiston on oltava joko kaikki .psarc-tiedostoja tai kaikki purettu samannimisiin kansioihin.\n{}",
     "Bad dump: these game files differ from a good dump of Gravity Rush 2 with its 1.11 update. Please dump the game and the update again.\n{}": "Virheellinen vedos: nämä pelitiedostot poikkeavat Gravity Rush 2:n ja sen päivityksen 1.11 kunnollisesta vedoksesta. Tee pelistä ja päivityksestä uusi vedos.\n{}",
+    "No sce_sys\\npbind.dat found in:\n{}\n\nYou will not be able to earn trophies. Please dump the game and the update again.": "Tiedostoa sce_sys\\npbind.dat ei löytynyt:\n{}\n\nEt voi ansaita trophyja. Tee pelistä ja päivityksestä uusi vedos.",
+    "sce_sys\\npbind.dat in {} is corrupted. You will not be able to earn trophies. Please dump the game and the update again.": "Kohteen {} sce_sys\\npbind.dat on vioittunut. Et voi ansaita trophyja. Tee pelistä ja päivityksestä uusi vedos.",
     "Bad game files detected. Please re-dump your game.": "Virheellisiä pelitiedostoja havaittu. Tee pelistä uusi vedos.",
     "Game Files": "Pelitiedostot",
     "Verify Game Files": "Tarkista pelitiedostot",

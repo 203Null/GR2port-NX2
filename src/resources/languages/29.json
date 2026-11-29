@@ -176,6 +176,8 @@
     "extracted folder": "folder hasil ekstrak",
     "Bad dump: the game's four archives must all be .psarc files, or all be extracted to folders of the same names.\n{}": "Dump salah: keempat arsip game harus semuanya berupa file .psarc, atau semuanya diekstrak ke folder dengan nama yang sama.\n{}",
     "Bad dump: these game files differ from a good dump of Gravity Rush 2 with its 1.11 update. Please dump the game and the update again.\n{}": "Dump salah: file game ini berbeda dari dump yang benar untuk Gravity Rush 2 dengan pembaruan 1.11. Silakan dump ulang game dan pembaruannya.\n{}",
+    "No sce_sys\\npbind.dat found in:\n{}\n\nYou will not be able to earn trophies. Please dump the game and the update again.": "sce_sys\\npbind.dat tidak ditemukan di:\n{}\n\nAnda tidak akan bisa mendapatkan trofi. Silakan dump ulang game dan pembaruannya.",
+    "sce_sys\\npbind.dat in {} is corrupted. You will not be able to earn trophies. Please dump the game and the update again.": "File sce_sys\\npbind.dat di {} rusak. Anda tidak akan bisa mendapatkan trofi. Silakan dump ulang game dan pembaruannya.",
     "Bad game files detected. Please re-dump your game.": "Terdeteksi file game yang salah. Silakan dump ulang game.",
     "Game Files": "File Game",
     "Verify Game Files": "Verifikasi File Game",
