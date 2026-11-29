@@ -1,0 +1,87 @@
+// SPDX-FileCopyrightText: Copyright 2026 GR2port
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_samplerless_texture_functions : require
+#extension GL_EXT_shader_image_load_formatted : require
+
+// FSR 3.1's accumulate pass, AMD's ffx_fsr3upscaler_accumulate_pass.glsl of FidelityFX SDK 1.1.4
+// with the options AMD builds its permutation for low-resolution motion vectors and inverted depth
+// with (FP32, reference Lanczos), the one the upscaler's contexts take in its place. Built with
+// SRGB, it writes the output colour as the picture's encode pass does on Turnip: AMD's output in
+// the 16-bit floats an Adreno stores, encoded to sRGB in an R8G8B8A8_UNORM image.
+
+#define FFX_GPU 1
+#define FFX_GLSL 1
+#define FFX_FSR3UPSCALER_OPTION_UPSAMPLE_SAMPLERS_USE_DATA_HALF 0
+#define FFX_FSR3UPSCALER_OPTION_ACCUMULATE_SAMPLERS_USE_DATA_HALF 0
+#define FFX_FSR3UPSCALER_OPTION_REPROJECT_SAMPLERS_USE_DATA_HALF 1
+#define FFX_FSR3UPSCALER_OPTION_POSTPROCESSLOCKSTATUS_SAMPLERS_USE_DATA_HALF 0
+#define FFX_FSR3UPSCALER_OPTION_UPSAMPLE_USE_LANCZOS_TYPE 2
+#define FFX_FSR3UPSCALER_OPTION_REPROJECT_USE_LANCZOS_TYPE 0
+#define FFX_FSR3UPSCALER_OPTION_HDR_COLOR_INPUT 0
+#define FFX_FSR3UPSCALER_OPTION_LOW_RESOLUTION_MOTION_VECTORS 1
+#define FFX_FSR3UPSCALER_OPTION_JITTERED_MOTION_VECTORS 0
+#define FFX_FSR3UPSCALER_OPTION_INVERTED_DEPTH 1
+#define FFX_FSR3UPSCALER_OPTION_APPLY_SHARPENING 0
+
+#define FSR3UPSCALER_BIND_SRV_INPUT_EXPOSURE 0
+#define FSR3UPSCALER_BIND_SRV_DILATED_REACTIVE_MASKS 1
+#define FSR3UPSCALER_BIND_SRV_DILATED_MOTION_VECTORS 2
+#define FSR3UPSCALER_BIND_SRV_INTERNAL_UPSCALED 3
+#define FSR3UPSCALER_BIND_SRV_LANCZOS_LUT 4
+#define FSR3UPSCALER_BIND_SRV_FARTHEST_DEPTH_MIP1 5
+#define FSR3UPSCALER_BIND_SRV_CURRENT_LUMA 6
+#define FSR3UPSCALER_BIND_SRV_LUMA_INSTABILITY 7
+#define FSR3UPSCALER_BIND_SRV_INPUT_COLOR 8
+#define FSR3UPSCALER_BIND_UAV_INTERNAL_UPSCALED 9
+#ifndef SRGB
+#define FSR3UPSCALER_BIND_UAV_UPSCALED_OUTPUT 10
+#endif
+#define FSR3UPSCALER_BIND_UAV_NEW_LOCKS 11
+#define FSR3UPSCALER_BIND_CB_FSR3UPSCALER 12
+
+#include "fsr3upscaler/ffx_fsr3upscaler_callbacks_glsl.h"
+
+#ifdef SRGB
+layout(set = 0, binding = 10, rgba8) writeonly uniform image2D rw_upscaled_output;
+
+// The encode pass's sRGB: 12.92 x below 0.0031308, else 1.055 x^(1/2.4) - 0.055.
+float Encode(float x) {
+    const float curve = uintBitsToFloat(0x3f870a3du) *
+                            exp2(uintBitsToFloat(0x3ed55555u) * log2(max(0.0, x))) +
+                        uintBitsToFloat(0xbd6147aeu);
+    return uintBitsToFloat(0x3b4d2e1cu) > x ? uintBitsToFloat(0x414eb852u) * x : curve;
+}
+
+// x rounded toward zero to a 16-bit float, as an Adreno stores floats in an R16G16B16A16_SFLOAT
+// image.
+float Half(float x) {
+    const float a = abs(x);
+    if (a < uintBitsToFloat(0x38800000u)) {
+        return trunc(x * 16777216.0) * (1.0 / 16777216.0);
+    }
+    if (a >= 65504.0 && a <= uintBitsToFloat(0x7f7fffffu)) {
+        return sign(x) * 65504.0;
+    }
+    return uintBitsToFloat(floatBitsToUint(x) & 0xffffe000u);
+}
+
+void StoreUpscaledOutput(FfxInt32x2 iPxPos, FfxFloat32x3 fColor) {
+    imageStore(rw_upscaled_output, iPxPos,
+               vec4(Encode(Half(fColor.r)), Encode(Half(fColor.g)), Encode(Half(fColor.b)), 1.0));
+}
+#endif
+
+#include "fsr3upscaler/ffx_fsr3upscaler_common.h"
+#include "fsr3upscaler/ffx_fsr3upscaler_sample.h"
+#include "fsr3upscaler/ffx_fsr3upscaler_upsample.h"
+#include "fsr3upscaler/ffx_fsr3upscaler_reproject.h"
+#include "fsr3upscaler/ffx_fsr3upscaler_accumulate.h"
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+void main() {
+    Accumulate(FfxInt32x2(gl_GlobalInvocationID.xy));
+}

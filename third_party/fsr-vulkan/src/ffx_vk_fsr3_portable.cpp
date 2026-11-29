@@ -22,8 +22,10 @@
 #include <FidelityFX/host/ffx_opticalflow.h>
 #endif
 
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <cwchar>
 #include <limits>
 #include <mutex>
@@ -52,12 +54,51 @@ struct OwnedImage {
     const wchar_t* name = nullptr;
 };
 
+/* The module ffxVkPortableSetFsr3PassModule gives a pass of one permutation. */
+struct PassModule {
+    uint32_t pass = 0;
+    uint32_t permutation = 0;
+    const uint32_t* words = nullptr;
+    size_t wordCount = 0;
+};
+
+PassModule passModule{};
+
 struct BackendCreateTracker {
     FfxCreateBackendContextFunc original = nullptr;
     bool created = false;
+    FfxGetPermutationBlobByIndexFunc originalBlob = nullptr;
+    PassModule module{};
+    bool moduleUsed = false;
 };
 
 thread_local BackendCreateTracker* activeBackendCreateTracker = nullptr;
+
+/* An upscale context builds its pipelines while it is created, so the tracker sees every blob. */
+static FfxErrorCode trackedGetPermutationBlob(
+    FfxEffect effect,
+    FfxPass pass,
+    FfxBindStage stage,
+    uint32_t permutation,
+    FfxShaderBlob* blob)
+{
+    BackendCreateTracker* tracker = activeBackendCreateTracker;
+    if (tracker == nullptr || tracker->originalBlob == nullptr)
+        return static_cast<FfxErrorCode>(FFX_ERROR_INCOMPLETE_INTERFACE);
+    const FfxErrorCode result = tracker->originalBlob(effect, pass, stage, permutation, blob);
+    const PassModule& module = tracker->module;
+    if (result != FFX_OK || module.words == nullptr || effect != FFX_EFFECT_FSR3UPSCALER ||
+        pass != module.pass || permutation != module.permutation)
+        return result;
+    /* The blob's fields are const: they are written as the SDK writes the blob, with memcpy. */
+    const uint8_t* data = reinterpret_cast<const uint8_t*>(module.words);
+    const uint32_t size = static_cast<uint32_t>(module.wordCount * sizeof(uint32_t));
+    unsigned char* bytes = reinterpret_cast<unsigned char*>(blob);
+    std::memcpy(bytes + offsetof(FfxShaderBlob, data), &data, sizeof(data));
+    std::memcpy(bytes + offsetof(FfxShaderBlob, size), &size, sizeof(size));
+    tracker->moduleUsed = true;
+    return result;
+}
 
 static FfxErrorCode trackedCreateBackendContext(
     FfxInterface* backendInterface,
@@ -415,7 +456,23 @@ struct FfxVkPortableUpscaleContext {
     OwnedImage dilatedMotionVectors{};
     OwnedImage reconstructedPreviousDepth{};
     std::mutex mutex;
+    /* Whether pass modulePass is built from the module ffxVkPortableSetFsr3PassModule gave. */
+    bool moduleUsed = false;
+    uint32_t modulePass = 0;
 };
+
+extern "C" void ffxVkPortableSetFsr3PassModule(uint32_t pass, uint32_t permutation,
+                                               const uint32_t* words, size_t wordCount)
+{
+    passModule = {pass, permutation, words, words != nullptr ? wordCount : 0u};
+}
+
+extern "C" VkBool32 ffxVkPortableUpscaleContextUsesPassModule(
+    const FfxVkPortableUpscaleContext* context, uint32_t pass)
+{
+    return context != nullptr && context->moduleUsed && context->modulePass == pass ? VK_TRUE
+                                                                                   : VK_FALSE;
+}
 
 extern "C" FfxVkPortableResult ffxVkPortableUpscaleContextCreate(
     const FfxVkPortableDeviceInfo* deviceInfo,
@@ -503,8 +560,10 @@ extern "C" FfxVkPortableResult ffxVkPortableUpscaleContextCreate(
     description.fpMessage = (createInfo->flags & FFX_VK_PORTABLE_CONTEXT_DEBUG_CHECKING)
         ? ffxMessage
         : nullptr;
-    BackendCreateTracker createTracker{backend.fpCreateBackendContext, false};
+    BackendCreateTracker createTracker{backend.fpCreateBackendContext, false,
+                                       backend.fpGetPermutationBlobByIndex, passModule, false};
     backend.fpCreateBackendContext = trackedCreateBackendContext;
+    backend.fpGetPermutationBlobByIndex = trackedGetPermutationBlob;
     description.backendInterface = backend;
 
     activeBackendCreateTracker = &createTracker;
@@ -518,6 +577,8 @@ extern "C" FfxVkPortableResult ffxVkPortableUpscaleContextCreate(
         return fromFfxResult(ffxResult);
     }
     result->ffxContextCreated = true;
+    result->moduleUsed = createTracker.moduleUsed;
+    result->modulePass = createTracker.module.pass;
 
     FfxFsr3UpscalerSharedResourceDescriptions shared{};
     ffxResult = ffxFsr3UpscalerGetSharedResourceDescriptions(&result->ffxContext, &shared);

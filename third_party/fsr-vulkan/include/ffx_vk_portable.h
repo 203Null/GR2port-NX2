@@ -297,6 +297,17 @@ uint64_t ffxVkPortableValidateUpscaleDispatchInfo(
     const FfxVkPortableUpscaleCreateInfo* createInfo,
     const FfxVkPortableUpscaleDispatchInfo* dispatchInfo);
 
+/* Upscale contexts created afterwards build FSR 3.1 pass `pass` (an FfxFsr3UpscalerPass: 6 is
+ * accumulate) from the SPIR-V module in words where AMD's module would be the one of permutation
+ * `permutation` (FSR3UPSCALER_SHADER_PERMUTATION_* flags). The module binds a subset of what AMD's
+ * module binds, and its words outlive those contexts. Null words give every pass AMD's modules. */
+void ffxVkPortableSetFsr3PassModule(uint32_t pass, uint32_t permutation, const uint32_t* words,
+                                    size_t wordCount);
+
+/* Whether context builds pass `pass` from the module ffxVkPortableSetFsr3PassModule gave. */
+VkBool32 ffxVkPortableUpscaleContextUsesPassModule(const FfxVkPortableUpscaleContext* context,
+                                                   uint32_t pass);
+
 /*
  * Create the native Vulkan FSR 3.1.4 upscaler implementation.
  *

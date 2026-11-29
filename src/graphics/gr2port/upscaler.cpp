@@ -25,6 +25,7 @@
 #include "graphics/gr2_fsr3/dlss_ngx.h"
 #include "graphics/gr2_fsr3/fsr4_assets.h"
 #include "graphics/gr2_fsr3/fsr4_lite_bridge.h"
+#include "graphics/gr2_fsr3/shaders/fsr3_accumulate_srgb_comp.h"
 #include "graphics/gr2_fsr3/shaders/fsr4_inputs_comp.h"
 #include "graphics/gr2_fsr3/shaders/fsr4_main_1080_pass0_comp.h"
 #include "graphics/gr2_fsr3/shaders/fsr4_main_1080_pass2_comp.h"
@@ -56,6 +57,8 @@ using Clock = std::chrono::steady_clock;
 // Each upscaler writes its picture in the toned colour's format, which compute shaders then
 // encode.
 constexpr vk::Format OutputFormat = vk::Format::eR16G16B16A16Sfloat;
+// The picture's format, in which FSR 3.1 writes it when it encodes the picture itself.
+constexpr vk::Format PictureFormat = vk::Format::eR8G8B8A8Unorm;
 // FSR 4, DLSS and XeSS read copies of the inputs in these formats.
 constexpr vk::Format InputColorFormat = vk::Format::eR16G16B16A16Sfloat;
 constexpr vk::Format InputMotionFormat = vk::Format::eR16G16Sfloat;
@@ -167,6 +170,10 @@ bool g_failed_logged = false;
 
 // FSR 3.1.
 FfxVkPortableUpscaleContext* g_fsr3 = nullptr;
+// Whether FSR 3.1's accumulate pass is GR2port's, which can write the picture's sRGB, and whether
+// it does: the encode pass then does not run.
+bool g_fsr3_can_encode = false;
+bool g_fsr3_encodes = false;
 // What the context was made with, which each dispatch is checked against.
 FfxVkPortableUpscaleCreateInfo g_fsr3_create{};
 u64 g_fsr3_logged_issues = 0;
@@ -335,6 +342,8 @@ void FreeContexts() {
         ffxVkPortableUpscaleContextDestroy(g_fsr3);
         g_fsr3 = nullptr;
     }
+    g_fsr3_can_encode = false;
+    g_fsr3_encodes = false;
     if (g_fsr4 != nullptr) {
         Gr2Fsr4Destroy(g_fsr4);
         g_fsr4 = nullptr;
@@ -382,6 +391,16 @@ bool CreateFsr3(vk::Extent2D render, vk::Extent2D output) {
         .maxRenderSize = {render.width, render.height},
         .maxOutputSize = {output.width, output.height},
     };
+    // On Turnip the accumulate pass is GR2port's, which writes the picture's sRGB. It is built as
+    // AMD's permutation for low-resolution motion vectors and inverted depth
+    // (FSR3UPSCALER_SHADER_PERMUTATION_LOW_RES_MOTION_VECTORS | _DEPTH_INVERTED), FP32 with
+    // reference Lanczos, and rounds AMD's output to 16-bit floats as an Adreno stores them.
+    constexpr u32 AccumulatePass = 6;
+    constexpr u32 AccumulatePermutation = (1u << 2) | (1u << 4);
+    const bool turnip = g_device->driver_id == vk::DriverId::eMesaTurnip;
+    ffxVkPortableSetFsr3PassModule(AccumulatePass, AccumulatePermutation,
+                                   turnip ? FSR3_ACCUMULATE_SRGB_COMP : nullptr,
+                                   turnip ? std::size(FSR3_ACCUMULATE_SRGB_COMP) : 0);
     const FfxVkPortableResult result =
         ffxVkPortableUpscaleContextCreate(&device_info, &g_fsr3_create, &g_fsr3);
     if (result != FFX_VK_PORTABLE_OK) {
@@ -389,6 +408,8 @@ bool CreateFsr3(vk::Extent2D render, vk::Extent2D output) {
         TurnOff(fmt::format("the FSR 3.1 context was not made ({})", static_cast<s32>(result)));
         return false;
     }
+    g_fsr3_can_encode = ffxVkPortableUpscaleContextUsesPassModule(g_fsr3, AccumulatePass);
+    g_fsr3_encodes = g_fsr3_can_encode && !g_sharpened;
     g_fsr3_logged_issues = 0;
     return true;
 }
@@ -928,7 +949,7 @@ void ReadCamera(const u8* packet) {
     g_camera_seen = true;
 }
 
-void RecordFsr3(vk::CommandBuffer cmd) {
+void RecordFsr3(vk::CommandBuffer cmd, vk::Image picture) {
     constexpr auto Depth = vk::ImageAspectFlagBits::eDepth;
     const FfxVkPortableUpscaleDispatchInfo info{
         .structSize = sizeof(FfxVkPortableUpscaleDispatchInfo),
@@ -946,7 +967,13 @@ void RecordFsr3(vk::CommandBuffer cmd) {
         .exposure = {.structSize = sizeof(FfxVkPortableImage)},
         .reactiveMask = {.structSize = sizeof(FfxVkPortableImage)},
         .transparencyAndCompositionMask = {.structSize = sizeof(FfxVkPortableImage)},
-        .output = PortableImage(g_output.image, OutputFormat, g_output_extent,
+        .output =
+            g_fsr3_encodes
+                ? PortableImage(picture, PictureFormat, g_output_extent,
+                                vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eSampled,
+                                vk::ImageAspectFlagBits::eColor,
+                                FFX_VK_PORTABLE_RESOURCE_STATE_UNORDERED_ACCESS)
+                : PortableImage(g_output.image, OutputFormat, g_output_extent,
                                 vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eSampled,
                                 vk::ImageAspectFlagBits::eColor,
                                 FFX_VK_PORTABLE_RESOURCE_STATE_UNORDERED_ACCESS),
@@ -1529,7 +1556,7 @@ bool Record(vk::CommandBuffer cmd, vk::Image picture, vk::ImageView picture_view
                  vk::AccessFlagBits2::eShaderStorageWrite | Cleared);
     switch (g_upscaler) {
     case Settings::Upscaler::Fsr3:
-        RecordFsr3(cmd);
+        RecordFsr3(cmd, picture);
         break;
     case Settings::Upscaler::Fsr4:
         if (!g_fsr4_reads_scene) {
@@ -1559,11 +1586,13 @@ bool Record(vk::CommandBuffer cmd, vk::Image picture, vk::ImageView picture_view
     ImageBarrier(*g_device, cmd, g_output.image, vk::ImageLayout::eGeneral,
                  vk::ImageLayout::eGeneral, Compute, vk::AccessFlagBits2::eShaderStorageWrite,
                  Compute, vk::AccessFlagBits2::eShaderSampledRead);
-    return g_upscaler == Settings::Upscaler::Fsr4 && g_fsr4_encodes;
+    return (g_upscaler == Settings::Upscaler::Fsr4 && g_fsr4_encodes) ||
+           (g_upscaler == Settings::Upscaler::Fsr3 && g_fsr3_encodes);
 }
 
 bool SetSharpened(bool sharpened) {
-    const bool remake = g_fsr4 != nullptr && g_fsr4_can_encode && g_fsr4_encodes == sharpened;
+    const bool remake = (g_fsr4 != nullptr && g_fsr4_can_encode && g_fsr4_encodes == sharpened) ||
+                        (g_fsr3 != nullptr && g_fsr3_can_encode && g_fsr3_encodes == sharpened);
     g_sharpened = sharpened;
     g_remake = g_remake || remake;
     return remake;

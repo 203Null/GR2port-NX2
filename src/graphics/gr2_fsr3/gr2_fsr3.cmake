@@ -202,6 +202,7 @@ if (ENABLE_GR2_FSR3)
             OUTPUT ${HEADER_FILE}
             COMMAND ${CMAKE_COMMAND} -E make_directory ${GR2_FSR3_SHADER_DIR}
             COMMAND ${GR2_FSR3_GLSLANG} --target-env vulkan1.3 ${DEFINES}
+                    -I${GR2_FFX_SDK}/include/FidelityFX/gpu
                     -o ${HEADER_FILE} --vn ${SYMBOL} --depfile ${DEPFILE}
                     ${GR2_FSR3_DIR}/shaders/${FILENAME}
             COMMAND ${CMAKE_COMMAND} "-DHEADER_FILE=${HEADER_FILE}" -P ${GR2_FSR3_HEADER_SCRIPT}
@@ -214,6 +215,8 @@ if (ENABLE_GR2_FSR3)
         set(GR2_FSR3_SHADER_HEADERS ${GR2_FSR3_SHADER_HEADERS} ${HEADER_FILE} PARENT_SCOPE)
     endfunction()
     gr2_fsr3_add_shader(fsr4_inputs.comp fsr4_inputs_comp)
+    # FSR 3.1's accumulate pass that writes the picture's sRGB.
+    gr2_fsr3_add_shader(fsr3_accumulate.comp fsr3_accumulate_srgb_comp SRGB)
     gr2_fsr3_add_shader(fsr4_main_1080_pass0.comp fsr4_main_1080_pass0_comp)
     gr2_fsr3_add_shader(fsr4_main_1080_pass2.comp fsr4_main_1080_pass2_comp)
     gr2_fsr3_add_shader(fsr4_main_1080_pass5.comp fsr4_main_1080_pass5_comp)
