@@ -1,0 +1,33 @@
+// SPDX-FileCopyrightText: Copyright 2026 GR2port
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+package io.github.junminlee2004.gr2port;
+
+import android.system.ErrnoException;
+import android.system.Os;
+import android.util.Log;
+import org.libsdl.app.SDLActivity;
+
+// SDL's activity, which starts GR2port at libmain.so's SDL_main.
+public class GR2portActivity extends SDLActivity {
+    // SDL3 is linked into libmain.so, so that is the one library to load.
+    @Override
+    protected String[] getLibraries() {
+        return new String[] {"main"};
+    }
+
+    // GR2port's folders, which it reads as libmain.so loads, before SDL starts: the app's external
+    // files folder holds the game and userdata, code loads only from the internal one, and the
+    // native libraries' folder holds Turnip and libadrenotools' hooks.
+    @Override
+    public void loadLibraries() {
+        try {
+            Os.setenv("GR2PORT_APP_DIR", getExternalFilesDir(null).getAbsolutePath(), true);
+            Os.setenv("GR2PORT_CODE_DIR", getFilesDir().getAbsolutePath(), true);
+            Os.setenv("GR2PORT_NATIVE_DIR", getApplicationInfo().nativeLibraryDir, true);
+        } catch (ErrnoException e) {
+            Log.e("GR2port", "The folders could not be named", e);
+        }
+        super.loadLibraries();
+    }
+}

@@ -106,7 +106,11 @@ bool Swapchain::Create(u32 width, u32 height) {
         .imageSharingMode = shared ? vk::SharingMode::eConcurrent : vk::SharingMode::eExclusive,
         .queueFamilyIndexCount = shared ? 2u : 0u,
         .pQueueFamilyIndices = shared ? families.data() : nullptr,
-        .preTransform = caps.currentTransform,
+        // The image stays upright and the presentation engine turns it to the panel, as on a
+        // phone whose landscape window sits on a portrait panel.
+        .preTransform = caps.supportedTransforms & vk::SurfaceTransformFlagBitsKHR::eIdentity
+                            ? vk::SurfaceTransformFlagBitsKHR::eIdentity
+                            : caps.currentTransform,
         .compositeAlpha = vk::CompositeAlphaFlagBitsKHR::eOpaque,
         .presentMode = mode,
         .clipped = true,
@@ -221,7 +225,13 @@ bool Swapchain::PresentOn(vk::Queue queue, u32 index, u64 id) {
     };
     const vk::Result result = queue.presentKHR(info, d.dispatch);
     DeviceLost::Check(d, result, "the present");
+#ifdef __ANDROID__
+    // Android answers every present that its presentation engine turns to the panel with
+    // suboptimal, and the swapchain still serves.
+    return result == vk::Result::eSuccess || result == vk::Result::eSuboptimalKHR;
+#else
     return result == vk::Result::eSuccess;
+#endif
 }
 
 } // namespace Gr2Port

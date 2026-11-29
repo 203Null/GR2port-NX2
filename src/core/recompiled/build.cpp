@@ -221,6 +221,12 @@ Job HookCodeJob() {
 } // namespace
 
 fs::path Folder() {
+#ifdef __ANDROID__
+    // Android loads code only from the app's internal storage, which its activity names.
+    if (const char* const code = std::getenv("GR2PORT_CODE_DIR")) {
+        return fs::path{code} / "recompiled";
+    }
+#endif
     return Common::FS::GetExecutableDirectory() / "recompiled";
 }
 

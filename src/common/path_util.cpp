@@ -139,6 +139,13 @@ fs::path GetExecutableDirectory() {
     }
     return fs::current_path();
 #else
+#ifdef __ANDROID__
+    // The executable is Android's app_process. The app's external files folder, which its
+    // activity names before the library loads, holds the game and the user folder instead.
+    if (const char* const app = std::getenv("GR2PORT_APP_DIR")) {
+        return fs::path{app};
+    }
+#endif
     const fs::path file = GetExecutableFile();
     if (file.empty()) {
         return fs::current_path();

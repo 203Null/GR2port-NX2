@@ -1171,6 +1171,22 @@ target_link_libraries(gr2port PRIVATE ZArchive::zarchive)
 target_link_libraries(gr2port PRIVATE zstd::libzstd)
 target_include_directories(gr2port PRIVATE "${SHADNET_PROTO_OUT}")
 
+if (ANDROID)
+    # Turnip, Mesa's Adreno driver, draws in place of the system's: libadrenotools gives the renderer
+    # a copy of the system's Vulkan loader that loads it. Its hook libraries go in the APK beside
+    # libmain.so.
+    set(GR2PORT_ANDROID_ADRENOTOOLS "" CACHE PATH "The source of libadrenotools, which loads Turnip")
+    if (NOT EXISTS "${GR2PORT_ANDROID_ADRENOTOOLS}/include/adrenotools/driver.h")
+        message(FATAL_ERROR "Android needs libadrenotools: set GR2PORT_ANDROID_ADRENOTOOLS to its "
+                            "source")
+    endif()
+    add_subdirectory("${GR2PORT_ANDROID_ADRENOTOOLS}" adrenotools EXCLUDE_FROM_ALL)
+    target_link_libraries(gr2port PRIVATE adrenotools)
+    add_dependencies(gr2port hook_impl main_hook)
+    # The renderer makes its surface itself (device.cpp), from Vulkan's Android declarations.
+    target_compile_definitions(gr2port PRIVATE VK_USE_PLATFORM_ANDROID_KHR)
+endif()
+
 if (ENABLE_RECOMPILED_MODE)
     if (NOT EXISTS "${CPU_RUNTIME_DIR}/src/cpu/guest_cpu.h")
         message(FATAL_ERROR "Recompiled mode: CPU_RUNTIME_DIR must name the CPU runtime library's checkout")

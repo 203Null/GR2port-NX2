@@ -230,7 +230,13 @@ SDL_Window* Open() {
                           SDL_WINDOWPOS_CENTERED_DISPLAY(screen));
     SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, initial_width);
     SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, initial_height);
+#ifdef __ANDROID__
+    // The renderer makes the surface through a Vulkan loader of its own (device.cpp), and the game
+    // fills the screen.
+    SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_FULLSCREEN_BOOLEAN, true);
+#else
     SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_VULKAN_BOOLEAN, true);
+#endif
     SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_RESIZABLE_BOOLEAN, true);
     // The swapchain takes the screen's own pixels on a scaled desktop. The window's size stays in
     // the desktop's units.

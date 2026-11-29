@@ -13,6 +13,12 @@
 #ifdef __APPLE__
 #include <SDL3/SDL_init.h>
 #endif
+#ifdef __ANDROID__
+#include <SDL3/SDL_properties.h>
+#include <SDL3/SDL_video.h>
+#include <adrenotools/driver.h>
+#include <dlfcn.h>
+#endif
 #include <SDL3/SDL_vulkan.h>
 
 #include "common/logging/log.h"
@@ -144,20 +150,64 @@ bool HasValidation(const Device& d) {
     return std::getenv("GR2PORT_VALIDATION") != nullptr && HasLayer(d, ValidationLayer);
 }
 
+#ifdef __ANDROID__
+// Android's Vulkan loader for the renderer: a copy of the system's that libadrenotools makes load
+// Turnip, from the app's native libraries, in place of the system driver, else the system's own.
+PFN_vkGetInstanceProcAddr AndroidLoader() {
+    // Turnip times each render pass tiled and direct and keeps the faster, also for passes of a
+    // few indirect draws such as GR2port's. Its default leaves those direct and judges the others
+    // by bandwidth: on the Adreno 740 the world's surfaces drew direct and the far shadow cascade
+    // tiled, about 11 ms of a 68 ms frame lost to the slower way.
+    setenv("TU_AUTOTUNE_ALGO", "profiled", 0);
+    setenv("TU_AUTOTUNE_FLAGS", "tune_small", 0);
+    // Concurrent binning bins the next tiled pass while the GPU draws this one: on the Adreno 740
+    // the world's surfaces took 2.8 ms less and the shadow maps 1.1 ms more.
+    setenv("tu_allow_concurrent_binning", "true", 0);
+    void* loader = nullptr;
+    if (const char* const native = std::getenv("GR2PORT_NATIVE_DIR")) {
+        const std::string folder = std::string{native} + "/";
+        loader =
+            adrenotools_open_libvulkan(RTLD_NOW, ADRENOTOOLS_DRIVER_CUSTOM, nullptr, native,
+                                       folder.c_str(), "libvulkan_freedreno.so", nullptr, nullptr);
+    }
+    if (loader != nullptr) {
+        LOG_INFO(Render_Vulkan, "GR2port: Turnip draws");
+    } else {
+        LOG_WARNING(Render_Vulkan, "GR2port: Turnip did not load; the system driver draws");
+        loader = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
+    }
+    return loader != nullptr
+               ? reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(loader, "vkGetInstanceProcAddr"))
+               : nullptr;
+}
+#endif
+
 bool CreateInstance(Device& d) {
+#ifdef __ANDROID__
+    const auto get_proc = AndroidLoader();
+#else
     const auto get_proc =
         reinterpret_cast<PFN_vkGetInstanceProcAddr>(SDL_Vulkan_GetVkGetInstanceProcAddr());
+#endif
     if (get_proc == nullptr) {
         LOG_ERROR(Render_Vulkan, "GR2port: no Vulkan loader: {}", SDL_GetError());
         return false;
     }
     d.dispatch.init(get_proc);
+#ifdef __ANDROID__
+    // The window is no Vulkan window of SDL's, whose loader would bring in the system driver too.
+    static constexpr std::array AndroidSurfaceExtensions{VK_KHR_SURFACE_EXTENSION_NAME,
+                                                         VK_KHR_ANDROID_SURFACE_EXTENSION_NAME};
+    const Uint32 count = static_cast<Uint32>(AndroidSurfaceExtensions.size());
+    const char* const* surface_extensions = AndroidSurfaceExtensions.data();
+#else
     Uint32 count = 0;
     const char* const* surface_extensions = SDL_Vulkan_GetInstanceExtensions(&count);
     if (surface_extensions == nullptr) {
         LOG_ERROR(Render_Vulkan, "GR2port: no surface extensions: {}", SDL_GetError());
         return false;
     }
+#endif
     std::vector<const char*> extensions{surface_extensions, surface_extensions + count};
     // Surfaces offer HDR colour spaces with it.
     const auto [listed, instance_extensions] =
@@ -315,6 +365,17 @@ bool CreateDevice(SDL_Window* window, Device& d) {
     const bool made =
         SDL_RunOnMainThread(&CreateSurfaceOnMainThread, &request, true) && request.made;
     surface = request.surface;
+#elif defined(__ANDROID__)
+    // The surface of SDL's native window, made through the renderer's own loader.
+    const VkAndroidSurfaceCreateInfoKHR surface_info{
+        .sType = VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR,
+        .window = static_cast<ANativeWindow*>(SDL_GetPointerProperty(
+            SDL_GetWindowProperties(window), SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr)),
+    };
+    const auto create_surface = reinterpret_cast<PFN_vkCreateAndroidSurfaceKHR>(
+        d.dispatch.vkGetInstanceProcAddr(d.instance, "vkCreateAndroidSurfaceKHR"));
+    const bool made = surface_info.window != nullptr && create_surface != nullptr &&
+                      create_surface(d.instance, &surface_info, nullptr, &surface) == VK_SUCCESS;
 #else
     const bool made = SDL_Vulkan_CreateSurface(window, d.instance, nullptr, &surface);
 #endif

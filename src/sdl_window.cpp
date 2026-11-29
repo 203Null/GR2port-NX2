@@ -242,9 +242,19 @@ void WindowSDL::WaitEvent() {
     // Called on main thread
     SDL_Event event;
 
+#ifdef __ANDROID__
+    // On Android SDL's wait never sleeps: each pass pumps the events, which posts the wake its
+    // wait then takes, and the thread spins a whole core. A poll with a millisecond's sleep when
+    // there is nothing to take keeps the pads and the touchscreen within a millisecond.
+    if (!SDL_PollEvent(&event)) {
+        SDL_Delay(1);
+        return;
+    }
+#else
     if (!SDL_WaitEvent(&event)) {
         return;
     }
+#endif
 
     if (Libraries::Mouse::PushSDLEvent(event) || Libraries::Keyboard::PushSDLEvent(event)) {
         return;
