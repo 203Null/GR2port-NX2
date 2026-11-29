@@ -282,7 +282,8 @@ std::string DescribeStages(std::span<const VkPipelineShaderStageCreateInfo> stag
                     Tables(inline_code->pCode, inline_code->codeSize)};
         }
         for (const Table& table : code.tables) {
-            if (std::ranges::find(tables, table) == tables.end()) {
+            // By lambda: MSVC STL 14.52 vectorizes a find by value, for 1, 2, 4 or 8 bytes only.
+            if (std::ranges::none_of(tables, [&](const Table& kept) { return kept == table; })) {
                 tables.push_back(table);
             }
         }
