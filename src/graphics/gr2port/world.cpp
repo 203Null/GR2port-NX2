@@ -17,6 +17,7 @@
 #include "graphics/gr2port/point_lights.h"
 #include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/shaders/deferred_frag.h"
+#include "graphics/gr2port/shaders/deferred_speedups_frag.h"
 #include "graphics/gr2port/shaders/fullscreen_vert.h"
 #include "graphics/gr2port/shaders/occlusion_comp.h"
 #include "graphics/gr2port/shaders/occlusion_depth_comp.h"
@@ -372,9 +373,12 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format, vk::Fo
                                                   .set_layouts = decal_sets,
                                               });
     const std::array light_sets{Textures::SetLayout(), Shadows::SetLayout(), g_set_layout};
+    const std::span<const u32> light_fragment = Settings::Speedups()
+                                                    ? std::span<const u32>{DEFERRED_SPEEDUPS_FRAG}
+                                                    : std::span<const u32>{DEFERRED_FRAG};
     g_light = CreateGraphicsPipeline(device, {
                                                  .vertex = FULLSCREEN_VERT,
-                                                 .fragment = DEFERRED_FRAG,
+                                                 .fragment = light_fragment,
                                                  .color = scene_format,
                                                  .push_constant_bytes = sizeof(LightPush),
                                                  .set_layouts = light_sets,

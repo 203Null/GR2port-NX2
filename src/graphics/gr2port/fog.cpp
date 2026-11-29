@@ -17,6 +17,7 @@
 #include "graphics/gr2port/shaders/fog_bake_comp.h"
 #include "graphics/gr2port/shaders/fog_darkness_comp.h"
 #include "graphics/gr2port/shaders/fog_density_comp.h"
+#include "graphics/gr2port/shaders/fog_density_speedups_comp.h"
 #include "graphics/gr2port/shaders/fog_scatter_comp.h"
 #include "graphics/gr2port/shaders/fog_shadow_comp.h"
 #include "graphics/gr2port/shaders/fullscreen_vert.h"
@@ -484,8 +485,11 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format) {
         .dataSize = sizeof(grid),
         .pData = grid.data(),
     };
+    const std::span<const u32> density = Settings::Speedups()
+                                             ? std::span<const u32>{FOG_DENSITY_SPEEDUPS_COMP}
+                                             : std::span<const u32>{FOG_DENSITY_COMP};
     g_cells_pipeline =
-        CreateComputePipeline(device, FOG_DENSITY_COMP, sizeof(CellPush), cell_sets, &grid_info);
+        CreateComputePipeline(device, density, sizeof(CellPush), cell_sets, &grid_info);
     g_shadow_pipeline =
         CreateComputePipeline(device, FOG_SHADOW_COMP, sizeof(CellPush), shadow_sets, &grid_info);
     g_scatter =

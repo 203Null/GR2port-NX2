@@ -42,8 +42,41 @@ const float AmbientTranslucency = 2.0;
 const float OcclusionStart = 100.0;
 const float OcclusionRange = 1.0 / 60.0;
 
+#ifdef SPEEDUPS
+// The values of the light block that branches read where pixels go apart, which main loads before
+// any test: a load in such a branch waits there for memory, while the driver makes one ahead of
+// them all once for the draw. The cascade then picks among matrices already loaded.
+mat4 g_shadow_projection[Cascades];
+mat4 g_inverse_shadow_projection[Cascades];
+uint g_irradiance[2];
+float g_ibl_blend;
+
+mat4 ShadowProjection(uint cascade) {
+    return cascade == 0u   ? g_shadow_projection[0]
+           : cascade == 1u ? g_shadow_projection[1]
+                           : g_shadow_projection[2];
+}
+
+mat4 InverseShadowProjection(uint cascade) {
+    return cascade == 0u   ? g_inverse_shadow_projection[0]
+           : cascade == 1u ? g_inverse_shadow_projection[1]
+                           : g_inverse_shadow_projection[2];
+}
+#define SHADOW_PROJECTION(cascade) ShadowProjection(cascade)
+#define INVERSE_SHADOW_PROJECTION(cascade) InverseShadowProjection(cascade)
+#define IRRADIANCE g_irradiance
+#define IBL_BLEND g_ibl_blend
+#define BACKGROUND_LOD background_lod
+#else
+#define SHADOW_PROJECTION(cascade) light.shadow_projection[cascade]
+#define INVERSE_SHADOW_PROJECTION(cascade) light.inverse_shadow_projection[cascade]
+#define IRRADIANCE light.irradiance
+#define IBL_BLEND light.ibl_blend
+#define BACKGROUND_LOD light.background_lod
+#endif
+
 vec3 ShadowCoord(uint cascade, vec3 position) {
-    const vec4 coord = light.shadow_projection[cascade] * vec4(position, 1.0);
+    const vec4 coord = SHADOW_PROJECTION(cascade) * vec4(position, 1.0);
     return coord.xyz / coord.w;
 }
 
@@ -104,8 +137,7 @@ float Thickness(uint cascade, vec3 position, vec3 normal) {
     const float depth = cascade == 2u
                             ? textureLod(last_shadow_depth, coord.xy, 0.0).r
                             : textureLod(shadow_depth, vec3(coord.xy, float(cascade)), 0.0).r;
-    const vec4 caster =
-        light.inverse_shadow_projection[cascade] * vec4(coord.xy, depth, 1.0);
+    const vec4 caster = INVERSE_SHADOW_PROJECTION(cascade) * vec4(coord.xy, depth, 1.0);
     return length(caster.xyz / caster.w - position);
 }
 
@@ -117,21 +149,20 @@ float Transmittance(float s) {
 }
 
 vec3 Irradiance(vec3 direction) {
-    if (light.irradiance[0] == 0u) {
+    if (IRRADIANCE[0] == 0u) {
         return vec3(0.0);
     }
     const vec3 first =
-        textureLod(samplerCube(cubes[light.irradiance[0] & TextureSlotMask], clamp_sampler),
-                   direction, 0.0)
+        textureLod(samplerCube(cubes[IRRADIANCE[0] & TextureSlotMask], clamp_sampler), direction,
+                   0.0)
             .rgb;
-    return light.irradiance[1] == 0u
+    return IRRADIANCE[1] == 0u
                ? first
                : mix(first,
-                     textureLod(
-                         samplerCube(cubes[light.irradiance[1] & TextureSlotMask], clamp_sampler),
-                         direction, 0.0)
+                     textureLod(samplerCube(cubes[IRRADIANCE[1] & TextureSlotMask], clamp_sampler),
+                                direction, 0.0)
                          .rgb,
-                     light.ibl_blend);
+                     IBL_BLEND);
 }
 
 vec3 Radiance(vec3 direction, float lod) {
@@ -181,6 +212,13 @@ vec3 Tone(vec3 c) {
 
 // The game's LightPass, IBL and Resolve programs in one pass.
 void main() {
+#ifdef SPEEDUPS
+    g_shadow_projection = light.shadow_projection;
+    g_inverse_shadow_projection = light.inverse_shadow_projection;
+    g_irradiance = light.irradiance;
+    g_ibl_blend = light.ibl_blend;
+    const float background_lod = light.background_lod;
+#endif
     const ivec2 pixel = ivec2(gl_FragCoord.xy);
     const float depth = texelFetch(scene_depth, pixel, 0).r;
     if (depth <= 0.0) {
@@ -345,7 +383,7 @@ void main() {
     if (background_amount > 0.0 && light.radiance[0] != 0u) {
         const vec3 background =
             textureLod(samplerCube(cubes[light.radiance[0] & TextureSlotMask], clamp_sampler),
-                       sky_ray, light.background_lod)
+                       sky_ray, BACKGROUND_LOD)
                 .rgb;
         shaded = mix(shaded, background, background_amount);
     }

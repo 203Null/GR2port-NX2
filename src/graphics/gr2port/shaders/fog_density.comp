@@ -56,9 +56,11 @@ void AddMap(sampler3D map, sampler3D map_darkness, vec4 layer, vec4 offset, vec3
 // stratus and region maps, and their darkness, at a jittered point, blended with the last frame's.
 void main() {
     const ivec3 cell = ivec3(gl_GlobalInvocationID);
+#ifndef SPEEDUPS
     if (cell.x >= FogColumns || cell.y >= FogRows) {
         return;
     }
+#endif
     const float a = float(cell.z) / float(FogSlices);
     const float b = float(cell.z + 1) / float(FogSlices);
     const float j = FogJitter(cell, fog.time);
@@ -94,6 +96,14 @@ void main() {
     const vec3 centre = FogPosition(FogNdc(cell, 0.0), 0.5 * (a * a + b * b), fog.projection);
     const vec3 last = FogLastCell(centre, light.view_to_previous, fog.projection);
     const vec2 kept = textureLod(last_clouds, last, 0.0).rg;
+#ifdef SPEEDUPS
+    // A thread past the grid works as the others do and writes nothing: a load after a test that
+    // threads take apart waits there for memory, while the driver makes one ahead of every test
+    // once for the dispatch.
+    if (cell.x >= FogColumns || cell.y >= FogRows) {
+        return;
+    }
+#endif
     imageStore(clouds_out, cell,
                vec4(mix(kept.r, min(1.0, DensityScale * density), DensityBlend),
                     mix(kept.g, darkness, DarknessBlend), 0.0, 0.0));
