@@ -10,6 +10,10 @@ namespace Gr2Port::GameCheck {
 /// is read or taken out.
 void RememberStart(int argc, char* argv[]);
 
+/// Logs each GPU Vulkan lists: name, type, memory of its own, Vulkan version and driver. The
+/// renderer names the one it picks later.
+void LogGpus();
+
 /// Logs how the executable was started and its options, once the log is set up.
 void LogLaunch();
 

@@ -5,6 +5,8 @@
 #include <fstream>
 #include <string>
 #include <vector>
+#include <SDL3/SDL_init.h>
+#include <SDL3/SDL_vulkan.h>
 #include <fmt/format.h>
 #include <nlohmann/json.hpp>
 
@@ -13,6 +15,7 @@
 #include "core/emulator_settings.h"
 #include "core/game_check/start_report.h"
 #include "graphics/gr2port/settings.h"
+#include "graphics/renderer_vulkan/vk_common.h"
 #ifdef _WIN32
 #include <windows.h>
 
@@ -77,7 +80,76 @@ std::string Joined(const std::vector<std::string>& options) {
     return line;
 }
 
+// A GPU's name and type, its largest heap of its own memory, its Vulkan version and its driver.
+std::string Describe(vk::PhysicalDevice gpu, const vk::detail::DispatchLoaderDynamic& dispatch) {
+    const auto properties = gpu.getProperties(dispatch);
+    const auto memory = gpu.getMemoryProperties(dispatch);
+    vk::DeviceSize vram = 0;
+    for (u32 i = 0; i < memory.memoryHeapCount; ++i) {
+        const vk::MemoryHeap& heap = memory.memoryHeaps[i];
+        if ((heap.flags & vk::MemoryHeapFlagBits::eDeviceLocal) && heap.size > vram) {
+            vram = heap.size;
+        }
+    }
+    // The driver's own name and version need Vulkan 1.2; older devices give a raw number.
+    std::string driver = fmt::format("{:#x}", properties.driverVersion);
+    if (properties.apiVersion >= VK_API_VERSION_1_2) {
+        const auto chain =
+            gpu.getProperties2<vk::PhysicalDeviceProperties2, vk::PhysicalDeviceDriverProperties>(
+                dispatch);
+        const auto& found = chain.get<vk::PhysicalDeviceDriverProperties>();
+        driver = fmt::format("{} {}", found.driverName.data(), found.driverInfo.data());
+    }
+    return fmt::format("{} ({}), VRAM: {} MB, Vulkan {}.{}.{}, driver: {}",
+                       properties.deviceName.data(), vk::to_string(properties.deviceType),
+                       vram >> 20, VK_API_VERSION_MAJOR(properties.apiVersion),
+                       VK_API_VERSION_MINOR(properties.apiVersion),
+                       VK_API_VERSION_PATCH(properties.apiVersion), driver);
+}
+
+void LogGpusOf(PFN_vkGetInstanceProcAddr get_proc) {
+    vk::detail::DispatchLoaderDynamic dispatch;
+    dispatch.init(get_proc);
+    const vk::ApplicationInfo application{
+        .pApplicationName = "GR2port",
+        .apiVersion = VK_API_VERSION_1_3,
+    };
+    const auto [result, instance] =
+        vk::createInstance({.pApplicationInfo = &application}, nullptr, dispatch);
+    if (result != vk::Result::eSuccess) {
+        LOG_INFO(Config, "GPU: none listed, no Vulkan instance: {}", vk::to_string(result));
+        return;
+    }
+    dispatch.init(instance);
+    const auto [listed, gpus] = instance.enumeratePhysicalDevices(dispatch);
+    if (listed != vk::Result::eSuccess || gpus.empty()) {
+        LOG_INFO(Config, "GPU: none listed");
+    }
+    for (const vk::PhysicalDevice gpu : gpus) {
+        LOG_INFO(Config, "GPU: {}", Describe(gpu, dispatch));
+    }
+    instance.destroy(nullptr, dispatch);
+}
+
 } // namespace
+
+void LogGpus() {
+    if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
+        LOG_INFO(Config, "GPU: none listed, no video: {}", SDL_GetError());
+        return;
+    }
+    const auto get_proc =
+        SDL_Vulkan_LoadLibrary(nullptr)
+            ? reinterpret_cast<PFN_vkGetInstanceProcAddr>(SDL_Vulkan_GetVkGetInstanceProcAddr())
+            : nullptr;
+    if (get_proc != nullptr) {
+        LogGpusOf(get_proc);
+        SDL_Vulkan_UnloadLibrary();
+    } else {
+        LOG_INFO(Config, "GPU: none listed, no Vulkan loader: {}", SDL_GetError());
+    }
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+}
 
 void RememberStart([[maybe_unused]] int argc, [[maybe_unused]] char* argv[]) {
 #ifdef _WIN32

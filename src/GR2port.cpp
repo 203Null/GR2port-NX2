@@ -476,6 +476,7 @@ void Emulator::Run(std::filesystem::path file, std::vector<std::string> args,
                  cpu.numLogicalCores());
     }
     LOG_INFO(Config, "Total RAM: {} GB", std::round(ram.total_Bytes() / pow(1024, 3)));
+    Gr2Port::GameCheck::LogGpus();
     LOG_INFO(Config, "Operating System: {}", os.name());
 
     if (param_sfo_exists) {
