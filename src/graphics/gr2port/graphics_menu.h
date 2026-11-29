@@ -4,11 +4,17 @@
 #pragma once
 
 #include <cstddef>
+#include <string>
+#include <vector>
 
 #include "common/types.h"
 
 namespace Xbyak {
 class CodeGenerator;
+}
+
+namespace Gr2Port::Settings {
+struct Values;
 }
 
 // A Graphics Settings row at the bottom of the pause menu's System Menu, and the page it opens:
@@ -37,5 +43,24 @@ void AfterDrawClip(u64 handle, u64 context, DrawFunction draw);
 
 /// Renderer: the vendor of its GPU, which decides whether the page offers DLSS.
 void SetGpuVendor(u32 vendor);
+
+/// The page's settings in its order, for a launcher that shows them: how many there are.
+size_t SettingCount();
+
+/// A setting's caption.
+const char* SettingLabel(size_t setting);
+
+/// The English names of a setting's choices with values.
+std::vector<std::string> SettingNames(size_t setting, const Settings::Values& values);
+
+/// The choice values hold.
+int SettingChoice(size_t setting, const Settings::Values& values);
+
+/// How many of the names, from the first, a player picks from: the preset's last, Custom, only
+/// shows.
+int SettingPicks(size_t setting, const Settings::Values& values);
+
+/// Gives values another choice of a setting, as Left and Right do on the page.
+void ChooseSetting(size_t setting, Settings::Values& values, int choice);
 
 } // namespace Gr2Port::GraphicsMenu

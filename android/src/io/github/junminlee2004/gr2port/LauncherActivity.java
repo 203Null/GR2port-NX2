@@ -1,0 +1,832 @@
+// SPDX-FileCopyrightText: Copyright 2026 GR2port
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+package io.github.junminlee2004.gr2port;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.content.Intent;
+import android.content.res.TypedArray;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.content.res.ColorStateList;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Environment;
+import android.os.storage.StorageManager;
+import android.os.storage.StorageVolume;
+import android.provider.DocumentsContract;
+import android.provider.Settings;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
+import android.text.util.Linkify;
+import android.util.Log;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.Switch;
+import android.widget.TextView;
+import android.widget.Toast;
+import java.io.File;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+// The app's first screen: the game's art with Play and Settings, and the settings in pages, as the
+// desktop launcher's Setup dialog. The settings come from libmain.so (settings_bridge.cpp), which
+// this loads before the game's activity starts in the same process; they are saved when the
+// settings close, at Play and when the app leaves the screen.
+public class LauncherActivity extends Activity {
+    private static final String TAG = "GR2port";
+
+    private static native byte[] nativePages();
+    private static native byte[] nativeChange(int page, int row, byte[] value);
+    private static native byte[] nativeDefaults();
+    private static native boolean nativeSave();
+
+    // White on black.
+    private static final int BACKGROUND = Color.BLACK;
+    private static final int TEXT = Color.WHITE;
+    private static final int TEXT_DIM = 0xB3FFFFFF;
+    private static final int LINE = 0x40FFFFFF;
+    private static final int RIPPLE = 0x33FFFFFF;
+    private static final int PICK_FOLDER = 1;
+
+    private boolean loaded;
+    private FrameLayout home;
+    private View settings;
+    private JSONArray pages;
+    private int page;
+    private LinearLayout rail;
+    private TextView pageTitle;
+    private ScrollView scroll;
+    private LinearLayout rows;
+    // The row a picked folder goes to, while the folder picker or All files access is open.
+    private int folderRow = -1;
+    private boolean askedAccess;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        GR2portActivity.nameFolders(this);
+        try {
+            System.loadLibrary("main");
+            loaded = true;
+        } catch (UnsatisfiedLinkError e) {
+            Log.e(TAG, "libmain.so could not be loaded", e);
+        }
+        getWindow().getAttributes().layoutInDisplayCutoutMode =
+            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        getWindow().setDecorFitsSystemWindows(false);
+        home = buildHome();
+        setContentView(home);
+        hideSystemBars();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) {
+            hideSystemBars();
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        save();
+    }
+
+    // Back in the app: the settings shown again as they now are, since files may have moved
+    // meanwhile; and back from Android's All files access page, on to the folder picker once it
+    // is on.
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (settings != null) {
+            JSONArray fresh = parse(nativePages());
+            if (fresh != null) {
+                pages = fresh;
+                fillRows(focusedRow());
+            }
+        }
+        if (askedAccess) {
+            askedAccess = false;
+            if (Environment.isExternalStorageManager()) {
+                pickFolder();
+            } else {
+                folderRow = -1;
+                Toast.makeText(this, "Without All files access the game is read from the app's "
+                    + "own folder.", Toast.LENGTH_LONG).show();
+            }
+        }
+    }
+
+    // Choose Folder: the game reads its folder by path, which outside the app's own folder takes
+    // All files access. Android's page for it opens first when it is off.
+    private void chooseFolder(int row) {
+        folderRow = row;
+        if (Environment.isExternalStorageManager()) {
+            pickFolder();
+            return;
+        }
+        new AlertDialog.Builder(this)
+            .setTitle("All Files Access")
+            .setMessage("To read the game from a folder of your choice, Gravity Rush 2 needs All "
+                + "files access. Turn it on in the page that opens, then come back.")
+            .setPositiveButton("Open", new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface dialog, int which) {
+                    askedAccess = true;
+                    startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        Uri.parse("package:" + getPackageName())));
+                }
+            })
+            .setNegativeButton("Cancel", new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface dialog, int which) {
+                    folderRow = -1;
+                }
+            })
+            .show();
+    }
+
+    private void pickFolder() {
+        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_FOLDER);
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != PICK_FOLDER) {
+            return;
+        }
+        int row = folderRow;
+        folderRow = -1;
+        if (result != RESULT_OK || data == null || data.getData() == null || row < 0) {
+            return;
+        }
+        String path = folderPath(data.getData());
+        if (path == null) {
+            Toast.makeText(this, "Choose a folder on the phone's storage or an SD card.",
+                Toast.LENGTH_LONG).show();
+            return;
+        }
+        change(row, path, true);
+    }
+
+    // The path of a folder the picker gave, on the phone's storage or an SD card; null for any
+    // other place, such as a cloud drive.
+    private String folderPath(Uri tree) {
+        if (!"com.android.externalstorage.documents".equals(tree.getAuthority())) {
+            return null;
+        }
+        String id = DocumentsContract.getTreeDocumentId(tree);
+        int colon = id.indexOf(':');
+        if (colon < 0) {
+            return null;
+        }
+        String volume = id.substring(0, colon);
+        String inside = id.substring(colon + 1);
+        StorageManager storage = getSystemService(StorageManager.class);
+        for (StorageVolume candidate : storage.getStorageVolumes()) {
+            boolean match = "primary".equals(volume) ? candidate.isPrimary()
+                                                     : volume.equals(candidate.getUuid());
+            File root = candidate.getDirectory();
+            if (match && root != null) {
+                return inside.isEmpty() ? root.getPath() : new File(root, inside).getPath();
+            }
+        }
+        return null;
+    }
+
+    private void hideSystemBars() {
+        WindowInsetsController controller = getWindow().getInsetsController();
+        if (controller != null) {
+            controller.hide(WindowInsets.Type.systemBars());
+            controller.setSystemBarsBehavior(
+                WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        }
+    }
+
+    // A pad's A confirms and B goes back, as on the desktop launcher; L1 and R1 turn the pages.
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        switch (event.getKeyCode()) {
+        case KeyEvent.KEYCODE_BUTTON_A:
+            return super.dispatchKeyEvent(new KeyEvent(event.getDownTime(), event.getEventTime(),
+                event.getAction(), KeyEvent.KEYCODE_DPAD_CENTER, event.getRepeatCount()));
+        case KeyEvent.KEYCODE_BUTTON_B:
+            return super.dispatchKeyEvent(new KeyEvent(event.getDownTime(), event.getEventTime(),
+                event.getAction(), KeyEvent.KEYCODE_BACK, event.getRepeatCount()));
+        case KeyEvent.KEYCODE_BUTTON_L1:
+        case KeyEvent.KEYCODE_BUTTON_R1:
+            if (settings != null && pages != null && event.getAction() == KeyEvent.ACTION_DOWN) {
+                int step = event.getKeyCode() == KeyEvent.KEYCODE_BUTTON_R1 ? 1 : -1;
+                showPage((page + step + pages.length()) % pages.length(), true);
+            }
+            return true;
+        default:
+            return super.dispatchKeyEvent(event);
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (settings != null) {
+            closeSettings();
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    private int dp(float value) {
+        return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value,
+            getResources().getDisplayMetrics()));
+    }
+
+    private Bitmap asset(String name) {
+        try (InputStream in = getAssets().open(name)) {
+            return BitmapFactory.decodeStream(in);
+        } catch (Exception e) {
+            Log.e(TAG, "No " + name, e);
+            return null;
+        }
+    }
+
+    private static ColorStateList checkedColors(int checked, int unchecked) {
+        return new ColorStateList(new int[][] {{android.R.attr.state_checked}, {}},
+            new int[] {checked, unchecked});
+    }
+
+    // A rounded fill, with an outline when stroke is not transparent, that ripples when touched.
+    private Drawable buttonBackground(int fill, int stroke, float radius) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(fill);
+        shape.setCornerRadius(radius);
+        if (stroke != Color.TRANSPARENT) {
+            shape.setStroke(dp(2), stroke);
+        }
+        GradientDrawable mask = new GradientDrawable();
+        mask.setColor(Color.WHITE);
+        mask.setCornerRadius(radius);
+        return new RippleDrawable(ColorStateList.valueOf(fill == Color.WHITE ? 0x33000000 : RIPPLE),
+            shape, mask);
+    }
+
+    private Drawable rowBackground() {
+        TypedArray values =
+            obtainStyledAttributes(new int[] {android.R.attr.selectableItemBackground});
+        Drawable drawable = values.getDrawable(0);
+        values.recycle();
+        return drawable;
+    }
+
+    // ---- Home ----
+
+    private FrameLayout buildHome() {
+        FrameLayout layout = new FrameLayout(this);
+        layout.setBackgroundColor(Color.BLACK);
+
+        ImageView splash = new ImageView(this);
+        splash.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        splash.setImageBitmap(asset("launcher/splash.jpg"));
+        layout.addView(splash, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // The art darkens toward the buttons on the right and the logo at the bottom.
+        View side = new View(this);
+        side.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+            new int[] {0x00000000, 0x00000000, 0xC0000000}));
+        layout.addView(side, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT));
+        View bottom = new View(this);
+        bottom.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[] {0x00000000, 0xB0000000}));
+        layout.addView(bottom, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            dp(160), Gravity.BOTTOM));
+
+        ImageView logo = new ImageView(this);
+        logo.setImageBitmap(asset("launcher/logo.png"));
+        logo.setAdjustViewBounds(true);
+        FrameLayout.LayoutParams logoParams =
+            new FrameLayout.LayoutParams(dp(300), ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.START);
+        logoParams.setMargins(dp(32), 0, 0, dp(24));
+        layout.addView(logo, logoParams);
+
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.VERTICAL);
+        Button play = homeButton("Play", true);
+        play.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                play();
+            }
+        });
+        Button options = homeButton("Settings", false);
+        options.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openSettings();
+            }
+        });
+        options.setEnabled(loaded);
+        buttons.addView(play);
+        LinearLayout.LayoutParams gap =
+            new LinearLayout.LayoutParams(dp(240), dp(56));
+        gap.topMargin = dp(14);
+        buttons.addView(options, gap);
+        FrameLayout.LayoutParams buttonsParams =
+            new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.END | Gravity.CENTER_VERTICAL);
+        buttonsParams.setMargins(0, 0, dp(56), 0);
+        layout.addView(buttons, buttonsParams);
+        play.requestFocus();
+        return layout;
+    }
+
+    private Button homeButton(String text, boolean primary) {
+        Button button = new Button(this);
+        button.setText(text);
+        button.setAllCaps(false);
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        button.setTextColor(primary ? Color.BLACK : TEXT);
+        button.setBackground(primary ? buttonBackground(Color.WHITE, Color.TRANSPARENT, dp(28))
+                                     : buttonBackground(0xCC000000, Color.WHITE, dp(28)));
+        button.setStateListAnimator(null);
+        button.setFocusable(true);
+        button.setLayoutParams(new LinearLayout.LayoutParams(dp(240), dp(56)));
+        // A pad's focus grows the button.
+        button.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean focused) {
+                float scale = focused ? 1.06f : 1f;
+                v.animate().scaleX(scale).scaleY(scale).setDuration(120).start();
+            }
+        });
+        return button;
+    }
+
+    private void play() {
+        save();
+        startActivity(new Intent(this, GR2portActivity.class));
+        finish();
+    }
+
+    // ---- Settings ----
+
+    private void openSettings() {
+        pages = parse(nativePages());
+        if (pages == null) {
+            Toast.makeText(this, "The settings could not be read.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        settings = buildSettings();
+        setContentView(settings);
+        showPage(0, true);
+    }
+
+    private void closeSettings() {
+        save();
+        settings = null;
+        setContentView(home);
+        home.findFocus();
+    }
+
+    private void save() {
+        if (pages != null && !nativeSave()) {
+            Toast.makeText(this, "The settings could not be saved.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private static JSONArray parse(byte[] bytes) {
+        if (bytes == null) {
+            return null;
+        }
+        try {
+            return new JSONArray(new String(bytes, StandardCharsets.UTF_8));
+        } catch (JSONException e) {
+            Log.e(TAG, "Unreadable settings", e);
+            return null;
+        }
+    }
+
+    private View buildSettings() {
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.HORIZONTAL);
+        layout.setBackgroundColor(BACKGROUND);
+
+        // The pages down the left, under a way back.
+        LinearLayout side = new LinearLayout(this);
+        side.setOrientation(LinearLayout.VERTICAL);
+        side.setBackgroundColor(BACKGROUND);
+        side.setPadding(dp(12), dp(12), dp(12), dp(12));
+        TextView back = new TextView(this);
+        back.setText("\u2190  Settings");
+        back.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        back.setTextColor(TEXT);
+        back.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        back.setGravity(Gravity.CENTER_VERTICAL);
+        back.setPadding(dp(12), 0, dp(12), 0);
+        back.setBackground(rowBackground());
+        back.setFocusable(true);
+        back.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                closeSettings();
+            }
+        });
+        side.addView(back, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            dp(56)));
+        rail = new LinearLayout(this);
+        rail.setOrientation(LinearLayout.VERTICAL);
+        for (int i = 0; i < pages.length(); i++) {
+            final int index = i;
+            TextView entry = new TextView(this);
+            entry.setText(pages.optJSONObject(i).optString("title"));
+            entry.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+            entry.setGravity(Gravity.CENTER_VERTICAL);
+            entry.setPadding(dp(16), 0, dp(16), 0);
+            entry.setFocusable(true);
+            entry.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    showPage(index, false);
+                }
+            });
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+            params.topMargin = dp(4);
+            rail.addView(entry, params);
+        }
+        ScrollView railScroll = new ScrollView(this);
+        railScroll.addView(rail);
+        side.addView(railScroll, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        layout.addView(side, new LinearLayout.LayoutParams(dp(220),
+            ViewGroup.LayoutParams.MATCH_PARENT));
+        View divider = new View(this);
+        divider.setBackgroundColor(LINE);
+        layout.addView(divider, new LinearLayout.LayoutParams(dp(1),
+            ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // The page: its title and Restore Defaults over its rows.
+        LinearLayout main = new LinearLayout(this);
+        main.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(24), dp(12), dp(16), dp(4));
+        pageTitle = new TextView(this);
+        pageTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
+        pageTitle.setTextColor(TEXT);
+        bar.addView(pageTitle, new LinearLayout.LayoutParams(0,
+            ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        Button defaults = new Button(this);
+        defaults.setText("Restore Defaults");
+        defaults.setAllCaps(false);
+        defaults.setTextColor(TEXT);
+        defaults.setBackground(buttonBackground(Color.BLACK, Color.WHITE, dp(22)));
+        defaults.setPadding(dp(20), 0, dp(20), 0);
+        defaults.setStateListAnimator(null);
+        defaults.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                askDefaults();
+            }
+        });
+        bar.addView(defaults, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+            dp(44)));
+        main.addView(bar);
+        scroll = new ScrollView(this);
+        rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        rows.setPadding(0, 0, 0, dp(24));
+        scroll.addView(rows);
+        main.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            0, 1));
+        layout.addView(main, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT,
+            1));
+        return layout;
+    }
+
+    private void askDefaults() {
+        new AlertDialog.Builder(this)
+            .setTitle("Restore Defaults")
+            .setMessage("Every setting but the online account goes back to its default.")
+            .setPositiveButton("Restore", new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface dialog, int which) {
+                    JSONArray changed = parse(nativeDefaults());
+                    if (changed != null) {
+                        pages = changed;
+                        showPage(page, false);
+                    }
+                }
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    private void showPage(int index, boolean focusRail) {
+        page = index;
+        for (int i = 0; i < rail.getChildCount(); i++) {
+            TextView entry = (TextView) rail.getChildAt(i);
+            boolean selected = i == index;
+            entry.setTextColor(selected ? Color.BLACK : TEXT);
+            entry.setTypeface(Typeface.create(selected ? "sans-serif-medium" : "sans-serif",
+                Typeface.NORMAL));
+            GradientDrawable pill = new GradientDrawable();
+            pill.setCornerRadius(dp(24));
+            pill.setColor(selected ? Color.WHITE : Color.TRANSPARENT);
+            entry.setBackground(new RippleDrawable(ColorStateList.valueOf(RIPPLE), pill, null));
+        }
+        JSONObject shown = pages.optJSONObject(index);
+        pageTitle.setText(shown.optString("title"));
+        fillRows(-1);
+        scroll.scrollTo(0, 0);
+        if (focusRail) {
+            rail.getChildAt(index).requestFocus();
+        }
+    }
+
+    // Shows the page's rows again from pages, keeping the scroll and the focus at row focused.
+    private void fillRows(int focused) {
+        final int y = scroll.getScrollY();
+        rows.removeAllViews();
+        JSONArray list = pages.optJSONObject(page).optJSONArray("rows");
+        for (int i = 0; i < list.length(); i++) {
+            rows.addView(rowView(i, list.optJSONObject(i)));
+        }
+        scroll.post(new Runnable() {
+            @Override
+            public void run() {
+                scroll.scrollTo(0, y);
+            }
+        });
+        if (focused >= 0 && focused < rows.getChildCount()) {
+            rows.getChildAt(focused).requestFocus();
+        }
+    }
+
+    private int focusedRow() {
+        View focus = getCurrentFocus();
+        while (focus != null && focus.getParent() != rows) {
+            focus = focus.getParent() instanceof View ? (View) focus.getParent() : null;
+        }
+        return focus == null ? -1 : rows.indexOfChild(focus);
+    }
+
+    // Sends a row's new value; refresh shows the page again, for the rows it changes too.
+    private void change(int row, String value, boolean refresh) {
+        int focused = focusedRow();
+        JSONArray changed = parse(nativeChange(page, row, value.getBytes(StandardCharsets.UTF_8)));
+        if (changed == null) {
+            Toast.makeText(this, "The setting could not be changed.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        pages = changed;
+        if (refresh) {
+            fillRows(focused);
+        }
+    }
+
+    private TextView text(String value, int sp, int color) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        view.setTextColor(color);
+        return view;
+    }
+
+    private LinearLayout rowFrame(int orientation) {
+        LinearLayout frame = new LinearLayout(this);
+        frame.setOrientation(orientation);
+        frame.setGravity(Gravity.CENTER_VERTICAL);
+        frame.setMinimumHeight(dp(64));
+        frame.setPadding(dp(24), dp(10), dp(24), dp(10));
+        frame.setBackground(rowBackground());
+        return frame;
+    }
+
+    // The choices a player picks from, with the current one marked.
+    private void pick(final int index, String label, JSONArray choices, final int choice,
+        int picks) {
+        String[] names = new String[Math.min(picks, choices.length())];
+        for (int i = 0; i < names.length; i++) {
+            names[i] = choices.optString(i);
+        }
+        new AlertDialog.Builder(this)
+            .setTitle(label)
+            .setSingleChoiceItems(names, choice < names.length ? choice : -1,
+                new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        dialog.dismiss();
+                        if (which != choice) {
+                            change(index, Integer.toString(which), true);
+                        }
+                    }
+                })
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    private View rowView(final int index, JSONObject row) {
+        String kind = row.optString("kind");
+        final String label = row.optString("label");
+        switch (kind) {
+        case "heading": {
+            TextView heading = text(label.toUpperCase(), 13, TEXT);
+            heading.setLetterSpacing(0.08f);
+            heading.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            heading.setPadding(dp(24), dp(20), dp(24), dp(4));
+            return heading;
+        }
+        case "note": {
+            TextView note = text(label, 14, TEXT_DIM);
+            note.setPadding(dp(24), dp(8), dp(24), dp(8));
+            note.setAutoLinkMask(Linkify.WEB_URLS);
+            note.setLinkTextColor(TEXT);
+            note.setTextIsSelectable(false);
+            return note;
+        }
+        case "switch": {
+            LinearLayout frame = rowFrame(LinearLayout.HORIZONTAL);
+            frame.addView(text(label, 16, TEXT), new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            final Switch toggle = new Switch(this);
+            toggle.setChecked(row.optBoolean("on"));
+            toggle.setThumbTintList(checkedColors(Color.WHITE, 0xFF8C8C8C));
+            toggle.setTrackTintList(checkedColors(0x99FFFFFF, 0x40FFFFFF));
+            toggle.setFocusable(false);
+            toggle.setClickable(false);
+            frame.addView(toggle);
+            frame.setFocusable(true);
+            frame.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    toggle.setChecked(!toggle.isChecked());
+                    change(index, toggle.isChecked() ? "1" : "0", true);
+                }
+            });
+            return frame;
+        }
+        case "choice": {
+            LinearLayout frame = rowFrame(LinearLayout.VERTICAL);
+            frame.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+            final JSONArray choices = row.optJSONArray("choices");
+            final int choice = row.optInt("choice");
+            final int picks = row.optInt("picks", choices.length());
+            frame.addView(text(label, 16, TEXT));
+            TextView value = text(choices.optString(choice, ""), 14, TEXT_DIM);
+            value.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            frame.addView(value);
+            frame.setFocusable(true);
+            frame.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    pick(index, label, choices, choice, picks);
+                }
+            });
+            return frame;
+        }
+        case "slider": {
+            LinearLayout frame = rowFrame(LinearLayout.VERTICAL);
+            frame.setBackground(null);
+            final int low = row.optInt("low");
+            final int high = row.optInt("high");
+            final String unit = row.optString("unit");
+            final int fallback = row.optInt("fallback");
+            LinearLayout top = new LinearLayout(this);
+            top.setOrientation(LinearLayout.HORIZONTAL);
+            top.addView(text(label, 16, TEXT), new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            final TextView value = text("", 16, TEXT_DIM);
+            top.addView(value);
+            frame.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+            final SeekBar bar = new SeekBar(this);
+            bar.setMax(high - low);
+            bar.setProgress(row.optInt("value") - low);
+            bar.setPadding(dp(4), dp(8), dp(4), dp(4));
+            bar.setFocusable(true);
+            bar.setProgressTintList(ColorStateList.valueOf(Color.WHITE));
+            bar.setThumbTintList(ColorStateList.valueOf(Color.WHITE));
+            bar.setProgressBackgroundTintList(ColorStateList.valueOf(0x4DFFFFFF));
+            final Runnable show = new Runnable() {
+                @Override
+                public void run() {
+                    int shown = bar.getProgress() + low;
+                    value.setText(shown + unit + (shown == fallback ? "  (default)" : ""));
+                }
+            };
+            show.run();
+            bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                private boolean dragging;
+
+                @Override
+                public void onProgressChanged(SeekBar seek, int progress, boolean user) {
+                    show.run();
+                    // A pad's Left and Right change it a step at a time.
+                    if (user && !dragging) {
+                        change(index, Integer.toString(progress + low), false);
+                    }
+                }
+
+                @Override
+                public void onStartTrackingTouch(SeekBar seek) {
+                    dragging = true;
+                }
+
+                @Override
+                public void onStopTrackingTouch(SeekBar seek) {
+                    dragging = false;
+                    change(index, Integer.toString(seek.getProgress() + low), false);
+                }
+            });
+            frame.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+            return frame;
+        }
+        case "button": {
+            LinearLayout frame = rowFrame(LinearLayout.HORIZONTAL);
+            frame.setBackground(null);
+            Button button = new Button(this);
+            button.setText(label);
+            button.setAllCaps(false);
+            button.setTextColor(TEXT);
+            button.setBackground(buttonBackground(Color.BLACK, Color.WHITE, dp(22)));
+            button.setStateListAnimator(null);
+            button.setPadding(dp(24), 0, dp(24), 0);
+            final boolean picks = "folder".equals(row.optString("action"));
+            button.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (picks) {
+                        chooseFolder(index);
+                    } else {
+                        change(index, "", true);
+                    }
+                }
+            });
+            frame.addView(button, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)));
+            return frame;
+        }
+        case "text": {
+            LinearLayout frame = rowFrame(LinearLayout.VERTICAL);
+            frame.setBackground(null);
+            frame.addView(text(label, 16, TEXT));
+            EditText field = new EditText(this);
+            field.setText(row.optString("text"));
+            field.setTextColor(TEXT);
+            field.setSingleLine(true);
+            field.setInputType(row.optBoolean("secret")
+                    ? InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            field.setBackgroundTintList(ColorStateList.valueOf(Color.WHITE));
+            field.addTextChangedListener(new TextWatcher() {
+                @Override
+                public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+                @Override
+                public void onTextChanged(CharSequence s, int start, int before, int count) {}
+
+                @Override
+                public void afterTextChanged(Editable s) {
+                    change(index, s.toString(), false);
+                }
+            });
+            frame.addView(field, new LinearLayout.LayoutParams(dp(360),
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+            return frame;
+        }
+        default:
+            return new View(this);
+        }
+    }
+}

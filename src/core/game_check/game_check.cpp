@@ -638,6 +638,24 @@ bool HoldsGame(const std::filesystem::path& folder) {
     });
 }
 
+std::string DumpTitleId() {
+    const std::vector<std::string> ids = TitleIds();
+    for (const std::filesystem::path& folder :
+         {EmulatorSettings.GetGameDirectory(), Common::FS::GetExecutableDirectory()}) {
+        if (folder.empty()) {
+            continue;
+        }
+        const std::vector<Dump> dumps = ListDumps(folder);
+        for (const std::string& id : ids) {
+            if (std::ranges::any_of(dumps,
+                                    [&id](const Dump& dump) { return dump.title_id == id; })) {
+                return id;
+            }
+        }
+    }
+    return {};
+}
+
 bool HoldUserFolder() {
     const std::filesystem::path& folder = Common::FS::GetUserPath(Common::FS::PathType::UserDir);
 #ifdef _WIN32

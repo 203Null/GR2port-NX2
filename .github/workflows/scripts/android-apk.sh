@@ -2,8 +2,9 @@
 # SPDX-FileCopyrightText: Copyright 2026 GR2port
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-# The Android app from an Android build: SDL's Java glue (externals/sdl3) and GR2port's activity
-# (android/), compiled with javac and d8, and the native libraries without their debug information:
+# The Android app from an Android build: SDL's Java glue (externals/sdl3) and GR2port's activities
+# (android/), compiled with javac and d8, the app's icon (android/res), the launcher's art
+# (src/resources/launcher) and the native libraries without their debug information:
 # the build's libmain.so and libadrenotools' hooks, and Turnip when ANDROID_TURNIP names its
 # libvulkan_freedreno.so. A debug APK, signed with the debug key of ~/.android/debug.keystore,
 # which is made when missing.
@@ -33,8 +34,12 @@ find "$TREE/externals/sdl3/android-project/app/src/main/java" "$TREE/android/src
 find "$WORK/classes" -name '*.class' > "$WORK/classes.txt"
 "$TOOLS/d8" --release --min-api 30 --lib "$PLATFORM" --output "$WORK/dex" @"$WORK/classes.txt"
 
+"$TOOLS/aapt2" compile --dir "$TREE/android/res" -o "$WORK/res.zip"
+mkdir -p "$WORK/assets/launcher"
+cp "$TREE/src/resources/launcher/logo.png" "$TREE/src/resources/launcher/splash.jpg" \
+    "$WORK/assets/launcher/"
 "$TOOLS/aapt2" link --manifest "$TREE/android/AndroidManifest.xml" -I "$PLATFORM" --debug-mode \
-    -o "$WORK/unaligned.apk"
+    -A "$WORK/assets" -o "$WORK/unaligned.apk" "$WORK/res.zip"
 HOOKS=$BUILD/adrenotools/src/hook
 for lib in "$BUILD/libmain.so" "$HOOKS/libhook_impl.so" "$HOOKS/libmain_hook.so" \
     ${ANDROID_TURNIP:+"$ANDROID_TURNIP"}; do

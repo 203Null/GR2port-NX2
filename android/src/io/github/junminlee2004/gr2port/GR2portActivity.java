@@ -3,6 +3,7 @@
 
 package io.github.junminlee2004.gr2port;
 
+import android.app.Activity;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.util.Log;
@@ -16,18 +17,24 @@ public class GR2portActivity extends SDLActivity {
         return new String[] {"main"};
     }
 
-    // GR2port's folders, which it reads as libmain.so loads, before SDL starts: the app's external
-    // files folder holds the game and userdata, code loads only from the internal one, and the
-    // native libraries' folder holds Turnip and libadrenotools' hooks.
-    @Override
-    public void loadLibraries() {
+    // Names GR2port's folders, which it reads as libmain.so loads: the app's external files folder
+    // holds the game and userdata, code loads only from the internal one, and the native
+    // libraries' folder holds Turnip and libadrenotools' hooks.
+    static void nameFolders(Activity activity) {
         try {
-            Os.setenv("GR2PORT_APP_DIR", getExternalFilesDir(null).getAbsolutePath(), true);
-            Os.setenv("GR2PORT_CODE_DIR", getFilesDir().getAbsolutePath(), true);
-            Os.setenv("GR2PORT_NATIVE_DIR", getApplicationInfo().nativeLibraryDir, true);
+            Os.setenv("GR2PORT_APP_DIR", activity.getExternalFilesDir(null).getAbsolutePath(),
+                true);
+            Os.setenv("GR2PORT_CODE_DIR", activity.getFilesDir().getAbsolutePath(), true);
+            Os.setenv("GR2PORT_NATIVE_DIR", activity.getApplicationInfo().nativeLibraryDir, true);
         } catch (ErrnoException e) {
             Log.e("GR2port", "The folders could not be named", e);
         }
+    }
+
+    // The folders, before SDL starts. The launcher named them already when it ran first.
+    @Override
+    public void loadLibraries() {
+        nameFolders(this);
         super.loadLibraries();
     }
 }

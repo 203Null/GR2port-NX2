@@ -1663,6 +1663,30 @@ void AfterDrawClip(u64 handle, u64 context, DrawFunction draw) {
     PageSliders::Draw(system, context, draw);
 }
 
+size_t SettingCount() {
+    return Table.size();
+}
+
+const char* SettingLabel(size_t setting) {
+    return Table[setting].label;
+}
+
+std::vector<std::string> SettingNames(size_t setting, const Values& values) {
+    return Table[setting].names(values);
+}
+
+int SettingChoice(size_t setting, const Values& values) {
+    return Table[setting].get(values);
+}
+
+int SettingPicks(size_t setting, const Values& values) {
+    return CycleCount(Table[setting], values);
+}
+
+void ChooseSetting(size_t setting, Values& values, int choice) {
+    Table[setting].set(values, choice);
+}
+
 void SetGpuVendor(u32 vendor) {
     g_vendor.store(vendor, std::memory_order_relaxed);
 }

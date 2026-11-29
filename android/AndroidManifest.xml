@@ -18,25 +18,37 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- All files access, which the player turns on for a game folder outside the app's own. -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
 
     <application android:label="Gravity Rush 2&#8482;"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
         android:extractNativeLibs="true"
         android:enableOnBackInvokedCallback="false"
         android:hardwareAccelerated="true">
 
-        <activity android:name=".GR2portActivity"
-            android:alwaysRetainTaskState="true"
-            android:launchMode="singleTop"
+        <!-- The launcher: the game's art with Play and Settings. -->
+        <activity android:name=".LauncherActivity"
+            android:theme="@style/Launcher"
             android:screenOrientation="sensorLandscape"
             android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
-            android:preferMinimalPostProcessing="true"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- The game. Started on its own, as by adb's am start, it skips the launcher. -->
+        <activity android:name=".GR2portActivity"
+            android:alwaysRetainTaskState="true"
+            android:launchMode="singleTop"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:preferMinimalPostProcessing="true"
+            android:exported="true" />
     </application>
 
 </manifest>

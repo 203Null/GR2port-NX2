@@ -43,6 +43,10 @@ bool LooseFiles();
 /// The title ID of the game Find found, such as CUSA04943.
 std::string TitleId();
 
+/// The title ID of the dump Find checks first, found without checking the dump or showing
+/// anything; empty when there is none.
+std::string DumpTitleId();
+
 /// Starts a read of the archives of the game Find found, each as a whole (dump_reference.h).
 /// Returns nothing for a dump of loose files, which is not compared.
 std::unique_ptr<WholeRead> StartWholeRead();

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-FileCopyrightText: Copyright 2026 GR2port -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<!-- The app's icon: the art of src/dist/gravity_rush_2.ico in the 72 dp middle of the 108 dp
+     layer that home screens cut to their shape. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@android:color/black" />
+    <foreground>
+        <inset android:drawable="@drawable/ic_launcher_art" android:inset="16.667%" />
+    </foreground>
+</adaptive-icon>
