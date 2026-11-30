@@ -82,6 +82,7 @@ Generally, a GPU with **Vulkan 1.3** support is required. For NVIDIA GPUs, a GPU
 - Field of view setting: 80% to 150% of the game's own angle
 - Right stick tilts menus, the title screen and comics when the pad has no gyro (or there is no pad)
 - Trophy list in game (F1, or L3 + R3 on a pad)
+- multiple hotkeys for in game QOL features (see below for details)
 - Verify Game Files under Setup > Paths: reads the four archives in full and compares them with a good dump
 - A dump that differs from the good 1.11 dump is refused at start, and the message names the files. Loose-file dumps (extracted archives) are accepted but not compared
 - Steam Deck preset
@@ -100,7 +101,7 @@ Generally, a GPU with **Vulkan 1.3** support is required. For NVIDIA GPUs, a GPU
 - NVIDIA Reflex Low Latency + AMD Antilag 2 + generic device agnostic low latency mode
 - Keyboard, XBOX, NINTENDO and STEAM (Steam Deck, Steam Controller) button prompts for GR2
 - Auto update checker on launcher startup
-- f12 to screenshot
+
 
 <img width="789" height="523" alt="image" src="https://github.com/user-attachments/assets/38b3f128-b28f-4862-b502-2a0ce746af1e" /> <b>
 
@@ -117,8 +118,13 @@ Generally, a GPU with **Vulkan 1.3** support is required. For NVIDIA GPUs, a GPU
 |-------------|-------------|
 F10 | FPS Counter (press repeatedly to cycle through off, small, medium, large font size)
 Ctrl+F10 | Video Debug Info
+F12 | Screenshot
 F11 | Fullscreen
 F1 | Trophy list
+F9 | Pause game
+keypad +/- | Volume up/down
+F8 | Reload bindings
+Ctrl+Shift+End | Quit Game
 
 > [!NOTE]
 > Xbox and DualShock controllers work out of the box. The trophy list is L3 + R3 on a pad. Keys and buttons can be changed under Setup > Mouse & Keyboard > Key Bindings and Setup > Controller > Button Bindings.
