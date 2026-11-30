@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2014 Citra Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <atomic>
 #include <cstddef>
 #ifdef _WIN32
 #include <windows.h>
@@ -14,8 +15,17 @@
 
 namespace Common {
 
+static std::atomic<bool> g_out_of_resources{false};
+
+bool OutOfSystemResources() {
+    return g_out_of_resources.load();
+}
+
 std::string NativeErrorToString(int e) {
 #ifdef _WIN32
+    if (e == ERROR_NO_SYSTEM_RESOURCES) {
+        g_out_of_resources = true;
+    }
     LPSTR err_str;
 
     DWORD res = FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_ALLOCATE_BUFFER |

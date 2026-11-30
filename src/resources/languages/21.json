@@ -352,6 +352,7 @@
     "Rotate Camera": "‫تدوير الكاميرا‬",
     "Rotate Camera (Photo Mode)": "‫تدوير الكاميرا (وضع التصوير)‬",
     "L3 + right stick": "‫L3 + العصا اليمنى‬",
-    "Object Draw Distance": "‫مسافة الأجسام‬"
+    "Object Draw Distance": "‫مسافة الأجسام‬",
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "نفدت الذاكرة الظاهرية. يُرجى زيادة حجم ملف ترحيل الصفحات في Windows أو مساحة التبديل (swap) في Linux"
   }
 }

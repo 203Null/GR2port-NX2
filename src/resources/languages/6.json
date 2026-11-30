@@ -386,6 +386,7 @@
     "Corrupted": "Beschadigd",
     "Back": "Terug",
     "Yes": "Ja",
-    "No": "Nee"
+    "No": "Nee",
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Onvoldoende virtueel geheugen. Vergroot het wisselbestand in Windows of de swap in Linux"
   }
 }

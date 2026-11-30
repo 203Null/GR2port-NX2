@@ -386,6 +386,7 @@
     "Corrupted": "Uszkodzone",
     "Back": "Wstecz",
     "Yes": "Tak",
-    "No": "Nie"
+    "No": "Nie",
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Brak pamięci wirtualnej. Zwiększ rozmiar pliku stronicowania w systemie Windows lub swap w systemie Linux"
   }
 }

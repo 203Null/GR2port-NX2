@@ -352,6 +352,7 @@
     "Rotate Camera": "Περιστροφή κάμερας",
     "Rotate Camera (Photo Mode)": "Περιστροφή κάμερας (φωτογραφία)",
     "L3 + right stick": "L3 + δεξιός μοχλός",
-    "Object Draw Distance": "Απόσταση αντικειμένων"
+    "Object Draw Distance": "Απόσταση αντικειμένων",
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Η εικονική μνήμη εξαντλήθηκε. Αυξήστε το μέγεθος του αρχείου σελιδοποίησης στα Windows ή του swap στο Linux"
   }
 }

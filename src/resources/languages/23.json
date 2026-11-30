@@ -352,6 +352,7 @@
     "Rotate Camera": "Otočit kameru",
     "Rotate Camera (Photo Mode)": "Otočit kameru (fotorežim)",
     "L3 + right stick": "L3 + pravá páčka",
-    "Object Draw Distance": "Vzdálenost objektů"
+    "Object Draw Distance": "Vzdálenost objektů",
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Nedostatek virtuální paměti. Zvětšete stránkovací soubor ve Windows nebo swap v Linuxu"
   }
 }

@@ -386,6 +386,7 @@
     "Corrupted": "Danneggiato",
     "Back": "Indietro",
     "Yes": "Sì",
-    "No": "No"
+    "No": "No",
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Memoria virtuale esaurita. Aumenta la dimensione del file di paging su Windows o dello swap su Linux"
   }
 }

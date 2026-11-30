@@ -352,6 +352,7 @@
     "Rotate Camera": "Roter kameraet",
     "Rotate Camera (Photo Mode)": "Roter kameraet (fototilstand)",
     "L3 + right stick": "L3 + højre pind",
-    "Object Draw Distance": "Objektafstand"
+    "Object Draw Distance": "Objektafstand",
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Ikke mere virtuel hukommelse. Forøg sidefilens størrelse i Windows eller swap i Linux"
   }
 }

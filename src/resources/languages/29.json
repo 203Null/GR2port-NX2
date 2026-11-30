@@ -352,6 +352,7 @@
     "Rotate Camera": "Putar Kamera",
     "Rotate Camera (Photo Mode)": "Putar Kamera (Mode Foto)",
     "L3 + right stick": "L3 + stik kanan",
-    "Object Draw Distance": "Jarak objek"
+    "Object Draw Distance": "Jarak objek",
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Memori virtual habis. Tambah ukuran file halaman di Windows atau swap di Linux"
   }
 }

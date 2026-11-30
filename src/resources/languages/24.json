@@ -352,6 +352,7 @@
     "Rotate Camera": "Kamera forgatása",
     "Rotate Camera (Photo Mode)": "Kamera forgatása (fotó mód)",
     "L3 + right stick": "L3 + jobb kar",
-    "Object Draw Distance": "Tárgytávolság"
+    "Object Draw Distance": "Tárgytávolság",
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Elfogyott a virtuális memória. Növeld a lapozófájl méretét Windowson vagy a swapet Linuxon"
   }
 }

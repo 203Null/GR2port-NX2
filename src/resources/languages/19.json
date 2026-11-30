@@ -352,6 +352,7 @@
     "Rotate Camera": "Kamerayı Döndür",
     "Rotate Camera (Photo Mode)": "Kamerayı Döndür (Fotoğraf Modu)",
     "L3 + right stick": "L3 + sağ çubuk",
-    "Object Draw Distance": "Nesne mesafesi"
+    "Object Draw Distance": "Nesne mesafesi",
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Sanal bellek yetersiz. Lütfen Windows'ta disk belleği dosyasının boyutunu veya Linux'ta takas alanını artırın"
   }
 }

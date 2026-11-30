@@ -352,6 +352,7 @@
     "Rotate Camera": "Обертання камери",
     "Rotate Camera (Photo Mode)": "Обертання камери (фоторежим)",
     "L3 + right stick": "L3 + правий джойстик",
-    "Object Draw Distance": "Дальність об'єктів"
+    "Object Draw Distance": "Дальність об'єктів",
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Недостатньо віртуальної пам'яті. Збільште розмір файлу підкачки в Windows або swap у Linux"
   }
 }

@@ -352,6 +352,7 @@
     "Rotate Camera": "หมุนกล้อง",
     "Rotate Camera (Photo Mode)": "หมุนกล้อง (โหมดถ่ายภาพ)",
     "L3 + right stick": "L3 + สติ๊กขวา",
-    "Object Draw Distance": "ระยะวัตถุ"
+    "Object Draw Distance": "ระยะวัตถุ",
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "หน่วยความจำเสมือนไม่เพียงพอ โปรดเพิ่มขนาดไฟล์เพจใน Windows หรือ swap ใน Linux"
   }
 }

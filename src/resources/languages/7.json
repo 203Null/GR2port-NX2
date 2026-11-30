@@ -192,6 +192,7 @@
     "Yes": "Sim",
     "No": "Não",
     "OK": "OK",
-    "Cancel": "Cancelar"
+    "Cancel": "Cancelar",
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Memória virtual esgotada. Aumenta o tamanho do ficheiro de paginação no Windows ou da swap no Linux"
   }
 }

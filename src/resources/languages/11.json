@@ -386,6 +386,7 @@
     "Corrupted": "已损坏",
     "Back": "返回",
     "Yes": "是",
-    "No": "否"
+    "No": "否",
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "虚拟内存不足。请在 Windows 上增加页面文件大小，或在 Linux 上增加交换空间"
   }
 }

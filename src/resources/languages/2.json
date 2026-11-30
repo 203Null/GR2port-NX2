@@ -386,6 +386,7 @@
     "Corrupted": "Corrompu",
     "Back": "Retour",
     "Yes": "Oui",
-    "No": "Non"
+    "No": "Non",
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Mémoire virtuelle insuffisante. Augmentez la taille du fichier d'échange sous Windows ou de la swap sous Linux"
   }
 }

@@ -386,6 +386,7 @@
     "Corrupted": "Beschädigt",
     "Back": "Zurück",
     "Yes": "Ja",
-    "No": "Nein"
+    "No": "Nein",
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Nicht genügend virtueller Arbeitsspeicher. Bitte vergrößere die Auslagerungsdatei unter Windows oder den Swap unter Linux"
   }
 }

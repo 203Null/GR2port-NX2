@@ -386,6 +386,7 @@
     "Corrupted": "破損",
     "Back": "戻る",
     "Yes": "はい",
-    "No": "いいえ"
+    "No": "いいえ",
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "仮想メモリが不足しています。Windows ではページング ファイルのサイズを、Linux ではスワップを増やしてください"
   }
 }

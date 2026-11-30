@@ -386,6 +386,7 @@
     "Corrupted": "Повреждено",
     "Back": "Назад",
     "Yes": "Да",
-    "No": "Нет"
+    "No": "Нет",
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Недостаточно виртуальной памяти. Увеличьте размер файла подкачки в Windows или swap в Linux"
   }
 }

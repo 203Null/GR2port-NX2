@@ -18,4 +18,7 @@ namespace Common {
 // Defined in error.cpp.
 [[nodiscard]] std::string NativeErrorToString(int e);
 
+// GR2port: whether NativeErrorToString was given Windows' ERROR_NO_SYSTEM_RESOURCES.
+[[nodiscard]] bool OutOfSystemResources();
+
 } // namespace Common

@@ -386,6 +386,7 @@
     "Corrupted": "손상됨",
     "Back": "뒤로",
     "Yes": "예",
-    "No": "아니요"
+    "No": "아니요",
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "가상 메모리가 부족합니다. Windows에서는 페이징 파일 크기를, Linux에서는 스왑을 늘려 주세요"
   }
 }

@@ -352,6 +352,7 @@
     "Rotate Camera": "Xoay camera",
     "Rotate Camera (Photo Mode)": "Xoay camera (chế độ chụp ảnh)",
     "L3 + right stick": "L3 + cần phải",
-    "Object Draw Distance": "Khoảng cách vật thể"
+    "Object Draw Distance": "Khoảng cách vật thể",
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Hết bộ nhớ ảo. Vui lòng tăng kích thước tệp hoán trang trên Windows hoặc swap trên Linux"
   }
 }

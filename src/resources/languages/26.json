@@ -352,6 +352,7 @@
     "Rotate Camera": "Rotește camera",
     "Rotate Camera (Photo Mode)": "Rotește camera (modul foto)",
     "L3 + right stick": "L3 + maneta dreaptă",
-    "Object Draw Distance": "Distanța obiectelor"
+    "Object Draw Distance": "Distanța obiectelor",
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Memoria virtuală este epuizată. Măriți dimensiunea fișierului de paginare în Windows sau a spațiului swap în Linux"
   }
 }

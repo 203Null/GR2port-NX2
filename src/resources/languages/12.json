@@ -352,6 +352,7 @@
     "Rotate Camera": "Kierrä kameraa",
     "Rotate Camera (Photo Mode)": "Kierrä kameraa (valokuvatila)",
     "L3 + right stick": "L3 + oikea sauva",
-    "Object Draw Distance": "Esineiden etäisyys"
+    "Object Draw Distance": "Esineiden etäisyys",
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Virtuaalimuisti loppui. Kasvata sivutustiedoston kokoa Windowsissa tai swap-tilaa Linuxissa"
   }
 }
