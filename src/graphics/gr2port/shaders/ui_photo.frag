@@ -93,7 +93,7 @@ bool PreviewBlur(uvec2 first, vec2 photo, float radius, out vec4 blurred) {
     return true;
 }
 
-void main() {
+void UI_SHADE() {
     UiDraw draw = Draw();
     UiConstants constants = PixelConstants(draw);
     const vec2 photo = attr0.xy;

@@ -11,7 +11,7 @@
 layout(location = 0) in vec4 attr0;
 layout(location = 0) out vec4 color0;
 
-void main() {
+void UI_SHADE() {
     const float alpha = clamp(max(0.0, attr0.w), 0.0, 1.0);
     const float number = PixelConstants(Draw()).constants[4];
     color0 = Export(vec4(number, alpha, clamp(attr0.z * attr0.w, 0.0, 1.0), alpha));

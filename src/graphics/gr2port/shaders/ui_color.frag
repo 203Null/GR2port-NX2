@@ -10,7 +10,7 @@
 layout(location = 0) in vec4 attr0;
 layout(location = 0) out vec4 color0;
 
-void main() {
+void UI_SHADE() {
     const float alpha = attr0.w;
     color0 = Export(vec4(clamp(attr0.xyz * alpha, 0.0, 1.0), clamp(max(0.0, alpha), 0.0, 1.0)));
 }

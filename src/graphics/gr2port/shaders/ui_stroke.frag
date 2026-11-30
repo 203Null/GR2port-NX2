@@ -29,7 +29,7 @@ float Wave(float turns) {
     return cos(6.283185307 * fract(abs(turns)));
 }
 
-void main() {
+void UI_SHADE() {
     UiConstants constants = PixelConstants(Draw());
     const float width = constants.constants[0];
     const float along = constants.constants[1] * attr1.x + attr1.w;

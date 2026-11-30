@@ -4,7 +4,9 @@
 #include "graphics/gr2port/memory.h"
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/point_lights.h"
+#include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/shaders/light_grid_comp.h"
+#include "graphics/gr2port/shaders/light_grid_speedups_comp.h"
 
 namespace Gr2Port::PointLights {
 
@@ -29,7 +31,11 @@ bool g_grid_cleared = false;
 
 bool Start(const Device& device, Memory& memory) {
     g_device = &device;
-    g_pipeline = CreateComputePipeline(device, LIGHT_GRID_COMP, sizeof(GridPush));
+    g_pipeline =
+        CreateComputePipeline(device,
+                              Settings::Speedups() ? std::span<const u32>{LIGHT_GRID_SPEEDUPS_COMP}
+                                                   : std::span<const u32>{LIGHT_GRID_COMP},
+                              sizeof(GridPush));
     g_grid = memory.CreateBuffer(
         GridBytes, vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eTransferDst,
         Placement::Device);
@@ -73,7 +79,13 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address) {
     cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_pipeline.pipeline, dl);
     cmd.pushConstants(g_pipeline.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push), &push,
                       dl);
-    cmd.dispatch(Scene::LightGridColumns, Scene::LightGridRows, Scene::LightGridSlices, dl);
+    // The experimental speedups' program takes a thread per cell, 8 x 8 cells to a workgroup.
+    if (Settings::Speedups()) {
+        cmd.dispatch((Scene::LightGridColumns + 7) / 8, (Scene::LightGridRows + 7) / 8,
+                     Scene::LightGridSlices, dl);
+    } else {
+        cmd.dispatch(Scene::LightGridColumns, Scene::LightGridRows, Scene::LightGridSlices, dl);
+    }
     const vk::MemoryBarrier2 after{
         .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader,
         .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,

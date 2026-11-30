@@ -11,7 +11,7 @@
 layout(location = 1) in vec4 attr0;
 layout(location = 0) out vec4 color0;
 
-void main() {
+void UI_SHADE() {
     UiDraw draw = Draw();
     UiConstants constants = PixelConstants(draw);
     const vec4 history = Sample(SecondTexture(draw), attr0.xy);

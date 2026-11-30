@@ -62,7 +62,7 @@ float Curve(UiConstants constants, uint first, float x) {
     return Segment(constants, first, 10u, K(0x41300003u), K(0xc1200003u), x);
 }
 
-void main() {
+void UI_SHADE() {
     UiDraw draw = Draw();
     UiConstants constants = PixelConstants(draw);
     const vec3 color = clamp(max(vec3(0.0), SampleTop(FirstTexture(draw), attr0.xy).rgb), 0.0, 1.0);

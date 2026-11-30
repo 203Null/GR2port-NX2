@@ -28,10 +28,19 @@ float Curve(uint channel, float value) {
     const float scaled = value * 6.0;
     const int segment = min(int(scaled), 5);
     const float x = scaled - float(segment);
+#ifdef SPEEDUPS
+    // The value is from 0 to 1, so the segment's four knots are the repeated copy's segment to
+    // segment + 3. The pushed copy reads from registers, the grade's knots from memory.
+    const float p0 = curve_knots[channel][segment];
+    const float p1 = curve_knots[channel][segment + 1];
+    const float p2 = curve_knots[channel][segment + 2];
+    const float p3 = curve_knots[channel][segment + 3];
+#else
     const float p0 = grade.knots[channel][max(segment - 1, 0)];
     const float p1 = Knot(channel, segment);
     const float p2 = Knot(channel, segment + 1);
     const float p3 = Knot(channel, min(segment + 2, 6));
+#endif
     const float a = p0 - 2.5 * p1 + 2.0 * p2 - 0.5 * p3;
     const float b = 1.5 * (p1 - p2) + 0.5 * (p3 - p0);
     return p1 + x * (0.5 * (p2 - p0) + x * (a + x * b));

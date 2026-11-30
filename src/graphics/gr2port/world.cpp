@@ -25,6 +25,7 @@
 #include "graphics/gr2port/shaders/world_alpha_frag.h"
 #include "graphics/gr2port/shaders/world_catcher_frag.h"
 #include "graphics/gr2port/shaders/world_decal_frag.h"
+#include "graphics/gr2port/shaders/world_decal_speedups_frag.h"
 #include "graphics/gr2port/shaders/world_decal_vert.h"
 #include "graphics/gr2port/shaders/world_frag.h"
 #include "graphics/gr2port/shaders/world_lines_comp.h"
@@ -362,9 +363,12 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format, vk::Fo
                            CreateSurfacePipeline(device, depth_format, tested, Back),
                            CreateSurfacePipeline(device, depth_format, tested, None)};
     const std::array decal_sets{Textures::SetLayout(), g_set_layout};
+    const std::span<const u32> decal_fragment =
+        Settings::Speedups() ? std::span<const u32>{WORLD_DECAL_SPEEDUPS_FRAG}
+                             : std::span<const u32>{WORLD_DECAL_FRAG};
     g_decals = CreateGraphicsPipeline(device, {
                                                   .vertex = WORLD_DECAL_VERT,
-                                                  .fragment = WORLD_DECAL_FRAG,
+                                                  .fragment = decal_fragment,
                                                   .colors = SurfaceFormats,
                                                   .cull = vk::CullModeFlagBits::eFront,
                                                   .alpha_blend = true,

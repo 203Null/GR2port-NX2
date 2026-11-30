@@ -14,25 +14,38 @@
 #include "graphics/gr2port/marker_fit.h"
 #include "graphics/gr2port/memory.h"
 #include "graphics/gr2port/pipeline.h"
+#include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/shaders/fullscreen_vert.h"
 #include "graphics/gr2port/shaders/ui_blur_frag.h"
 #include "graphics/gr2port/shaders/ui_blur_history_frag.h"
+#include "graphics/gr2port/shaders/ui_blur_history_speedups_frag.h"
+#include "graphics/gr2port/shaders/ui_blur_speedups_frag.h"
 #include "graphics/gr2port/shaders/ui_color_control_frag.h"
+#include "graphics/gr2port/shaders/ui_color_control_speedups_frag.h"
 #include "graphics/gr2port/shaders/ui_color_frag.h"
+#include "graphics/gr2port/shaders/ui_color_speedups_frag.h"
 #include "graphics/gr2port/shaders/ui_copy_frag.h"
+#include "graphics/gr2port/shaders/ui_copy_speedups_frag.h"
 #include "graphics/gr2port/shaders/ui_frame_frag.h"
+#include "graphics/gr2port/shaders/ui_frame_speedups_frag.h"
 #include "graphics/gr2port/shaders/ui_gamma_frag.h"
+#include "graphics/gr2port/shaders/ui_gamma_speedups_frag.h"
 #include "graphics/gr2port/shaders/ui_mask_frag.h"
+#include "graphics/gr2port/shaders/ui_mask_speedups_frag.h"
 #include "graphics/gr2port/shaders/ui_mask_sprite_frag.h"
+#include "graphics/gr2port/shaders/ui_mask_sprite_speedups_frag.h"
 #include "graphics/gr2port/shaders/ui_masked_frag.h"
+#include "graphics/gr2port/shaders/ui_masked_speedups_frag.h"
 #include "graphics/gr2port/shaders/ui_master_text_vert.h"
 #include "graphics/gr2port/shaders/ui_master_vert.h"
 #include "graphics/gr2port/shaders/ui_movie_frag.h"
+#include "graphics/gr2port/shaders/ui_movie_speedups_frag.h"
 #include "graphics/gr2port/shaders/ui_pass_flat_text_vert.h"
 #include "graphics/gr2port/shaders/ui_pass_flat_vert.h"
 #include "graphics/gr2port/shaders/ui_pass_text_vert.h"
 #include "graphics/gr2port/shaders/ui_pass_vert.h"
 #include "graphics/gr2port/shaders/ui_photo_frag.h"
+#include "graphics/gr2port/shaders/ui_photo_speedups_frag.h"
 #include "graphics/gr2port/shaders/ui_photo_text_vert.h"
 #include "graphics/gr2port/shaders/ui_photo_vert.h"
 #include "graphics/gr2port/shaders/ui_present_frag.h"
@@ -43,9 +56,13 @@
 #include "graphics/gr2port/shaders/ui_skinned_vert.h"
 #include "graphics/gr2port/shaders/ui_sprite_frag.h"
 #include "graphics/gr2port/shaders/ui_sprite_matrix_frag.h"
+#include "graphics/gr2port/shaders/ui_sprite_matrix_speedups_frag.h"
+#include "graphics/gr2port/shaders/ui_sprite_speedups_frag.h"
 #include "graphics/gr2port/shaders/ui_stroke_frag.h"
+#include "graphics/gr2port/shaders/ui_stroke_speedups_frag.h"
 #include "graphics/gr2port/shaders/ui_stroke_vert.h"
 #include "graphics/gr2port/shaders/ui_threshold_frag.h"
+#include "graphics/gr2port/shaders/ui_threshold_speedups_frag.h"
 #include "graphics/gr2port/shaders/ui_transform_b_text_vert.h"
 #include "graphics/gr2port/shaders/ui_transform_b_vert.h"
 #include "graphics/gr2port/shaders/ui_transform_text_vert.h"
@@ -413,40 +430,45 @@ std::span<const u32> VertexCode(u32 program) {
     }
 }
 
+// A program's code, or with the experimental speedups (Settings::Speedups) its variant of them.
+std::span<const u32> Pick(std::span<const u32> code, std::span<const u32> speedups) {
+    return Settings::Speedups() ? speedups : code;
+}
+
 std::span<const u32> PixelCode(u32 program) {
     switch (static_cast<Scene::UiPixelProgram>(program)) {
     case Scene::UiPixelProgram::Color:
-        return UI_COLOR_FRAG;
+        return Pick(UI_COLOR_FRAG, UI_COLOR_SPEEDUPS_FRAG);
     case Scene::UiPixelProgram::Copy:
-        return UI_COPY_FRAG;
+        return Pick(UI_COPY_FRAG, UI_COPY_SPEEDUPS_FRAG);
     case Scene::UiPixelProgram::Gamma:
-        return UI_GAMMA_FRAG;
+        return Pick(UI_GAMMA_FRAG, UI_GAMMA_SPEEDUPS_FRAG);
     case Scene::UiPixelProgram::Threshold:
-        return UI_THRESHOLD_FRAG;
+        return Pick(UI_THRESHOLD_FRAG, UI_THRESHOLD_SPEEDUPS_FRAG);
     case Scene::UiPixelProgram::Movie:
-        return UI_MOVIE_FRAG;
+        return Pick(UI_MOVIE_FRAG, UI_MOVIE_SPEEDUPS_FRAG);
     case Scene::UiPixelProgram::Sprite:
-        return UI_SPRITE_FRAG;
+        return Pick(UI_SPRITE_FRAG, UI_SPRITE_SPEEDUPS_FRAG);
     case Scene::UiPixelProgram::Frame:
-        return UI_FRAME_FRAG;
+        return Pick(UI_FRAME_FRAG, UI_FRAME_SPEEDUPS_FRAG);
     case Scene::UiPixelProgram::Masked:
-        return UI_MASKED_FRAG;
+        return Pick(UI_MASKED_FRAG, UI_MASKED_SPEEDUPS_FRAG);
     case Scene::UiPixelProgram::Blur:
-        return UI_BLUR_FRAG;
+        return Pick(UI_BLUR_FRAG, UI_BLUR_SPEEDUPS_FRAG);
     case Scene::UiPixelProgram::BlurHistory:
-        return UI_BLUR_HISTORY_FRAG;
+        return Pick(UI_BLUR_HISTORY_FRAG, UI_BLUR_HISTORY_SPEEDUPS_FRAG);
     case Scene::UiPixelProgram::Photo:
-        return UI_PHOTO_FRAG;
+        return Pick(UI_PHOTO_FRAG, UI_PHOTO_SPEEDUPS_FRAG);
     case Scene::UiPixelProgram::Mask:
-        return UI_MASK_FRAG;
+        return Pick(UI_MASK_FRAG, UI_MASK_SPEEDUPS_FRAG);
     case Scene::UiPixelProgram::MaskSprite:
-        return UI_MASK_SPRITE_FRAG;
+        return Pick(UI_MASK_SPRITE_FRAG, UI_MASK_SPRITE_SPEEDUPS_FRAG);
     case Scene::UiPixelProgram::Stroke:
-        return UI_STROKE_FRAG;
+        return Pick(UI_STROKE_FRAG, UI_STROKE_SPEEDUPS_FRAG);
     case Scene::UiPixelProgram::SpriteMatrix:
-        return UI_SPRITE_MATRIX_FRAG;
+        return Pick(UI_SPRITE_MATRIX_FRAG, UI_SPRITE_MATRIX_SPEEDUPS_FRAG);
     default:
-        return UI_COLOR_CONTROL_FRAG;
+        return Pick(UI_COLOR_CONTROL_FRAG, UI_COLOR_CONTROL_SPEEDUPS_FRAG);
     }
 }
 

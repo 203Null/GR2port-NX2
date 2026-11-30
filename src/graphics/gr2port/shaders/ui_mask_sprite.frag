@@ -19,7 +19,7 @@ layout(location = 0) out vec4 color0;
 
 const uint XBits = ~1u;
 
-void main() {
+void UI_SHADE() {
     UiDraw draw = Draw();
     UiConstants constants = PixelConstants(draw);
     const vec2 place = vec2(constants.constants[4] * gl_FragCoord.x,

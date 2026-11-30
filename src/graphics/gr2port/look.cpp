@@ -21,6 +21,7 @@
 #include "graphics/gr2port/shaders/character_vert.h"
 #include "graphics/gr2port/shaders/composite_frag.h"
 #include "graphics/gr2port/shaders/composite_hdr_frag.h"
+#include "graphics/gr2port/shaders/composite_speedups_frag.h"
 #include "graphics/gr2port/shaders/exposure_comp.h"
 #include "graphics/gr2port/shaders/fullscreen_vert.h"
 #include "graphics/gr2port/shaders/luminance_comp.h"
@@ -67,6 +68,13 @@ struct HdrCompositePush {
     CompositePush composite;
     float peak;
     u32 pad;
+};
+
+// The experimental speedups' Composite (Settings::Speedups): each channel's knots with the first
+// and the last repeated.
+struct KnotsCompositePush {
+    CompositePush composite;
+    std::array<std::array<float, 9>, 3> knots;
 };
 
 struct ExtractPush {
@@ -647,12 +655,17 @@ bool Resize(vk::Extent2D extent, vk::Extent2D output, vk::Format picture_format,
     if (g_picture_format != picture_format) {
         const std::array scene_set{g_pair_layout};
         DestroyPipeline(*g_device, g_composite);
+        const std::span<const u32> composite_fragment =
+            Settings::Speedups() ? std::span<const u32>{COMPOSITE_SPEEDUPS_FRAG}
+                                 : std::span<const u32>{COMPOSITE_FRAG};
+        const u32 composite_push_bytes =
+            Settings::Speedups() ? sizeof(KnotsCompositePush) : sizeof(CompositePush);
         g_composite =
             CreateGraphicsPipeline(*g_device, {
                                                   .vertex = FULLSCREEN_VERT,
-                                                  .fragment = COMPOSITE_FRAG,
+                                                  .fragment = composite_fragment,
                                                   .color = picture_format,
-                                                  .push_constant_bytes = sizeof(CompositePush),
+                                                  .push_constant_bytes = composite_push_bytes,
                                                   .set_layouts = scene_set,
                                               });
         DestroyPipeline(*g_device, g_composite_hdr);
@@ -958,7 +971,8 @@ void RecordAntialias(vk::CommandBuffer cmd, u64 packet_address) {
                  vk::AccessFlagBits2::eShaderStorageWrite, Compute | Fragment, Read);
 }
 
-void RecordComposite(vk::CommandBuffer cmd, u64 packet_address, vk::Extent2D extent, float peak) {
+void RecordComposite(vk::CommandBuffer cmd, u64 packet_address, const u8* packet,
+                     vk::Extent2D extent, float peak) {
     const auto& dl = g_device->dispatch;
     const vk::Viewport viewport{
         .x = 0.0f,
@@ -983,8 +997,24 @@ void RecordComposite(vk::CommandBuffer cmd, u64 packet_address, vk::Extent2D ext
                            g_picture_sets[g_antialiased_image], {}, dl);
     cmd.setViewport(0, viewport, dl);
     cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);
-    cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0,
-                      hdr ? u32{sizeof(push)} : u32{sizeof(push.composite)}, &push, dl);
+    if (!hdr && Settings::Speedups()) {
+        Scene::Grade grade;
+        std::memcpy(&grade, packet + Scene::GradeOffset, sizeof(grade));
+        KnotsCompositePush knots_push{.composite = push.composite};
+        for (u32 channel = 0; channel < 3; channel++) {
+            auto& knots = knots_push.knots[channel];
+            knots[0] = grade.knots[channel][0];
+            for (u32 i = 0; i < 7; i++) {
+                knots[i + 1] = grade.knots[channel][i];
+            }
+            knots[8] = grade.knots[channel][6];
+        }
+        cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0,
+                          sizeof(knots_push), &knots_push, dl);
+    } else {
+        cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0,
+                          hdr ? u32{sizeof(push)} : u32{sizeof(push.composite)}, &push, dl);
+    }
     cmd.draw(3, 1, 0, 0, dl);
 }
 

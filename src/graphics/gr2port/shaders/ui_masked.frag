@@ -16,7 +16,7 @@ layout(location = 0) out vec4 color0;
 
 const uint XBits = ~1u;
 
-void main() {
+void UI_SHADE() {
     UiDraw draw = Draw();
     UiConstants constants = PixelConstants(draw);
     const float mask = Sample(SecondTexture(draw), vec2(KeepBits(attr1.z, XBits), attr1.w)).x;

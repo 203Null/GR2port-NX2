@@ -17,7 +17,7 @@ float Coverage(uvec2 texture_sampler, vec2 position) {
     return SampleTop(texture_sampler, position).x;
 }
 
-void main() {
+void UI_SHADE() {
     UiDraw draw = Draw();
     UiConstants constants = PixelConstants(draw);
     const uvec2 first = FirstTexture(draw);

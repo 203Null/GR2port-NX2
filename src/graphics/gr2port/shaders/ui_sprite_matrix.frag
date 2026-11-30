@@ -33,7 +33,7 @@ vec4 ColorMatrix(UiConstants constants, vec4 colour) {
     return mixed;
 }
 
-void main() {
+void UI_SHADE() {
     UiDraw draw = Draw();
     UiConstants constants = PixelConstants(draw);
     const vec4 sprite = Sprite(draw, constants, attr0, attr1.xy, ~0u);

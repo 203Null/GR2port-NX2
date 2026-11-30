@@ -1702,7 +1702,8 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Composite);
         const vk::Extent2D world = Ui::BeginWorld(cmd, header, hdr_peak > 0.0f);
         if (world.width != 0) {
-            Look::RecordComposite(cmd, packet.address, world, Ui::WorldGain() ? hdr_peak : 0.0f);
+            Look::RecordComposite(cmd, packet.address, packet.data, world,
+                                  Ui::WorldGain() ? hdr_peak : 0.0f);
             Ui::EndWorld(cmd);
         }
         PassTimes::Mark(cmd, PassTimes::Pass::Composite);

@@ -6,6 +6,10 @@
 // make.
 
 #extension GL_EXT_nonuniform_qualifier : require
+#ifdef SPEEDUPS
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_KHR_shader_subgroup_ballot : require
+#endif
 
 #include "ui_draw.glsl"
 
@@ -15,8 +19,34 @@ layout(set = 1, binding = 0) uniform sampler samplers[4];
 
 layout(location = 15) flat in uint draw_index;
 
+#ifdef SPEEDUPS
+// A wave can hold the pixels of several draws of one indirect draw. Each program's UI_SHADE shades
+// one draw's pixels at a time, so the draw's block and its textures' handles are the same in every
+// lane: they load into scalar registers once for the wave, and a texture read needs no loop over the
+// lanes' handles. It takes at most one turn a lane: a lane no turn reached shades its own draw.
+uint g_draw;
+
+#define UI_SHADE Shade
+void Shade();
+
+void main() {
+    for (uint turn = 0u; turn < gl_SubgroupSize; turn++) {
+        g_draw = subgroupBroadcastFirst(draw_index);
+        if (g_draw == draw_index) {
+            Shade();
+            return;
+        }
+    }
+    g_draw = draw_index;
+    Shade();
+}
+#else
+#define g_draw draw_index
+#define UI_SHADE main
+#endif
+
 UiDraw Draw() {
-    return UiDraw(AddressAt(draws_address, draw_index, DrawBytes));
+    return UiDraw(AddressAt(draws_address, g_draw, DrawBytes));
 }
 
 // The draw's pixel constants. A blanked block has none, and its pixels are dropped.

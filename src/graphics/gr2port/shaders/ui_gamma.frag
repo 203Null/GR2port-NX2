@@ -11,7 +11,7 @@
 layout(location = 0) in vec4 attr0;
 layout(location = 0) out vec4 color0;
 
-void main() {
+void UI_SHADE() {
     const float alpha = attr0.w;
     const float scale = exp2(2.2 * log2(abs(alpha)));
     const float rest = exp2(2.2 * log2(abs(1.0 - alpha)));
