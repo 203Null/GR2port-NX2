@@ -43,16 +43,21 @@ const Aspect& ChosenAspect(const std::string& name) {
     return aspect != Aspects.end() ? *aspect : Aspects.front();
 }
 
+// The render size called name, else the game's own 1080p.
+const RenderSize& ChosenSize(const std::string& name) {
+    const auto size = std::ranges::find(RenderSizes, std::string_view{name}, &RenderSize::name);
+    return size != RenderSizes.end()
+               ? *size
+               : *std::ranges::find(RenderSizes, std::string_view{"1080p"}, &RenderSize::name);
+}
+
 // Whether a resolution patch's name holds the chosen size: "<width>x" for the aspects narrower
 // than 16:9, which keep the 16:9 width, else "x<height>".
 bool IsChosenSize(std::string_view name, const Aspect& aspect, const std::string& size) {
-    auto chosen = std::ranges::find(RenderSizes, std::string_view{size}, &RenderSize::name);
-    if (chosen == RenderSizes.end()) {
-        chosen = std::ranges::find(RenderSizes, std::string_view{"1080p"}, &RenderSize::name);
-    }
+    const RenderSize& chosen = ChosenSize(size);
     const bool narrow = aspect.ratio < 16.0f / 9.0f;
     const std::string tag =
-        narrow ? std::to_string(chosen->columns) + "x" : "x" + std::to_string(chosen->lines);
+        narrow ? std::to_string(chosen.columns) + "x" : "x" + std::to_string(chosen.lines);
     for (size_t at = name.find(tag); at != std::string_view::npos; at = name.find(tag, at + 1)) {
         const size_t next = narrow ? at - 1 : at + tag.size();
         if ((narrow ? at == 0 : next == name.size()) || name[next] < '0' || name[next] > '9') {
@@ -333,17 +338,39 @@ u64 VideoHeapOfResolution() {
     return VideoHeapBytes;
 }
 
+// The shipped heap holds the game at 1080p. Each million pixels of picture beyond 1080p's takes
+// 124 MB more of it for the game's render targets: on the title screen 449 MB are in use at
+// 1920x1080, 649 MB at 2560x1440 and 1200 MB at 3840x2160.
+constexpr s64 HeapBytesPerMillionPixels = 124LL << 20;
+constexpr s64 PixelsOf1080p = 1920 * 1080;
+
+// The megabytes the chosen picture needs beyond the heap its resolution patch leaves.
+u32 PictureHeapMegabytes() {
+    const Settings::Game game = Settings::Get().game;
+    const Aspect& aspect = ChosenAspect(game.aspect);
+    const RenderSize& chosen = ChosenSize(game.render_size);
+    // An aspect narrower than 16:9 keeps the 16:9 width, as its resolution patches do.
+    const double width = aspect.ratio < 16.0f / 9.0f ? chosen.columns : chosen.lines * aspect.ratio;
+    const s64 pixels = static_cast<s64>(width * width / aspect.ratio);
+    const s64 need = static_cast<s64>(VideoHeapBytes) +
+                     (pixels - PixelsOf1080p) * HeapBytesPerMillionPixels / 1'000'000;
+    const s64 size = static_cast<s64>(VideoHeapOfResolution());
+    return need > size ? static_cast<u32>((need - size + (1 << 20) - 1) >> 20) : 0;
+}
+
 // The areas' margins in percent of the file's: far_percent, as far as the heap can grow to hold
 // them at the chosen picture.
 u32 MarginPercent(u32 far_percent) {
-    const u64 room = (VideoHeapMost - std::min(VideoHeapOfResolution(), VideoHeapMost)) >> 20;
+    const u64 size = VideoHeapOfResolution() + (u64{PictureHeapMegabytes()} << 20);
+    const u64 room = (VideoHeapMost - std::min(size, VideoHeapMost)) >> 20;
     return static_cast<u32>(std::min<u64>(far_percent, 100 + room / AreaHeapMegabytesPerPercent));
 }
 
-// The megabytes the heap grows by for margins at percent; the heap never passes VideoHeapMost.
+// The megabytes the heap grows by for the picture and for margins at percent; the heap never
+// passes VideoHeapMost.
 u32 VideoHeapGrowth(u32 percent) {
     const u64 size = VideoHeapOfResolution();
-    const u64 wanted = u64{AreaHeapMegabytes(percent)} << 20;
+    const u64 wanted = u64{AreaHeapMegabytes(percent) + PictureHeapMegabytes()} << 20;
     return static_cast<u32>(std::min(wanted, VideoHeapMost - std::min(size, VideoHeapMost)) >> 20);
 }
 
@@ -572,7 +599,7 @@ void ApplySettings() {
                     "at this picture the game's heap for meshes and textures holds no more",
                     margin, graphics.far_environment_detail);
     }
-    // The heap's growth for the areas' margins comes out of direct memory too.
+    // The heap's growth for the picture and the areas' margins comes out of direct memory too.
     const u32 heap_growth = VideoHeapGrowth(margin);
     const int dmem = ResolutionDmem() + static_cast<int>(heap_growth);
     if (dmem > EmulatorSettings.GetExtraDmemInMBytes()) {
