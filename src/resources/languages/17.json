@@ -387,6 +387,14 @@
     "Back": "Voltar",
     "Yes": "Sim",
     "No": "Não",
-    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Memória virtual esgotada. Aumente o tamanho do arquivo de paginação no Windows ou da swap no Linux"
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Memória virtual esgotada. Aumente o tamanho do arquivo de paginação no Windows ou da swap no Linux",
+    "Pause Game": "Pausar o jogo",
+    "FPS Counter": "Contador de FPS",
+    "Screenshot": "Captura de tela",
+    "Volume Up": "Aumentar volume",
+    "Volume Down": "Diminuir volume",
+    "Reload Bindings": "Recarregar controles",
+    "Quit Game": "Sair do jogo",
+    "{0} is already used by {1}; {2} keeps its key.": "{0} já é usado por {1}; {2} mantém sua tecla."
   }
 }

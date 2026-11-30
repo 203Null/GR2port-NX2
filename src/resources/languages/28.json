@@ -353,6 +353,14 @@
     "Rotate Camera (Photo Mode)": "Xoay camera (chế độ chụp ảnh)",
     "L3 + right stick": "L3 + cần phải",
     "Object Draw Distance": "Khoảng cách vật thể",
-    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Hết bộ nhớ ảo. Vui lòng tăng kích thước tệp hoán trang trên Windows hoặc swap trên Linux"
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Hết bộ nhớ ảo. Vui lòng tăng kích thước tệp hoán trang trên Windows hoặc swap trên Linux",
+    "Pause Game": "Tạm dừng trò chơi",
+    "FPS Counter": "Bộ đếm FPS",
+    "Screenshot": "Ảnh chụp màn hình",
+    "Volume Up": "Tăng âm lượng",
+    "Volume Down": "Giảm âm lượng",
+    "Reload Bindings": "Tải lại điều khiển",
+    "Quit Game": "Thoát trò chơi",
+    "{0} is already used by {1}; {2} keeps its key.": "{0} đã được dùng cho {1}; {2} giữ nguyên phím."
   }
 }

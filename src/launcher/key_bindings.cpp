@@ -62,6 +62,10 @@ constexpr std::array<const wchar_t*, Game::TypeCount> TypeNames{L"Type A", L"Typ
 
 struct Editor {
     KeyBindings keys;
+    // The Key Bindings dialog's keyboard hotkeys, in rows after the functions, and the trophy
+    // list's keys, which no other row may take.
+    HotkeyInputs hotkeys;
+    std::string trophy_keys;
     // The Button Bindings dialog edits buttons and back paddles, named as layout's prompts show
     // them.
     bool pad = false;
@@ -757,6 +761,10 @@ void ShowRows(const Editor& editor) {
         SetCell(editor.list, static_cast<int>(i), 2,
                 editor.pad ? PadCell(editor, functions[i]) : KeyText(editor.keys[i]));
     }
+    for (size_t i = 0; i < editor.hotkeys.size(); ++i) {
+        SetCell(editor.list, static_cast<int>(functions.size() + i), 2,
+                CombinationText(editor.hotkeys[i], false, {}));
+    }
     LVCOLUMNW column{};
     column.mask = LVCF_TEXT;
     std::wstring header = Tr(L"Controller ({0})", {Tr(TypeNames[editor.type])});
@@ -871,10 +879,37 @@ void ChangeButton(HWND window, Editor& editor, int row) {
     ShowStatus(window, status);
 }
 
+// Takes up to three keys held together for a keyboard hotkey, unless something else has them.
+void ChangeHotkey(HWND window, Editor& editor, size_t index) {
+    const Input::KeyboardHotkey& hotkey = Input::KeyboardHotkeys[index];
+    const std::wstring label = Tr(Wide(hotkey.label));
+    const std::string inputs = CaptureKey(window, editor, label, false, true);
+    if (inputs.empty()) {
+        ShowStatus(window, Tr(L"No key was pressed; {0} keeps its key.", {label}));
+        return;
+    }
+    const std::wstring text = CombinationText(inputs, false, {});
+    if (const std::string_view owner =
+            InputOwner(inputs, editor.keys, editor.hotkeys, editor.trophy_keys, hotkey.name);
+        !owner.empty()) {
+        ShowStatus(window, Tr(L"{0} is already used by {1}; {2} keeps its key.",
+                              {text, Tr(Wide(owner)), label}));
+        return;
+    }
+    editor.hotkeys[index] = inputs;
+    ShowRows(editor);
+    ShowStatus(window, Tr(L"{0} now does {1}.", {text, label}));
+}
+
 // Takes a key for the selected function. A key that another function had moves to this one.
 void ChangeKey(HWND window, Editor& editor) {
     const int row = SelectedRow(editor);
     const auto functions = Game::Functions();
+    if (!editor.pad && row >= static_cast<int>(functions.size()) &&
+        row < static_cast<int>(functions.size() + editor.hotkeys.size())) {
+        ChangeHotkey(window, editor, row - functions.size());
+        return;
+    }
     if (row < 0 || row >= static_cast<int>(functions.size())) {
         ShowStatus(window, Tr(L"Pick a game function first."));
         return;
@@ -887,6 +922,14 @@ void ChangeKey(HWND window, Editor& editor) {
     const std::string key = CaptureKey(window, editor, label, false);
     if (key.empty()) {
         ShowStatus(window, Tr(L"No key was pressed; {0} keeps its key.", {label}));
+        return;
+    }
+    // A key moves between functions, but never from a hotkey.
+    if (const std::string_view owner =
+            InputOwner(key, {}, editor.hotkeys, editor.trophy_keys, functions[row].name);
+        !owner.empty()) {
+        ShowStatus(window, Tr(L"{0} is already used by {1}; {2} keeps its key.",
+                              {KeyText(key), Tr(Wide(owner)), label}));
         return;
     }
     std::wstring status = Tr(L"{0} now does {1}.", {KeyText(key), label});
@@ -966,6 +1009,14 @@ void Build(HWND window, Editor& editor) {
         item.pszText = const_cast<wchar_t*>(label.c_str());
         SendMessageW(editor.list, LVM_INSERTITEMW, 0, reinterpret_cast<LPARAM>(&item));
     }
+    for (size_t i = 0; i < editor.hotkeys.size(); ++i) {
+        const std::wstring label = Tr(Wide(Input::KeyboardHotkeys[i].label));
+        LVITEMW item{};
+        item.mask = LVIF_TEXT;
+        item.iItem = static_cast<int>(functions.size() + i);
+        item.pszText = const_cast<wchar_t*>(label.c_str());
+        SendMessageW(editor.list, LVM_INSERTITEMW, 0, reinterpret_cast<LPARAM>(&item));
+    }
     ShowRows(editor);
 
     const std::wstring in_use =
@@ -1019,7 +1070,10 @@ INT_PTR CALLBACK EditorProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
             return TRUE;
         case IdClear:
             if (const int row = SelectedRow(*editor); row >= 0) {
-                if (!editor->pad) {
+                const size_t count = Game::Functions().size();
+                if (!editor->pad && static_cast<size_t>(row) >= count) {
+                    editor->hotkeys[row - count].clear();
+                } else if (!editor->pad) {
                     editor->keys[row].clear();
                 } else if (const std::string photo = PhotoName(Game::Functions()[row]);
                            !photo.empty()) {
@@ -1041,6 +1095,7 @@ INT_PTR CALLBACK EditorProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
                 editor->photo = DefaultPadBindings().photo;
             } else {
                 editor->keys = DefaultKeyBindings();
+                editor->hotkeys = DefaultHotkeys();
             }
             ShowRows(*editor);
             ShowStatus(window, Tr(editor->pad ? L"Every function has its default button again."
@@ -1071,7 +1126,8 @@ INT_PTR CALLBACK EditorProc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
 } // namespace
 
 std::optional<KeyBindings> EditKeyBindings(HWND owner, const KeyBindings& keys, u32 control_type,
-                                           const PadBindings& pad) {
+                                           const PadBindings& pad, HotkeyInputs& hotkeys,
+                                           std::string_view trophy_keys) {
     struct alignas(4) Template {
         DLGTEMPLATE header;
         WORD menu;
@@ -1086,6 +1142,9 @@ std::optional<KeyBindings> EditKeyBindings(HWND owner, const KeyBindings& keys, 
     editor.keys = keys;
     editor.photo = pad.photo;
     editor.keys.resize(Game::Functions().size());
+    editor.hotkeys = hotkeys;
+    editor.hotkeys.resize(Input::KeyboardHotkeys.size());
+    editor.trophy_keys = trophy_keys;
     editor.game_type = std::min(control_type, Game::TypeCount - 1);
     editor.type = editor.game_type;
     const INT_PTR result =
@@ -1095,6 +1154,7 @@ std::optional<KeyBindings> EditKeyBindings(HWND owner, const KeyBindings& keys, 
     if (result != IDOK) {
         return std::nullopt;
     }
+    hotkeys = editor.hotkeys;
     return editor.keys;
 }
 

@@ -394,6 +394,24 @@ std::filesystem::path GetInputConfigFile(const std::string& game_id);
 inline constexpr std::string_view TrophyListKeysDefault = "f1";
 inline constexpr std::string_view TrophyListButtonsDefault = "l3, r3";
 
+// GR2port: the global input config's keyboard hotkeys the launchers bind, with their labels and
+// default inputs.
+struct KeyboardHotkey {
+    std::string_view name;
+    std::string_view label;
+    std::string_view input;
+};
+inline constexpr std::array<KeyboardHotkey, 8> KeyboardHotkeys{{
+    {"hotkey_pause", "Pause Game", "f9"},
+    {"hotkey_show_fps", "FPS Counter", "f10"},
+    {"hotkey_fullscreen", "Fullscreen", "f11"},
+    {"hotkey_capture_frame", "Screenshot", "f12"},
+    {"hotkey_volume_up", "Volume Up", "kpplus"},
+    {"hotkey_volume_down", "Volume Down", "kpminus"},
+    {"hotkey_reload_inputs", "Reload Bindings", "f8"},
+    {"hotkey_quit", "Quit Game", "lctrl, lshift, end"},
+}};
+
 class InputBinding {
 public:
     InputID keys[3];

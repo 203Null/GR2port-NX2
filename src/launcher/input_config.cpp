@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <fstream>
 #include <optional>
+#include <ranges>
 #include <set>
 
 #include "input/game_functions.h"
@@ -125,6 +126,80 @@ std::vector<ConfigLine> TrophyListLines(const TrophyListInputs& inputs) {
                                                   (inputs[i].empty() ? "unmapped" : inputs[i])});
     }
     return lines;
+}
+
+HotkeyInputs DefaultHotkeys() {
+    HotkeyInputs inputs;
+    for (const Input::KeyboardHotkey& hotkey : Input::KeyboardHotkeys) {
+        inputs.push_back(Compact(hotkey.input));
+    }
+    return inputs;
+}
+
+HotkeyInputs ReadHotkeys(const std::filesystem::path& file) {
+    HotkeyInputs inputs = DefaultHotkeys();
+    std::ifstream in(file);
+    for (std::string line; std::getline(in, line);) {
+        const std::string compact = Compact(line);
+        for (size_t i = 0; i < Input::KeyboardHotkeys.size(); ++i) {
+            const std::string prefix = std::string(Input::KeyboardHotkeys[i].name) + "=";
+            if (compact.starts_with(prefix)) {
+                const std::string input = compact.substr(prefix.size());
+                inputs[i] = input == "unmapped" ? std::string{} : input;
+            }
+        }
+    }
+    return inputs;
+}
+
+std::vector<ConfigLine> HotkeyLines(const HotkeyInputs& inputs) {
+    std::vector<ConfigLine> lines;
+    for (size_t i = 0; i < Input::KeyboardHotkeys.size(); ++i) {
+        const std::string name(Input::KeyboardHotkeys[i].name);
+        // "lctrl,lshift,end" as the game's own lines have it: "lctrl, lshift, end".
+        std::string spaced;
+        for (const auto part :
+             std::views::split(Compact(i < inputs.size() ? inputs[i] : ""), ',')) {
+            spaced += (spaced.empty() ? "" : ", ") + std::string(part.begin(), part.end());
+        }
+        lines.push_back({name + "=", name + " = " + (spaced.empty() ? "unmapped" : spaced)});
+    }
+    return lines;
+}
+
+std::string_view InputOwner(std::string_view inputs, const KeyBindings& keys,
+                            const HotkeyInputs& hotkeys, std::string_view trophy_keys,
+                            std::string_view skip) {
+    // The same keys in any order: a combination takes its keys from the bindings with fewer.
+    const auto keys_of = [](std::string_view text) {
+        std::vector<std::string> parts;
+        for (const auto part : std::views::split(Compact(text), ',')) {
+            if (part.begin() != part.end()) {
+                parts.emplace_back(part.begin(), part.end());
+            }
+        }
+        std::ranges::sort(parts);
+        return parts;
+    };
+    const std::vector<std::string> wanted = keys_of(inputs);
+    if (wanted.empty()) {
+        return {};
+    }
+    const auto functions = Game::Functions();
+    for (size_t i = 0; i < functions.size() && i < keys.size(); ++i) {
+        if (functions[i].name != skip && keys_of(keys[i]) == wanted) {
+            return functions[i].label;
+        }
+    }
+    for (size_t i = 0; i < Input::KeyboardHotkeys.size() && i < hotkeys.size(); ++i) {
+        if (Input::KeyboardHotkeys[i].name != skip && keys_of(hotkeys[i]) == wanted) {
+            return Input::KeyboardHotkeys[i].label;
+        }
+    }
+    if (skip != TrophyListName && keys_of(trophy_keys) == wanted) {
+        return "Trophy List in Game";
+    }
+    return {};
 }
 
 bool SaveConfigLines(const std::filesystem::path& file, const std::vector<ConfigLine>& changes) {

@@ -353,6 +353,14 @@
     "Rotate Camera (Photo Mode)": "Otočit kameru (fotorežim)",
     "L3 + right stick": "L3 + pravá páčka",
     "Object Draw Distance": "Vzdálenost objektů",
-    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Nedostatek virtuální paměti. Zvětšete stránkovací soubor ve Windows nebo swap v Linuxu"
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Nedostatek virtuální paměti. Zvětšete stránkovací soubor ve Windows nebo swap v Linuxu",
+    "Pause Game": "Pozastavit hru",
+    "FPS Counter": "Počítadlo FPS",
+    "Screenshot": "Snímek obrazovky",
+    "Volume Up": "Zesílit",
+    "Volume Down": "Ztlumit",
+    "Reload Bindings": "Znovu načíst ovládání",
+    "Quit Game": "Ukončit hru",
+    "{0} is already used by {1}; {2} keeps its key.": "{0} už používá funkce „{1}“; funkce „{2}“ si ponechává svou klávesu."
   }
 }

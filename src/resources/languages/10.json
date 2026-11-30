@@ -387,6 +387,14 @@
     "Back": "返回",
     "Yes": "是",
     "No": "否",
-    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "虛擬記憶體不足。請在 Windows 上增加分頁檔大小，或在 Linux 上增加 swap"
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "虛擬記憶體不足。請在 Windows 上增加分頁檔大小，或在 Linux 上增加 swap",
+    "Pause Game": "暫停遊戲",
+    "FPS Counter": "FPS 計數器",
+    "Screenshot": "螢幕截圖",
+    "Volume Up": "提高音量",
+    "Volume Down": "降低音量",
+    "Reload Bindings": "重新載入操作設定",
+    "Quit Game": "結束遊戲",
+    "{0} is already used by {1}; {2} keeps its key.": "{0} 已被「{1}」使用；「{2}」的按鍵維持不變。"
   }
 }

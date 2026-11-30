@@ -353,6 +353,14 @@
     "Rotate Camera (Photo Mode)": "Περιστροφή κάμερας (φωτογραφία)",
     "L3 + right stick": "L3 + δεξιός μοχλός",
     "Object Draw Distance": "Απόσταση αντικειμένων",
-    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Η εικονική μνήμη εξαντλήθηκε. Αυξήστε το μέγεθος του αρχείου σελιδοποίησης στα Windows ή του swap στο Linux"
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Η εικονική μνήμη εξαντλήθηκε. Αυξήστε το μέγεθος του αρχείου σελιδοποίησης στα Windows ή του swap στο Linux",
+    "Pause Game": "Παύση παιχνιδιού",
+    "FPS Counter": "Μετρητής FPS",
+    "Screenshot": "Στιγμιότυπο οθόνης",
+    "Volume Up": "Αύξηση έντασης",
+    "Volume Down": "Μείωση έντασης",
+    "Reload Bindings": "Επαναφόρτωση χειρισμών",
+    "Quit Game": "Έξοδος από το παιχνίδι",
+    "{0} is already used by {1}; {2} keeps its key.": "Το {0} χρησιμοποιείται ήδη από το {1}· το {2} κρατά το πλήκτρο του."
   }
 }

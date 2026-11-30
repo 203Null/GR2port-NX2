@@ -353,6 +353,14 @@
     "Rotate Camera (Photo Mode)": "Kamerayı Döndür (Fotoğraf Modu)",
     "L3 + right stick": "L3 + sağ çubuk",
     "Object Draw Distance": "Nesne mesafesi",
-    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Sanal bellek yetersiz. Lütfen Windows'ta disk belleği dosyasının boyutunu veya Linux'ta takas alanını artırın"
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Sanal bellek yetersiz. Lütfen Windows'ta disk belleği dosyasının boyutunu veya Linux'ta takas alanını artırın",
+    "Pause Game": "Oyunu duraklat",
+    "FPS Counter": "FPS sayacı",
+    "Screenshot": "Ekran görüntüsü",
+    "Volume Up": "Sesi aç",
+    "Volume Down": "Sesi kıs",
+    "Reload Bindings": "Kontrolleri yeniden yükle",
+    "Quit Game": "Oyundan çık",
+    "{0} is already used by {1}; {2} keeps its key.": "{0} zaten {1} tarafından kullanılıyor; {2} tuşunu koruyor."
   }
 }

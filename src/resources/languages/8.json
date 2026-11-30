@@ -387,6 +387,14 @@
     "Back": "Назад",
     "Yes": "Да",
     "No": "Нет",
-    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Недостаточно виртуальной памяти. Увеличьте размер файла подкачки в Windows или swap в Linux"
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Недостаточно виртуальной памяти. Увеличьте размер файла подкачки в Windows или swap в Linux",
+    "Pause Game": "Пауза",
+    "FPS Counter": "Счетчик FPS",
+    "Screenshot": "Снимок экрана",
+    "Volume Up": "Громче",
+    "Volume Down": "Тише",
+    "Reload Bindings": "Перезагрузить управление",
+    "Quit Game": "Выйти из игры",
+    "{0} is already used by {1}; {2} keeps its key.": "{0} уже используется действием «{1}»: клавиша действия «{2}» не изменена."
   }
 }

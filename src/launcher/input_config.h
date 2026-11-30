@@ -75,6 +75,26 @@ KeyBindings ReadKeyBindings(const std::filesystem::path& file);
 /// the pad inputs the functions use.
 bool SaveKeyBindings(const std::filesystem::path& file, const KeyBindings& keys);
 
+/// The inputs of the global input config's keyboard hotkeys, one per Input::KeyboardHotkeys entry
+/// in its order, as an input config line's inputs; empty for none.
+using HotkeyInputs = std::vector<std::string>;
+
+HotkeyInputs DefaultHotkeys();
+
+/// Each hotkey's last line, or its default input where the config has none, as the game adds it.
+HotkeyInputs ReadHotkeys(const std::filesystem::path& file);
+
+std::vector<ConfigLine> HotkeyLines(const HotkeyInputs& inputs);
+
+/// The input config name of the trophy list's keyboard hotkey, for InputOwner.
+inline constexpr std::string_view TrophyListName = "hotkey_trophy_list";
+
+/// The English label of the game function, keyboard hotkey or trophy list key that has the same
+/// inputs, other than the one whose input config name is skip; empty when none has them.
+std::string_view InputOwner(std::string_view inputs, const KeyBindings& keys,
+                            const HotkeyInputs& hotkeys, std::string_view trophy_keys,
+                            std::string_view skip);
+
 /// The pad button that presses each PlayStation button the game's functions use, by the input
 /// config's names: "cross" -> "r1" means R1 presses cross. A button left out has none. Each back
 /// paddle in paddles presses a button beside that button's own pad button: "lpaddle_high" ->

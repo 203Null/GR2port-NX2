@@ -16,9 +16,12 @@ class QWidget;
 namespace Gr2Port::Launcher {
 
 /// Shows the Key Bindings dialog over owner, opened on the control type the game used last, with
-/// the photo functions' pad bindings from pad. Returns the edited keys on OK.
+/// the photo functions' pad bindings from pad and the keyboard hotkeys after the functions. No
+/// row takes keys from a hotkey or from trophy_keys, the trophy list's. Returns the edited keys
+/// on OK and leaves the edited hotkeys in hotkeys.
 std::optional<KeyBindings> EditKeyBindings(QWidget* owner, const KeyBindings& keys,
-                                           u32 control_type, const PadBindings& pad);
+                                           u32 control_type, const PadBindings& pad,
+                                           HotkeyInputs& hotkeys, std::string_view trophy_keys);
 
 /// Shows the Button Bindings dialog over owner, opened on the control type the game used last,
 /// naming the pad's buttons as layout's prompts show them ("xbox", "switch", ...). Returns the

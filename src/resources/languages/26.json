@@ -353,6 +353,14 @@
     "Rotate Camera (Photo Mode)": "Rotește camera (modul foto)",
     "L3 + right stick": "L3 + maneta dreaptă",
     "Object Draw Distance": "Distanța obiectelor",
-    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Memoria virtuală este epuizată. Măriți dimensiunea fișierului de paginare în Windows sau a spațiului swap în Linux"
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Memoria virtuală este epuizată. Măriți dimensiunea fișierului de paginare în Windows sau a spațiului swap în Linux",
+    "Pause Game": "Pune jocul pe pauză",
+    "FPS Counter": "Contor FPS",
+    "Screenshot": "Captură de ecran",
+    "Volume Up": "Volum mai tare",
+    "Volume Down": "Volum mai încet",
+    "Reload Bindings": "Reîncarcă controalele",
+    "Quit Game": "Ieși din joc",
+    "{0} is already used by {1}; {2} keeps its key.": "{0} este deja folosit de {1}; {2} își păstrează tasta."
   }
 }

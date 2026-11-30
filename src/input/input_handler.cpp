@@ -210,18 +210,13 @@ std::filesystem::path GetInputConfigFile(const std::string& game_id) {
     }
     if (game_id == "global") {
         std::map<std::string, std::string> default_bindings_to_add = {
-            {"hotkey_fullscreen", "f11"},
-            {"hotkey_show_fps", "f10"},
-            {"hotkey_pause", "f9"},
-            {"hotkey_reload_inputs", "f8"},
-            {"hotkey_capture_frame", "f12"},
             {"hotkey_toggle_mouse_to_touchpad_swipe", "unmapped"},
-            {"hotkey_quit", "lctrl, lshift, end"},
-            {"hotkey_volume_up", "kpplus"},
-            {"hotkey_volume_down", "kpminus"},
             {"hotkey_trophy_list", std::string(TrophyListKeysDefault)},
             {"hotkey_trophy_list_pad", std::string(TrophyListButtonsDefault)},
         };
+        for (const KeyboardHotkey& hotkey : KeyboardHotkeys) {
+            default_bindings_to_add.emplace(hotkey.name, hotkey.input);
+        }
         std::ifstream global_in(config_file);
         std::string line;
         while (std::getline(global_in, line)) {

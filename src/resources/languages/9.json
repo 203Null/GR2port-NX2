@@ -387,6 +387,14 @@
     "Back": "뒤로",
     "Yes": "예",
     "No": "아니요",
-    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "가상 메모리가 부족합니다. Windows에서는 페이징 파일 크기를, Linux에서는 스왑을 늘려 주세요"
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "가상 메모리가 부족합니다. Windows에서는 페이징 파일 크기를, Linux에서는 스왑을 늘려 주세요",
+    "Pause Game": "게임 일시 정지",
+    "FPS Counter": "FPS 표시",
+    "Screenshot": "스크린샷",
+    "Volume Up": "음량 올리기",
+    "Volume Down": "음량 내리기",
+    "Reload Bindings": "조작 설정 다시 불러오기",
+    "Quit Game": "게임 종료",
+    "{0} is already used by {1}; {2} keeps its key.": "{0}은(는) 이미 {1}에 사용 중입니다. {2}의 키는 그대로 유지됩니다."
   }
 }

@@ -387,6 +387,14 @@
     "Back": "Terug",
     "Yes": "Ja",
     "No": "Nee",
-    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Onvoldoende virtueel geheugen. Vergroot het wisselbestand in Windows of de swap in Linux"
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Onvoldoende virtueel geheugen. Vergroot het wisselbestand in Windows of de swap in Linux",
+    "Pause Game": "Spel pauzeren",
+    "FPS Counter": "FPS-teller",
+    "Screenshot": "Schermafbeelding",
+    "Volume Up": "Volume omhoog",
+    "Volume Down": "Volume omlaag",
+    "Reload Bindings": "Besturing herladen",
+    "Quit Game": "Spel afsluiten",
+    "{0} is already used by {1}; {2} keeps its key.": "{0} wordt al gebruikt door ‘{1}’; ‘{2}’ behoudt de huidige toets."
   }
 }

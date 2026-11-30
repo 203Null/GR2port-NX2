@@ -353,6 +353,14 @@
     "Rotate Camera (Photo Mode)": "Roter kamera (fotomodus)",
     "L3 + right stick": "L3 + høyre spak",
     "Object Draw Distance": "Objektavstand",
-    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Tomt for virtuelt minne. Øk størrelsen på sidevekslingsfilen i Windows eller swap i Linux"
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Tomt for virtuelt minne. Øk størrelsen på sidevekslingsfilen i Windows eller swap i Linux",
+    "Pause Game": "Sett spillet på pause",
+    "FPS Counter": "FPS-teller",
+    "Screenshot": "Skjermbilde",
+    "Volume Up": "Volum opp",
+    "Volume Down": "Volum ned",
+    "Reload Bindings": "Last inn kontroller på nytt",
+    "Quit Game": "Avslutt spillet",
+    "{0} is already used by {1}; {2} keeps its key.": "{0} brukes allerede av {1}; {2} beholder tasten sin."
   }
 }

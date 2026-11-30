@@ -353,6 +353,14 @@
     "Rotate Camera (Photo Mode)": "Обертання камери (фоторежим)",
     "L3 + right stick": "L3 + правий джойстик",
     "Object Draw Distance": "Дальність об'єктів",
-    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Недостатньо віртуальної пам'яті. Збільште розмір файлу підкачки в Windows або swap у Linux"
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Недостатньо віртуальної пам'яті. Збільште розмір файлу підкачки в Windows або swap у Linux",
+    "Pause Game": "Пауза",
+    "FPS Counter": "Лічильник FPS",
+    "Screenshot": "Знімок екрана",
+    "Volume Up": "Гучніше",
+    "Volume Down": "Тихіше",
+    "Reload Bindings": "Перезавантажити керування",
+    "Quit Game": "Вийти з гри",
+    "{0} is already used by {1}; {2} keeps its key.": "{0} уже використовує дія «{1}»: клавішу дії «{2}» не змінено."
   }
 }

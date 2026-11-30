@@ -387,6 +387,14 @@
     "Back": "戻る",
     "Yes": "はい",
     "No": "いいえ",
-    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "仮想メモリが不足しています。Windows ではページング ファイルのサイズを、Linux ではスワップを増やしてください"
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "仮想メモリが不足しています。Windows ではページング ファイルのサイズを、Linux ではスワップを増やしてください",
+    "Pause Game": "ゲームを一時停止",
+    "FPS Counter": "FPS表示",
+    "Screenshot": "スクリーンショット",
+    "Volume Up": "音量を上げる",
+    "Volume Down": "音量を下げる",
+    "Reload Bindings": "操作設定を再読み込み",
+    "Quit Game": "ゲームを終了",
+    "{0} is already used by {1}; {2} keeps its key.": "{0}は{1}で使われています。{2}のキーはそのままです。"
   }
 }

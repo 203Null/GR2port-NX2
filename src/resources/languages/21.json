@@ -353,6 +353,14 @@
     "Rotate Camera (Photo Mode)": "‫تدوير الكاميرا (وضع التصوير)‬",
     "L3 + right stick": "‫L3 + العصا اليمنى‬",
     "Object Draw Distance": "‫مسافة الأجسام‬",
-    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "نفدت الذاكرة الظاهرية. يُرجى زيادة حجم ملف ترحيل الصفحات في Windows أو مساحة التبديل (swap) في Linux"
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "نفدت الذاكرة الظاهرية. يُرجى زيادة حجم ملف ترحيل الصفحات في Windows أو مساحة التبديل (swap) في Linux",
+    "Pause Game": "إيقاف اللعبة مؤقتًا",
+    "FPS Counter": "عداد الإطارات",
+    "Screenshot": "لقطة شاشة",
+    "Volume Up": "رفع الصوت",
+    "Volume Down": "خفض الصوت",
+    "Reload Bindings": "إعادة تحميل عناصر التحكم",
+    "Quit Game": "الخروج من اللعبة",
+    "{0} is already used by {1}; {2} keeps its key.": "‫{0} مستخدم بالفعل في {1}؛ {2} تحتفظ بمفتاحها.‬"
   }
 }

@@ -387,6 +387,14 @@
     "Back": "Zurück",
     "Yes": "Ja",
     "No": "Nein",
-    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Nicht genügend virtueller Arbeitsspeicher. Bitte vergrößere die Auslagerungsdatei unter Windows oder den Swap unter Linux"
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Nicht genügend virtueller Arbeitsspeicher. Bitte vergrößere die Auslagerungsdatei unter Windows oder den Swap unter Linux",
+    "Pause Game": "Spiel pausieren",
+    "FPS Counter": "FPS-Anzeige",
+    "Screenshot": "Screenshot",
+    "Volume Up": "Lauter",
+    "Volume Down": "Leiser",
+    "Reload Bindings": "Steuerung neu laden",
+    "Quit Game": "Spiel beenden",
+    "{0} is already used by {1}; {2} keeps its key.": "{0} wird bereits von „{1}“ verwendet; „{2}“ behält die bisherige Taste."
   }
 }

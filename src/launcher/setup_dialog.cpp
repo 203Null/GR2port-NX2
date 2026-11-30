@@ -749,6 +749,9 @@ struct Dialog {
     std::filesystem::path global_config;
     TrophyListInputs trophy_list_saved;
     TrophyListInputs trophy_list;
+    // Its keyboard hotkeys as it holds them and as the Key Bindings dialog left them.
+    HotkeyInputs hotkeys_saved;
+    HotkeyInputs hotkeys;
     // The MB of each Texture Streaming choice; 0 for Auto.
     std::vector<u32> texture_streaming;
     // Ok saved a change of the Paths tab, which the executable takes when it starts.
@@ -1384,6 +1387,8 @@ void ShowController(Dialog& dialog) {
     dialog.global_config = Input::GetInputConfigFile("global");
     dialog.trophy_list_saved = ReadTrophyList(dialog.global_config);
     dialog.trophy_list = dialog.trophy_list_saved;
+    dialog.hotkeys_saved = ReadHotkeys(dialog.global_config);
+    dialog.hotkeys = dialog.hotkeys_saved;
     dialog.default_pad = EmulatorSettings.GetDefaultControllerId();
 }
 
@@ -2640,6 +2645,7 @@ void Command(HWND window, Dialog& dialog, int id, int code) {
             Check(dialog, IdTouchSwipe, false);
             Check(dialog, IdTrophyPopups, !GeneralSettings{}.trophy_popup_disabled.value);
             dialog.key_bindings = DefaultKeyBindings();
+            dialog.hotkeys = DefaultHotkeys();
             dialog.pad_bindings = DefaultPadBindings();
             dialog.trophy_list = {std::string(Input::TrophyListKeysDefault),
                                   std::string(Input::TrophyListButtonsDefault)};
@@ -2706,8 +2712,8 @@ void Command(HWND window, Dialog& dialog, int id, int code) {
                 dialog.key_bindings ? *dialog.key_bindings : ReadKeyBindings(dialog.input_config);
             const PadBindings pad =
                 dialog.pad_bindings ? *dialog.pad_bindings : ReadPadBindings(dialog.input_config);
-            if (auto edited =
-                    EditKeyBindings(window, keys, dialog.values.mouse.control_type, pad)) {
+            if (auto edited = EditKeyBindings(window, keys, dialog.values.mouse.control_type, pad,
+                                              dialog.hotkeys, dialog.trophy_list[0])) {
                 dialog.key_bindings = std::move(edited);
             }
         }
@@ -2740,7 +2746,21 @@ void Command(HWND window, Dialog& dialog, int id, int code) {
             const bool pad = id == IdTrophyButtonsChange;
             std::string inputs = CaptureCombination(window, dialog.font, dialog.dpi,
                                                     Language::Text(L"Trophy List in Game"), pad);
-            if (!inputs.empty()) {
+            const KeyBindings keys =
+                dialog.key_bindings ? *dialog.key_bindings : ReadKeyBindings(dialog.input_config);
+            if (const std::string_view owner =
+                    pad ? std::string_view{}
+                        : InputOwner(inputs, keys, dialog.hotkeys, {}, TrophyListName);
+                !owner.empty()) {
+                const std::array<std::wstring, 3> values{CombinationText(inputs, false, {}),
+                                                         Language::Text(Wide(owner)),
+                                                         Language::Text(L"Trophy List in Game")};
+                MessageBoxW(
+                    window,
+                    Language::Text(L"{0} is already used by {1}; {2} keeps its key.", values)
+                        .c_str(),
+                    Language::Text(L"Trophies").c_str(), MB_OK | MB_ICONWARNING);
+            } else if (!inputs.empty()) {
                 dialog.trophy_list[pad] = std::move(inputs);
                 ShowTrophyList(dialog);
             }
@@ -2779,6 +2799,11 @@ void Command(HWND window, Dialog& dialog, int id, int code) {
         }
         if (dialog.pad_bindings && !SavePadBindings(dialog.input_config, *dialog.pad_bindings)) {
             Tell(window, L"The button bindings could not be saved.", L"Button Bindings",
+                 MB_OK | MB_ICONWARNING);
+        }
+        if (dialog.hotkeys != dialog.hotkeys_saved &&
+            !SaveConfigLines(dialog.global_config, HotkeyLines(dialog.hotkeys))) {
+            Tell(window, L"The input config could not be saved.", L"Key Bindings",
                  MB_OK | MB_ICONWARNING);
         }
         if (dialog.trophy_list != dialog.trophy_list_saved &&

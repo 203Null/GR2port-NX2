@@ -485,6 +485,9 @@ struct Dialog {
     std::filesystem::path global_config;
     TrophyListInputs trophy_list_saved;
     TrophyListInputs trophy_list;
+    // Its keyboard hotkeys as it holds them and as the Key Bindings dialog left them.
+    HotkeyInputs hotkeys_saved;
+    HotkeyInputs hotkeys;
     // The MB of each Texture Streaming choice; 0 for Auto.
     std::vector<u32> texture_streaming;
 
@@ -857,6 +860,8 @@ void ShowController(Dialog& dialog) {
     dialog.global_config = Input::GetInputConfigFile("global");
     dialog.trophy_list_saved = ReadTrophyList(dialog.global_config);
     dialog.trophy_list = dialog.trophy_list_saved;
+    dialog.hotkeys_saved = ReadHotkeys(dialog.global_config);
+    dialog.hotkeys = dialog.hotkeys_saved;
     dialog.default_pad = EmulatorSettings.GetDefaultControllerId();
 }
 
@@ -1701,8 +1706,8 @@ void BuildMouse(Dialog& dialog, QWidget* page) {
             dialog.key_bindings ? *dialog.key_bindings : ReadKeyBindings(dialog.input_config);
         const PadBindings pad =
             dialog.pad_bindings ? *dialog.pad_bindings : ReadPadBindings(dialog.input_config);
-        if (auto edited =
-                EditKeyBindings(dialog.window, keys, dialog.values.mouse.control_type, pad)) {
+        if (auto edited = EditKeyBindings(dialog.window, keys, dialog.values.mouse.control_type,
+                                          pad, dialog.hotkeys, dialog.trophy_list[0])) {
             dialog.key_bindings = std::move(edited);
         }
     });
@@ -1794,7 +1799,18 @@ void BuildTrophies(Dialog& dialog, QWidget* page) {
         const bool pad = i == 1;
         QObject::connect(change, &QPushButton::clicked, dialog.window, [&dialog, pad] {
             std::string inputs = CaptureCombination(dialog.window, Tr("Trophy List in Game"), pad);
-            if (!inputs.empty()) {
+            const KeyBindings keys =
+                dialog.key_bindings ? *dialog.key_bindings : ReadKeyBindings(dialog.input_config);
+            if (const std::string_view owner =
+                    pad ? std::string_view{}
+                        : InputOwner(inputs, keys, dialog.hotkeys, {}, TrophyListName);
+                !owner.empty()) {
+                QMessageBox::warning(
+                    dialog.window, Tr("Trophies"),
+                    Tr("{0} is already used by {1}; {2} keeps its key.",
+                       {CombinationText(inputs, false, {}).toStdString(), Tr(owner).toStdString(),
+                        Tr("Trophy List in Game").toStdString()}));
+            } else if (!inputs.empty()) {
                 dialog.trophy_list[pad] = std::move(inputs);
                 ShowTrophyList(dialog);
             }
@@ -2014,6 +2030,10 @@ void Save(Dialog& dialog) {
     if (dialog.pad_bindings && !SavePadBindings(dialog.input_config, *dialog.pad_bindings)) {
         Tell(dialog, "The button bindings could not be saved.", "Button Bindings");
     }
+    if (dialog.hotkeys != dialog.hotkeys_saved &&
+        !SaveConfigLines(dialog.global_config, HotkeyLines(dialog.hotkeys))) {
+        Tell(dialog, "The input config could not be saved.", "Key Bindings");
+    }
     if (dialog.trophy_list != dialog.trophy_list_saved &&
         !SaveConfigLines(dialog.global_config, TrophyListLines(dialog.trophy_list))) {
         Tell(dialog, "The input config could not be saved.", "Trophies");
@@ -2038,6 +2058,7 @@ void SetDefaults(Dialog& dialog) {
     dialog.touch_swipe_box->setChecked(false);
     dialog.trophy_popups->setChecked(!GeneralSettings{}.trophy_popup_disabled.value);
     dialog.key_bindings = DefaultKeyBindings();
+    dialog.hotkeys = DefaultHotkeys();
     dialog.pad_bindings = DefaultPadBindings();
     dialog.trophy_list = {std::string(Input::TrophyListKeysDefault),
                           std::string(Input::TrophyListButtonsDefault)};

@@ -353,6 +353,14 @@
     "Rotate Camera (Photo Mode)": "Kamera forgatása (fotó mód)",
     "L3 + right stick": "L3 + jobb kar",
     "Object Draw Distance": "Tárgytávolság",
-    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Elfogyott a virtuális memória. Növeld a lapozófájl méretét Windowson vagy a swapet Linuxon"
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Elfogyott a virtuális memória. Növeld a lapozófájl méretét Windowson vagy a swapet Linuxon",
+    "Pause Game": "Játék szüneteltetése",
+    "FPS Counter": "FPS-számláló",
+    "Screenshot": "Képernyőkép",
+    "Volume Up": "Hangosítás",
+    "Volume Down": "Halkítás",
+    "Reload Bindings": "Irányítás újratöltése",
+    "Quit Game": "Kilépés a játékból",
+    "{0} is already used by {1}; {2} keeps its key.": "A(z) {0} már a(z) {1} funkcióé; {2} megtartja a billentyűjét."
   }
 }

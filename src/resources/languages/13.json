@@ -353,6 +353,14 @@
     "Rotate Camera (Photo Mode)": "Rotera kameran (fotoläge)",
     "L3 + right stick": "L3 + höger spak",
     "Object Draw Distance": "Objektavstånd",
-    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Slut på virtuellt minne. Öka växlingsfilens storlek i Windows eller swap i Linux"
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Slut på virtuellt minne. Öka växlingsfilens storlek i Windows eller swap i Linux",
+    "Pause Game": "Pausa spelet",
+    "FPS Counter": "FPS-räknare",
+    "Screenshot": "Skärmbild",
+    "Volume Up": "Höj volymen",
+    "Volume Down": "Sänk volymen",
+    "Reload Bindings": "Läs in kontroller igen",
+    "Quit Game": "Avsluta spelet",
+    "{0} is already used by {1}; {2} keeps its key.": "{0} används redan av ”{1}”; ”{2}” behåller sin tangent."
   }
 }

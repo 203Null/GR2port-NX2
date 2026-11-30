@@ -353,6 +353,14 @@
     "Rotate Camera (Photo Mode)": "Putar Kamera (Mode Foto)",
     "L3 + right stick": "L3 + stik kanan",
     "Object Draw Distance": "Jarak objek",
-    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Memori virtual habis. Tambah ukuran file halaman di Windows atau swap di Linux"
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Memori virtual habis. Tambah ukuran file halaman di Windows atau swap di Linux",
+    "Pause Game": "Jeda permainan",
+    "FPS Counter": "Penghitung FPS",
+    "Screenshot": "Tangkapan layar",
+    "Volume Up": "Naikkan volume",
+    "Volume Down": "Turunkan volume",
+    "Reload Bindings": "Muat ulang kontrol",
+    "Quit Game": "Keluar dari permainan",
+    "{0} is already used by {1}; {2} keeps its key.": "{0} sudah dipakai oleh {1}; {2} tetap memakai tombolnya."
   }
 }

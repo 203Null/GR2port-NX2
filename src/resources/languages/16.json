@@ -387,6 +387,14 @@
     "Back": "Wstecz",
     "Yes": "Tak",
     "No": "Nie",
-    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Brak pamięci wirtualnej. Zwiększ rozmiar pliku stronicowania w systemie Windows lub swap w systemie Linux"
+    "Out of virtual memory. Please increase the page file size on Windows or swap on Linux": "Brak pamięci wirtualnej. Zwiększ rozmiar pliku stronicowania w systemie Windows lub swap w systemie Linux",
+    "Pause Game": "Wstrzymaj grę",
+    "FPS Counter": "Licznik FPS",
+    "Screenshot": "Zrzut ekranu",
+    "Volume Up": "Głośniej",
+    "Volume Down": "Ciszej",
+    "Reload Bindings": "Wczytaj ponownie sterowanie",
+    "Quit Game": "Zakończ grę",
+    "{0} is already used by {1}; {2} keeps its key.": "{0} jest już używany przez funkcję „{1}”; funkcja „{2}” zachowuje swój klawisz."
   }
 }

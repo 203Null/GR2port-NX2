@@ -636,6 +636,10 @@ private:
 
 struct Editor {
     KeyBindings keys;
+    // The Key Bindings dialog's keyboard hotkeys, in rows after the functions, and the trophy
+    // list's keys, which no other row may take.
+    HotkeyInputs hotkeys;
+    std::string trophy_keys;
     // The Button Bindings dialog edits buttons and back paddles, named as layout's prompts show
     // them.
     bool pad = false;
@@ -715,6 +719,10 @@ void ShowRows(const Editor& editor) {
                                                : Tr(functions[i].pad[editor.type]));
         editor.list->item(row, 2)->setText(editor.pad ? PadCell(editor, functions[i])
                                                       : KeyText(editor.keys[i]));
+    }
+    for (size_t i = 0; i < editor.hotkeys.size(); ++i) {
+        editor.list->item(static_cast<int>(functions.size() + i), 2)
+            ->setText(CombinationText(editor.hotkeys[i], false, {}));
     }
     editor.list->horizontalHeaderItem(1)->setText(
         Tr("Controller ({0})", {Tr(TypeNames[editor.type]).toStdString()}));
@@ -835,10 +843,39 @@ void ChangeButton(Editor& editor, int row) {
     editor.status->setText(status);
 }
 
+// Takes up to three keys held together for a keyboard hotkey, unless something else has them.
+void ChangeHotkey(Editor& editor, size_t index) {
+    const Input::KeyboardHotkey& hotkey = Input::KeyboardHotkeys[index];
+    const QString label = Tr(hotkey.label);
+    Capture capture{editor.dialog, label, false, true};
+    capture.exec();
+    const std::string inputs = capture.key;
+    if (inputs.empty()) {
+        editor.status->setText(Tr("No key was pressed; {0} keeps its key.", {label.toStdString()}));
+        return;
+    }
+    const std::string text = CombinationText(inputs, false, {}).toStdString();
+    if (const std::string_view owner =
+            InputOwner(inputs, editor.keys, editor.hotkeys, editor.trophy_keys, hotkey.name);
+        !owner.empty()) {
+        editor.status->setText(Tr("{0} is already used by {1}; {2} keeps its key.",
+                                  {text, Tr(owner).toStdString(), label.toStdString()}));
+        return;
+    }
+    editor.hotkeys[index] = inputs;
+    ShowRows(editor);
+    editor.status->setText(Tr("{0} now does {1}.", {text, label.toStdString()}));
+}
+
 // Takes a key for the selected function. A key that another function had moves to this one.
 void ChangeKey(Editor& editor) {
     const int row = SelectedRow(editor);
     const auto functions = Game::Functions();
+    if (!editor.pad && row >= static_cast<int>(functions.size()) &&
+        row < static_cast<int>(functions.size() + editor.hotkeys.size())) {
+        ChangeHotkey(editor, row - functions.size());
+        return;
+    }
     if (row < 0 || row >= static_cast<int>(functions.size())) {
         editor.status->setText(Tr("Pick a game function first."));
         return;
@@ -853,6 +890,15 @@ void ChangeKey(Editor& editor) {
     const std::string key = capture.key;
     if (key.empty()) {
         editor.status->setText(Tr("No key was pressed; {0} keeps its key.", {label.toStdString()}));
+        return;
+    }
+    // A key moves between functions, but never from a hotkey.
+    if (const std::string_view owner =
+            InputOwner(key, {}, editor.hotkeys, editor.trophy_keys, functions[row].name);
+        !owner.empty()) {
+        editor.status->setText(
+            Tr("{0} is already used by {1}; {2} keeps its key.",
+               {KeyText(key).toStdString(), Tr(owner).toStdString(), label.toStdString()}));
         return;
     }
     QString status = Tr("{0} now does {1}.", {KeyText(key).toStdString(), label.toStdString()});
@@ -902,7 +948,8 @@ bool ShowEditor(QWidget* owner, Editor& editor, u32 control_type) {
     tab->setGeometry(TabArea.left(), TabArea.top(), TabArea.width(), tab_height);
 
     const auto functions = Game::Functions();
-    editor.list = new QTableWidget{static_cast<int>(functions.size()), 3, &dialog};
+    editor.list =
+        new QTableWidget{static_cast<int>(functions.size() + editor.hotkeys.size()), 3, &dialog};
     editor.list->setGeometry(TabArea.left(), TabArea.top() + tab_height, TabArea.width(),
                              TabArea.height() - tab_height);
     editor.list->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -924,6 +971,12 @@ bool ShowEditor(QWidget* owner, Editor& editor, u32 control_type) {
     for (size_t i = 0; i < functions.size(); ++i) {
         const int row = static_cast<int>(i);
         editor.list->setItem(row, 0, new QTableWidgetItem{Tr(functions[i].label)});
+        editor.list->setItem(row, 1, new QTableWidgetItem{});
+        editor.list->setItem(row, 2, new QTableWidgetItem{});
+    }
+    for (size_t i = 0; i < editor.hotkeys.size(); ++i) {
+        const int row = static_cast<int>(functions.size() + i);
+        editor.list->setItem(row, 0, new QTableWidgetItem{Tr(Input::KeyboardHotkeys[i].label)});
         editor.list->setItem(row, 1, new QTableWidgetItem{});
         editor.list->setItem(row, 2, new QTableWidgetItem{});
     }
@@ -962,7 +1015,10 @@ bool ShowEditor(QWidget* owner, Editor& editor, u32 control_type) {
     QObject::connect(change, &QPushButton::clicked, &dialog, [&editor] { ChangeKey(editor); });
     QObject::connect(clear, &QPushButton::clicked, &dialog, [&editor] {
         if (const int row = SelectedRow(editor); row >= 0) {
-            if (!editor.pad) {
+            const size_t count = Game::Functions().size();
+            if (!editor.pad && static_cast<size_t>(row) >= count) {
+                editor.hotkeys[row - count].clear();
+            } else if (!editor.pad) {
                 editor.keys[row].clear();
             } else if (const std::string photo = PhotoName(Game::Functions()[row]);
                        !photo.empty()) {
@@ -984,6 +1040,7 @@ bool ShowEditor(QWidget* owner, Editor& editor, u32 control_type) {
             editor.photo = DefaultPadBindings().photo;
         } else {
             editor.keys = DefaultKeyBindings();
+            editor.hotkeys = DefaultHotkeys();
         }
         ShowRows(editor);
         editor.status->setText(Tr(editor.pad ? "Every function has its default button again."
@@ -999,13 +1056,18 @@ bool ShowEditor(QWidget* owner, Editor& editor, u32 control_type) {
 } // namespace
 
 std::optional<KeyBindings> EditKeyBindings(QWidget* owner, const KeyBindings& keys,
-                                           u32 control_type, const PadBindings& pad) {
+                                           u32 control_type, const PadBindings& pad,
+                                           HotkeyInputs& hotkeys, std::string_view trophy_keys) {
     Editor editor;
     editor.keys = keys;
     editor.photo = pad.photo;
+    editor.hotkeys = hotkeys;
+    editor.hotkeys.resize(Input::KeyboardHotkeys.size());
+    editor.trophy_keys = trophy_keys;
     if (!ShowEditor(owner, editor, control_type)) {
         return std::nullopt;
     }
+    hotkeys = editor.hotkeys;
     return editor.keys;
 }
 
