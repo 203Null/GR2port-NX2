@@ -2165,6 +2165,10 @@ void Thread::Report() {
         meshes.missed_unloads, meshes.lost_handles,
         static_cast<double>(meshes.indices_held) / (1 << 20), meshes.index_capacity >> 20);
     LOG_INFO(Render_Vulkan,
+             "GR2port far shadow copies: {:.1f}M of the copied meshes' {:.1f}M indices kept",
+             static_cast<double>(meshes.shadow_indices) / 1e6,
+             static_cast<double>(meshes.shadow_source_indices) / 1e6);
+    LOG_INFO(Render_Vulkan,
              "GR2port character room: most in a frame {} character draws and {:.1f} KB of "
              "palettes, {} character draws not drawn; most clip history vertices in a frame {}, "
              "{} without room",

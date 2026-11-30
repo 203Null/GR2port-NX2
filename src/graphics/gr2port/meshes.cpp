@@ -137,8 +137,9 @@ struct Resident {
     u32 indices = 0;
     bool skinned = false;
     bool cloth = false;
-    // Mesh::chunk_tree, which lives as long as the mesh's buffers.
+    // Mesh::chunk_tree and Mesh::shadow_chunks, which live as long as the mesh's buffers.
     std::unique_ptr<ChunkBox[]> chunk_tree;
+    std::unique_ptr<ShadowChunk[]> shadow_chunks;
 };
 struct Retiring {
     u32 handle;
@@ -791,6 +792,101 @@ bool Start(const Device& device, Memory& memory) {
     return true;
 }
 
+// A static mesh's simpler copy for the far shadow cascade (Mesh::shadow_chunks): each vertex
+// takes the place of the first vertex in its cell of a grid of ShadowCell, and the triangles with
+// two corners in one cell drop out. None for a mesh it would not shorten by an eighth, or with an
+// index past its vertices.
+struct ShadowCopy {
+    std::vector<u16> indices;
+    std::unique_ptr<ShadowChunk[]> chunks;
+};
+
+ShadowCopy BuildShadowCopy(const Source& source, u32 vertex_count) {
+    constexpr u32 FewestTriangles = 64;
+    constexpr u32 TrianglesPerChunk = ChunkIndices / 3;
+    ShadowCopy copy;
+    const u32 index_count = source.index_bytes / 2;
+    const u32 offset = source.position & 0xff;
+    const bool halves = (source.position >> 8) == FormatRgba16Float;
+    if (source.skin != 0 || source.particles != 0 || index_count < 3 * FewestTriangles ||
+        index_count % 3 != 0 || vertex_count == 0 || vertex_count > 0x10000 ||
+        offset + (halves ? 6 : 12) > source.stride) {
+        return copy;
+    }
+    // The first vertex of each cell, by an open-addressed table of the cells' coordinates.
+    const u32 slots = std::bit_ceil(2 * vertex_count);
+    constexpr u64 Empty = ~0ull;
+    std::vector<u64> cells(slots, Empty);
+    std::vector<u16> firsts(slots);
+    std::vector<u16> taken(vertex_count);
+    const u8* vertex = reinterpret_cast<const u8*>(source.vertices) + offset;
+    for (u32 v = 0; v < vertex_count; v++, vertex += source.stride) {
+        std::array<float, 3> position;
+        if (halves) {
+            std::array<u16, 3> bits;
+            std::memcpy(bits.data(), vertex, sizeof(bits));
+            for (u32 k = 0; k < 3; k++) {
+                position[k] = FromHalf(bits[k]);
+            }
+        } else {
+            std::memcpy(position.data(), vertex, sizeof(position));
+        }
+        u64 cell = 0;
+        bool placed = true;
+        for (u32 k = 0; k < 3; k++) {
+            const float scaled = std::floor(position[k] / ShadowCell);
+            // A vertex past a million cells, or not a number, keeps its place.
+            if (!(std::abs(scaled) < float{1 << 20})) {
+                placed = false;
+                break;
+            }
+            cell = cell << 21 | (static_cast<u64>(static_cast<s64>(scaled) + (1 << 20)) & 0x1fffff);
+        }
+        if (!placed) {
+            taken[v] = static_cast<u16>(v);
+            continue;
+        }
+        u32 slot = static_cast<u32>((cell * 0x9e3779b97f4a7c15ull) >> 32) & (slots - 1);
+        while (cells[slot] != Empty && cells[slot] != cell) {
+            slot = (slot + 1) & (slots - 1);
+        }
+        if (cells[slot] == Empty) {
+            cells[slot] = cell;
+            firsts[slot] = static_cast<u16>(v);
+        }
+        taken[v] = firsts[slot];
+    }
+    const auto* indices = reinterpret_cast<const u16*>(source.indices);
+    const u32 triangles = index_count / 3;
+    const u32 chunks = (index_count + ChunkIndices - 1) / ChunkIndices;
+    copy.chunks = std::make_unique<ShadowChunk[]>(chunks + 1);
+    copy.indices.reserve(index_count);
+    for (u32 t = 0; t < triangles; t++) {
+        ShadowChunk& chunk = copy.chunks[t / TrianglesPerChunk];
+        if (t % TrianglesPerChunk == 0) {
+            chunk = {.before = static_cast<u32>(copy.indices.size()), .kept = {}};
+        }
+        std::array<u16, 3> corners;
+        for (u32 k = 0; k < 3; k++) {
+            const u16 index = indices[3 * t + k];
+            if (index >= vertex_count) {
+                return {};
+            }
+            corners[k] = taken[index];
+        }
+        if (corners[0] != corners[1] && corners[1] != corners[2] && corners[0] != corners[2]) {
+            copy.indices.insert(copy.indices.end(), corners.begin(), corners.end());
+            const u32 within = t % TrianglesPerChunk;
+            chunk.kept[within / 32] |= 1u << (within % 32);
+        }
+    }
+    copy.chunks[chunks] = {.before = static_cast<u32>(copy.indices.size()), .kept = {}};
+    if (8 * copy.indices.size() > 7ull * index_count) {
+        return {};
+    }
+    return copy;
+}
+
 void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {
     Retire(frame, completed);
     const u32 seconds = static_cast<u32>(
@@ -834,8 +930,16 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {
             }
             Source source;
             u32 first_index = 0;
-            if (!ReadShape(shape, source) ||
-                !AllocateIndices(source.index_bytes / 2, first_index)) {
+            if (!ReadShape(shape, source)) {
+                g_stats.skipped++;
+                continue;
+            }
+            // The far shadow cascade's copy follows the mesh's indices.
+            ShadowCopy shadow =
+                BuildShadowCopy(source, source.vertex_bytes / std::max(source.stride, 1u));
+            const u32 shadow_bytes = static_cast<u32>(2 * shadow.indices.size());
+            const u32 held_indices = source.index_bytes / 2 + shadow_bytes / 2;
+            if (!AllocateIndices(held_indices, first_index)) {
                 g_stats.skipped++;
                 continue;
             }
@@ -859,9 +963,9 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {
             // start (Scene::WholeVertexStride); the zeroed tail keeps such reads inside the buffer.
             constexpr u32 ElementTail = 272;
             const u32 vertex_region = data_end + ElementTail;
-            const u64 bytes = u64{vertex_region} + source.index_bytes;
+            const u64 bytes = u64{vertex_region} + source.index_bytes + shadow_bytes;
             if (!g_memory->Reserve(vertex_region)) {
-                FreeIndices(first_index, source.index_bytes / 2);
+                FreeIndices(first_index, held_indices);
                 g_pending.push_front(handle);
                 break;
             }
@@ -876,7 +980,7 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {
                                                          vk::BufferUsageFlagBits::eTransferDst,
                                                      Placement::Device);
             if (staging.buffer.mapped == nullptr || !vertices.buffer) {
-                FreeIndices(first_index, source.index_bytes / 2);
+                FreeIndices(first_index, held_indices);
                 g_memory->Destroy(staging.buffer);
                 g_memory->Destroy(vertices);
                 g_stats.skipped++;
@@ -904,6 +1008,8 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {
             if (source.index_bytes != 0) {
                 std::memcpy(staging.buffer.mapped + vertex_region,
                             reinterpret_cast<const void*>(source.indices), source.index_bytes);
+                std::memcpy(staging.buffer.mapped + vertex_region + source.index_bytes,
+                            shadow.indices.data(), shadow_bytes);
                 const auto* index_data = reinterpret_cast<const u16*>(source.indices);
                 max_index = *std::max_element(index_data, index_data + source.index_bytes / 2);
             }
@@ -917,7 +1023,7 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {
             }
             if (source.stride == 0 || max_index >= vertex_count ||
                 (source.skin != 0 && max_index >= source.skin_bytes / SkinStride)) {
-                FreeIndices(first_index, source.index_bytes / 2);
+                FreeIndices(first_index, held_indices);
                 g_memory->Destroy(staging.buffer);
                 g_memory->Destroy(vertices);
                 g_stats.skipped++;
@@ -930,7 +1036,7 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {
                 const vk::BufferCopy index_copy{
                     .srcOffset = vertex_region,
                     .dstOffset = 2ull * first_index,
-                    .size = source.index_bytes & ~1u,
+                    .size = (source.index_bytes & ~1u) + shadow_bytes,
                 };
                 cmd.copyBuffer(staging.buffer.buffer, g_index_buffer.buffer, index_copy,
                                g_device->dispatch);
@@ -950,6 +1056,10 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {
             SetWeightSum(source, mesh);
             std::unique_ptr<ChunkBox[]> chunk_tree = BuildChunks(source, mesh, mesh.chunks);
             mesh.chunk_tree = chunk_tree.get();
+            mesh.shadow_first_index = first_index + source.index_bytes / 2;
+            mesh.shadow_chunks = shadow.chunks.get();
+            g_stats.shadow_indices += shadow_bytes / 2;
+            g_stats.shadow_source_indices += shadow.chunks ? source.index_bytes / 2 : 0;
             mesh.skin = source.skin != 0 ? vertices.address + skin_offset : 0;
             mesh.skin_bytes = source.skin != 0 ? source.skin_bytes : 0;
             mesh.particles = valid_cloth ? vertices.address + particles_offset : 0;
@@ -970,10 +1080,11 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {
             g_resident[handle] = {
                 .vertices = vertices,
                 .first_index = first_index,
-                .indices = source.index_bytes / 2,
+                .indices = held_indices,
                 .skinned = source.skin != 0,
                 .cloth = valid_cloth,
                 .chunk_tree = std::move(chunk_tree),
+                .shadow_chunks = std::move(shadow.chunks),
             };
             g_staging.push_back(staging);
             g_stats.meshes++;
@@ -1002,6 +1113,21 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {
     for (const u32 handle : uploaded) {
         g_meshes[handle].ready.store(true, std::memory_order_release);
     }
+}
+
+u32 ShadowIndex(const Mesh& mesh, u32 index) {
+    constexpr u32 TrianglesPerChunk = ChunkIndices / 3;
+    const u32 triangle = index / 3;
+    const ShadowChunk& chunk = mesh.shadow_chunks[triangle / TrianglesPerChunk];
+    const u32 within = triangle % TrianglesPerChunk;
+    u32 kept = 0;
+    for (u32 word = 0; word < within / 32; word++) {
+        kept += std::popcount(chunk.kept[word]);
+    }
+    if (within % 32 != 0) {
+        kept += std::popcount(chunk.kept[within / 32] & ((1u << (within % 32)) - 1));
+    }
+    return chunk.before + 3 * kept;
 }
 
 vk::Buffer IndexBuffer() {

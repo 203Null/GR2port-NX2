@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <limits>
@@ -26,6 +27,13 @@ inline constexpr u32 Capacity = 1u << 16;
 
 /// The indices of a chunk of a mesh's index data: whole triangles, from a multiple of 3 on.
 inline constexpr u32 ChunkIndices = 384;
+
+/// A chunk of a mesh's simpler copy for the far shadow cascade: the copy's indices before the
+/// chunk, and a bit for each of the chunk's triangles that the copy keeps.
+struct ShadowChunk {
+    u32 before;
+    std::array<u32, ChunkIndices / 96> kept;
+};
 
 /// The box around the positions that a run of a mesh's chunks names.
 struct ChunkBox {
@@ -74,6 +82,13 @@ struct alignas(64) Mesh {
     /// second half start 2 * (middle - low) nodes after it.
     const ChunkBox* chunk_tree = nullptr;
     u32 chunks = 0;
+    /// The simpler copy of a static mesh's triangles that the far shadow cascade draws: their
+    /// vertices on a grid of ShadowCell, without the triangles that the grid closes up. Its
+    /// indices start at shadow_first_index in the shared index buffer. shadow_chunks holds a
+    /// record per ChunkIndices of the mesh's indices and one past them; null when the mesh has no
+    /// copy.
+    u32 shadow_first_index = 0;
+    const ShadowChunk* shadow_chunks = nullptr;
     /// The device address of the skin stream (four RGBA16 FLOAT weights, then four RGBA16 SINT
     /// bone indices, 16 bytes a vertex), 0 when the shape is not skinned.
     u64 skin = 0;
@@ -90,6 +105,14 @@ struct alignas(64) Mesh {
     u64 particle_map = 0;
     u32 particle_count = 0;
 };
+
+/// The grid that the far shadow cascade's simpler copies take their vertices to, in a mesh's own
+/// units, which are meters.
+inline constexpr float ShadowCell = 0.25f;
+
+/// The index of a mesh's simpler copy (Mesh::shadow_chunks) where the copy's triangles from the
+/// mesh's index index start: index is a multiple of 3, up to the mesh's index count.
+u32 ShadowIndex(const Mesh& mesh, u32 index);
 
 /// Installs the hooks on the builder and on the model unload.
 bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
@@ -142,6 +165,9 @@ struct Stats {
     /// The indices the meshes hold in the shared index buffer, and its room.
     u64 indices_held;
     u64 index_capacity;
+    /// Since the start: the indices of the meshes with a far shadow copy, and of their copies.
+    u64 shadow_source_indices;
+    u64 shadow_indices;
 };
 Stats TakeStats();
 
