@@ -55,7 +55,7 @@ Generally, a GPU with **Vulkan 1.3** support is required. For NVIDIA GPUs, a GPU
 | | 720p 60 (locked) LOW PRESET | 800p 60 (locked) STEAM DECK PRESET | 4K 60 (locked) PS4 ORIGINAL PRESET | 4K 120 (locked) PS4 ORIGINAL PRESET |
 |---|---|---|---|---|
 | CPU | intel i5 3470 | STEAM DECK | Ryzen 5 1600 | Ryzen 5 3600 |
-| GPU | GTX 1050 2 GB | STEAM DECK | RTX 3060 8 GB | RTX 3080 Ti 12 GB |
+| GPU | GTX 1050 2 GB | STEAM DECK | RTX 3060 8 GB | RTX 3070 8 GB |
 | RAM | 8 GB | 16 GB | 12 GB | 12 GB |
 | Storage | HDD | SSD | HDD | HDD |
 
