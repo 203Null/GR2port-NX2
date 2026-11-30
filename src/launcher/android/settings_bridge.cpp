@@ -234,7 +234,7 @@ Page GraphicsPage() {
         }
     }
     page.rows.push_back(
-        {Note("Steam Deck also sets Aspect Ratio, Render Resolution and VSync on the Display page, "
+        {Note("SD 8 Gen 2 also sets Aspect Ratio, Render Resolution and VSync on the Display page, "
               "and Swap Gyro Yaw/Roll and Invert Gyro Yaw on the Controller page. Changing a "
               "choice makes the preset Custom."),
          nullptr});
