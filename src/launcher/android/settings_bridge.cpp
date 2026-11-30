@@ -10,6 +10,7 @@
 #include <array>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <optional>
 #include <span>
 #include <string>
@@ -352,6 +353,27 @@ Page OnlinePage() {
     return page;
 }
 
+// The desktop's Cheats & Extras list: a switch for each patch of the patch file that it lists, on
+// as the file has it until the player changes it. The settings keep only the choices that differ.
+Page ExtrasPage() {
+    Page page{"Cheats & Extras", {}};
+    const std::map<std::string, bool>& chosen = g_model.values.game.extras;
+    for (const GamePatches::Extra& extra : GamePatches::Extras()) {
+        const auto found = chosen.find(extra.name);
+        page.rows.push_back(
+            {Switch(extra.name, found != chosen.end() ? found->second : extra.listed_on),
+             [extra](const std::string& value) {
+                 std::map<std::string, bool>& extras = g_model.values.game.extras;
+                 if (On(value) == extra.listed_on) {
+                     extras.erase(extra.name);
+                 } else {
+                     extras[extra.name] = On(value);
+                 }
+             }});
+    }
+    return page;
+}
+
 // The game's folder: the app's own unless the player picked another, as the desktop's Paths tab
 // sets it. The screen sends a picked folder's path after the player let the app read it.
 Page FilesPage() {
@@ -407,8 +429,8 @@ Page FilesPage() {
 }
 
 std::vector<Page> Pages() {
-    return {DisplayPage(), GraphicsPage(), ControllerPage(),
-            GeneralPage(), OnlinePage(),   FilesPage()};
+    return {DisplayPage(), GraphicsPage(), ControllerPage(), GeneralPage(),
+            OnlinePage(),  ExtrasPage(),   FilesPage()};
 }
 
 json Shown(const std::vector<Page>& pages) {
