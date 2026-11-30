@@ -10,6 +10,7 @@
 #include <optional>
 #include <utility>
 
+#include <SDL3/SDL_events.h>
 #include <SDL3/SDL_gamepad.h>
 #include "SDL3/SDL_joystick.h"
 #include "common/assert.h"
@@ -163,6 +164,11 @@ public:
         return controllers[i];
     }
     void TryOpenSDLControllers();
+#ifdef __ANDROID__
+    /// A reading of the device's own gyroscope or accelerometer, which player 1 takes while its
+    /// pad has no gyro.
+    void OnDeviceSensor(const SDL_SensorEvent& event);
+#endif
     u8 GetGamepadIndexFromJoystickId(SDL_JoystickID id);
     static std::optional<u8> GetControllerIndexFromUserID(s32 user_id);
     static std::optional<u8> GetControllerIndexFromControllerID(s32 controller_id);

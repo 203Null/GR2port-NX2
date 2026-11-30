@@ -127,6 +127,10 @@ WindowSDL::WindowSDL(Input::GameControllers* controllers_) : controllers{*contro
     SDL_GetWindowSizeInPixels(window, &width, &height);
 
     SDL_InitSubSystem(SDL_INIT_GAMEPAD);
+#ifdef __ANDROID__
+    // The device's own motion sensors, for a pad without them.
+    SDL_InitSubSystem(SDL_INIT_SENSOR);
+#endif
 
     // input handler init-s
     Input::ControllerOutput::LinkJoystickAxes();
@@ -310,6 +314,9 @@ void WindowSDL::WaitEvent() {
     case SDL_EVENT_FINGER_UP:
     case SDL_EVENT_FINGER_CANCELED:
         OnTouchscreen(event.tfinger, controllers[0]);
+        break;
+    case SDL_EVENT_SENSOR_UPDATE:
+        controllers.OnDeviceSensor(event.sensor);
         break;
 #endif
     case SDL_EVENT_WINDOW_CLOSE_REQUESTED:

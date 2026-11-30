@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <mutex>
@@ -63,6 +64,73 @@ void CalculateOrientation(const Libraries::Pad::OrbisFVector3& angular_velocity,
     q.w /= norm;
     orientation = q;
 }
+
+#ifdef __ANDROID__
+// The device's own gyroscope and accelerometer, which player 1 reads while its pad has no gyro (a
+// handheld's built-in controls); null while unused.
+SDL_Sensor* g_device_gyro = nullptr;
+SDL_Sensor* g_device_accel = nullptr;
+
+SDL_Sensor* OpenDeviceSensor(SDL_SensorType type) {
+    int count = 0;
+    SDL_SensorID* ids = SDL_GetSensors(&count);
+    SDL_Sensor* sensor = nullptr;
+    for (int i = 0; i < count && sensor == nullptr; i++) {
+        if (SDL_GetSensorTypeForID(ids[i]) == type) {
+            sensor = SDL_OpenSensor(ids[i]);
+        }
+    }
+    SDL_free(ids);
+    return sensor;
+}
+
+void CloseDeviceSensor(SDL_Sensor*& sensor) {
+    if (sensor != nullptr) {
+        SDL_CloseSensor(sensor);
+        sensor = nullptr;
+    }
+}
+
+// How far the screen is turned from the device's natural orientation, in degrees, as Android's
+// display rotation counts it. SDL's orientations count it from portrait.
+int ScreenRotation() {
+    // By SDL_DisplayOrientation: unknown, landscape, landscape flipped, portrait, portrait
+    // flipped.
+    constexpr std::array<int, 5> Degrees{0, 90, 270, 0, 180};
+    const SDL_DisplayID display = SDL_GetPrimaryDisplay();
+    const int rotation = Degrees[SDL_GetCurrentDisplayOrientation(display)];
+    if (SDL_GetNaturalDisplayOrientation(display) == SDL_ORIENTATION_LANDSCAPE) {
+        return (rotation + 270) % 360;
+    }
+    return rotation;
+}
+
+// A device sensor's reading in the axes a Steam Deck's gamepad reports held upright: x right, y
+// toward the player, z down. The handheld gyro settings then work as on a Deck. SDL gives the
+// device's axes in its natural orientation (x right, y up, z toward the viewer), from which the
+// screen's rotation turns them.
+std::array<float, 3> UprightPadAxes(const float data[3]) {
+    float right = data[0];
+    float up = data[1];
+    switch (ScreenRotation()) {
+    case 90:
+        right = -data[1];
+        up = data[0];
+        break;
+    case 180:
+        right = -data[0];
+        up = -data[1];
+        break;
+    case 270:
+        right = data[1];
+        up = -data[0];
+        break;
+    default:
+        break;
+    }
+    return {right, data[2], -up};
+}
+#endif
 
 } // namespace
 
@@ -459,7 +527,42 @@ void GameControllers::TryOpenSDLControllers() {
         }
     }
     SDL_free(new_joysticks);
+#ifdef __ANDROID__
+    // Player 1's pad without a gyro of its own takes the device's sensors.
+    GameController* player = controllers[0];
+    const bool device_motion = player->m_sdl_gamepad != nullptr &&
+                               !SDL_GamepadHasSensor(player->m_sdl_gamepad, SDL_SENSOR_GYRO) &&
+                               EmulatorSettings.IsMotionControlsEnabled() &&
+                               PromptPacks::MotionAllowed();
+    if (device_motion && g_device_gyro == nullptr) {
+        g_device_gyro = OpenDeviceSensor(SDL_SENSOR_GYRO);
+        g_device_accel = OpenDeviceSensor(SDL_SENSOR_ACCEL);
+        LOG_INFO(Input,
+                 "The pad has no gyro: the device's gyro {}, accelerometer {}, screen turned {} "
+                 "degrees",
+                 g_device_gyro != nullptr ? "in use" : "missing",
+                 g_device_accel != nullptr ? "in use" : "missing", ScreenRotation());
+    } else if (!device_motion) {
+        CloseDeviceSensor(g_device_gyro);
+        CloseDeviceSensor(g_device_accel);
+    }
+    if (g_device_gyro != nullptr) {
+        player->m_gyro = true;
+    }
+#endif
 }
+
+#ifdef __ANDROID__
+void GameControllers::OnDeviceSensor(const SDL_SensorEvent& event) {
+    const bool gyro = g_device_gyro != nullptr && event.which == SDL_GetSensorID(g_device_gyro);
+    const bool accel = g_device_accel != nullptr && event.which == SDL_GetSensorID(g_device_accel);
+    if (gyro) {
+        controllers[0]->UpdateSensorGyro(UprightPadAxes(event.data).data());
+    } else if (accel) {
+        controllers[0]->UpdateAcceleration(UprightPadAxes(event.data).data());
+    }
+}
+#endif
 u8 GameControllers::GetGamepadIndexFromJoystickId(SDL_JoystickID id) {
     auto g = SDL_GetGamepadFromID(id);
     ASSERT(g != nullptr);
