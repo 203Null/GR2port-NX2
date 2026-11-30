@@ -7,6 +7,7 @@ import android.app.Activity;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.util.Log;
+import org.libsdl.app.GR2portJoystickHandler;
 import org.libsdl.app.SDLActivity;
 
 // SDL's activity, which starts GR2port at libmain.so's SDL_main.
@@ -31,10 +32,12 @@ public class GR2portActivity extends SDLActivity {
         }
     }
 
-    // The folders, before SDL starts. The launcher named them already when it ran first.
+    // The folders and the joystick handler, before SDL starts. The launcher named the folders
+    // already when it ran first.
     @Override
     public void loadLibraries() {
         nameFolders(this);
+        GR2portJoystickHandler.install();
         super.loadLibraries();
     }
 }
