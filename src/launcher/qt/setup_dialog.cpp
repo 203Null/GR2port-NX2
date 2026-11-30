@@ -216,18 +216,20 @@ constexpr std::array Sticks{
 struct Trigger {
     std::string_view text;
     Area area;
-    Slider slider;
+    std::array<Slider, 2> sliders;
 };
 
-// The triggers of the input config's deadzone lines, after the sticks in the order of AxisNames.
-// Only the minimum shows: each trigger keeps its maximum.
+// The triggers of the input config's deadzone lines, after the sticks in the order of AxisNames. A
+// trigger keeps its maximum above its minimum: moving one past the other moves the other with it.
 constexpr std::array Triggers{
     Trigger{"Left Trigger Deadzone",
-            {18, 402, 290, 468},
-            Slider{"Min Deadzone (def:1 max:126)", 1, 420}},
+            {18, 402, 290, 510},
+            {Slider{"Min Deadzone (def:1 max:126)", 1, 420},
+             Slider{"Max Deadzone (def:127 max:127)", 127, 462}}},
     Trigger{"Right Trigger Deadzone",
-            {300, 402, 577, 468},
-            Slider{"Min Deadzone (def:1 max:126)", 1, 420}},
+            {300, 402, 577, 510},
+            {Slider{"Min Deadzone (def:1 max:126)", 1, 420},
+             Slider{"Max Deadzone (def:127 max:127)", 127, 462}}},
 };
 
 // The Mouse && Keyboard tab: each camera's mouse look speeds, in percent of the base speed.
@@ -236,13 +238,13 @@ constexpr int SpeedHigh = 300;
 constexpr int PromptsTop = 226;
 // The Controller tab shows the same setting below the triggers. The page scrolls down to
 // ControllerPageBottom.
-constexpr int PadPromptsTop = 476;
+constexpr int PadPromptsTop = 518;
 constexpr int MouseNoteTop = 280;
 constexpr int TouchSwipeTop = 336;
 constexpr int TouchSwipeNoteTop = 356;
 constexpr Area KeyBindingsButton{18, 396, 178, 419};
-constexpr Area PadBindingsButton{433, 476, 577, 498};
-constexpr int ControllerPageBottom = 506;
+constexpr Area PadBindingsButton{433, 518, 577, 540};
+constexpr int ControllerPageBottom = 548;
 constexpr int TrophyPopupsTop = 118;
 constexpr Area TrophyViewerButton{18, 146, 178, 169};
 // The inputs that open the trophy list in the game: a heading, then the keys' row and the pad
@@ -556,7 +558,7 @@ struct Dialog {
     QLabel* default_pad_id = nullptr;
     QPushButton* set_default_pad = nullptr;
     std::array<std::array<QSlider*, 2>, Sticks.size()> deadzone_bars{};
-    std::array<QSlider*, Triggers.size()> trigger_bars{};
+    std::array<std::array<QSlider*, 2>, Triggers.size()> trigger_bars{};
     std::array<std::array<QSlider*, 2>, Cameras.size()> speed_bars{};
     QComboBox* prompts = nullptr;
     QComboBox* pad_prompts = nullptr;
@@ -680,7 +682,9 @@ Deadzones DefaultDeadzones() {
         }
     }
     for (size_t i = 0; i < Triggers.size(); ++i) {
-        deadzones[FirstTrigger + i] = {Triggers[i].slider.fallback, DeadzoneHigh};
+        for (size_t j = 0; j < Triggers[i].sliders.size(); ++j) {
+            deadzones[FirstTrigger + i][j] = Triggers[i].sliders[j].fallback;
+        }
     }
     return deadzones;
 }
@@ -692,7 +696,9 @@ void ShowDeadzones(const Dialog& dialog, const Deadzones& deadzones) {
         }
     }
     for (size_t i = 0; i < Triggers.size(); ++i) {
-        dialog.trigger_bars[i]->setValue(deadzones[FirstTrigger + i][0]);
+        for (size_t j = 0; j < Triggers[i].sliders.size(); ++j) {
+            dialog.trigger_bars[i][j]->setValue(deadzones[FirstTrigger + i][j]);
+        }
     }
 }
 
@@ -703,11 +709,10 @@ Deadzones ShownDeadzones(const Dialog& dialog) {
             deadzones[i][j] = dialog.deadzone_bars[i][j]->value();
         }
     }
-    // Each trigger keeps the maximum the input config has, above the minimum.
     for (size_t i = 0; i < Triggers.size(); ++i) {
-        const int low = dialog.trigger_bars[i]->value();
-        deadzones[FirstTrigger + i] = {low,
-                                       std::max(dialog.deadzones[FirstTrigger + i][1], low + 1)};
+        for (size_t j = 0; j < Triggers[i].sliders.size(); ++j) {
+            deadzones[FirstTrigger + i][j] = dialog.trigger_bars[i][j]->value();
+        }
     }
     return deadzones;
 }
@@ -1626,10 +1631,25 @@ void BuildController(Dialog& dialog, QWidget* page) {
     for (size_t i = 0; i < Triggers.size(); ++i) {
         const Trigger& trigger = Triggers[i];
         MakeGroup(dialog, page, trigger.text, trigger.area);
-        dialog.trigger_bars[i] =
-            MakeSlider(dialog, page, trigger.slider.text, trigger.area.left + GroupInset,
-                       trigger.area.right - GroupInset, trigger.slider.top, DeadzoneLow,
-                       TriggerDeadzoneHigh, {});
+        for (size_t j = 0; j < trigger.sliders.size(); ++j) {
+            dialog.trigger_bars[i][j] =
+                MakeSlider(dialog, page, trigger.sliders[j].text, trigger.area.left + GroupInset,
+                           trigger.area.right - GroupInset, trigger.sliders[j].top,
+                           j == 0 ? DeadzoneLow : DeadzoneLow + 1,
+                           j == 0 ? TriggerDeadzoneHigh : DeadzoneHigh, {});
+        }
+        QSlider* const low = dialog.trigger_bars[i][0];
+        QSlider* const high = dialog.trigger_bars[i][1];
+        QObject::connect(low, &QSlider::valueChanged, high, [high](int value) {
+            if (high->value() <= value) {
+                high->setValue(value + 1);
+            }
+        });
+        QObject::connect(high, &QSlider::valueChanged, low, [low](int value) {
+            if (low->value() >= value) {
+                low->setValue(value - 1);
+            }
+        });
     }
     dialog.pad_prompts = MakeRow(dialog, page, "Button Prompts", PadPromptsTop);
     QPushButton* const pad_bindings =

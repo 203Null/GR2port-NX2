@@ -751,7 +751,9 @@ public class LauncherActivity extends Activity {
         return focus == null ? -1 : rows.indexOfChild(focus);
     }
 
-    // Sends a row's new value; refresh shows the page again, for the rows it changes too.
+    // Sends a row's new value; refresh shows the page again, for the rows it changes too. The page
+    // also shows again when the change moved another of its rows, as a trigger's minimum pushes
+    // its maximum.
     private void change(int row, String value, boolean refresh) {
         int focused = focusedRow();
         JSONArray changed = parse(nativeChange(page, row, value.getBytes(StandardCharsets.UTF_8)));
@@ -759,10 +761,25 @@ public class LauncherActivity extends Activity {
             Toast.makeText(this, "The setting could not be changed.", Toast.LENGTH_SHORT).show();
             return;
         }
+        JSONArray before = pages.optJSONObject(page).optJSONArray("rows");
         pages = changed;
-        if (refresh) {
+        if (refresh || othersChanged(before, row)) {
             fillRows(focused);
         }
+    }
+
+    // Whether the page's rows but row differ from before.
+    private boolean othersChanged(JSONArray before, int row) {
+        JSONArray after = pages.optJSONObject(page).optJSONArray("rows");
+        if (before == null || after == null || before.length() != after.length()) {
+            return true;
+        }
+        for (int i = 0; i < after.length(); i++) {
+            if (i != row && !String.valueOf(before.opt(i)).equals(String.valueOf(after.opt(i)))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private TextView text(String value, int sp, int color) {

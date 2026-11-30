@@ -74,8 +74,8 @@ constexpr size_t GyroSwapToggle = 1;
 constexpr size_t GyroYawToggle = 2;
 constexpr int MaxGyroDeadzone = 20;
 
-// The deadzone lines of the input config, in the order of AxisNames: each stick's minimum and
-// maximum, then each trigger's minimum, with the defaults of the input config the game writes.
+// The deadzone lines of the input config, in the order of AxisNames: each stick's and then each
+// trigger's minimum and maximum, with the defaults of the input config the game writes.
 struct Axis {
     std::string_view heading;
     std::array<int, 2> fallback;
@@ -262,18 +262,22 @@ Page ControllerPage() {
     } else {
         for (size_t axis = 0; axis < Axes.size(); axis++) {
             page.rows.push_back({Heading(Axes[axis].heading), nullptr});
-            // Each trigger shows its minimum alone and keeps the maximum above it.
-            const size_t bounds = Axes[axis].trigger ? 1 : 2;
-            for (size_t bound = 0; bound < bounds; bound++) {
-                const int high = Axes[axis].trigger ? TriggerDeadzoneHigh : DeadzoneHigh;
+            // A trigger keeps its maximum above its minimum: moving one past the other moves the
+            // other with it.
+            const bool trigger = Axes[axis].trigger;
+            for (size_t bound = 0; bound < 2; bound++) {
+                const int low = trigger && bound == 1 ? DeadzoneLow + 1 : DeadzoneLow;
+                const int high = trigger && bound == 0 ? TriggerDeadzoneHigh : DeadzoneHigh;
                 page.rows.push_back(
-                    {Slider(bound == 0 ? "Min Deadzone" : "Max Deadzone", DeadzoneLow, high,
+                    {Slider(bound == 0 ? "Min Deadzone" : "Max Deadzone", low, high,
                             m.deadzones[axis][bound], Axes[axis].fallback[bound], ""),
-                     [axis, bound, high](const std::string& value) {
+                     [axis, bound, low, high, trigger](const std::string& value) {
                          std::array<int, 2>& zone = g_model.deadzones[axis];
-                         zone[bound] = std::clamp(Number(value), DeadzoneLow, high);
-                         if (Axes[axis].trigger) {
-                             zone[1] = std::max(g_model.saved_deadzones[axis][1], zone[0] + 1);
+                         zone[bound] = std::clamp(Number(value), low, high);
+                         if (trigger && bound == 0) {
+                             zone[1] = std::max(zone[1], zone[0] + 1);
+                         } else if (trigger) {
+                             zone[0] = std::min(zone[0], zone[1] - 1);
                          }
                      }});
             }

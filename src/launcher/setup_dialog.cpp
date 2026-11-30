@@ -188,10 +188,16 @@ enum Control : int {
     IdLeftTriggerLabel,
     IdLeftTrigger,
     IdLeftTriggerValue,
+    IdLeftTriggerMaxLabel,
+    IdLeftTriggerMax,
+    IdLeftTriggerMaxValue,
     IdRightTriggerGroup,
     IdRightTriggerLabel,
     IdRightTrigger,
     IdRightTriggerValue,
+    IdRightTriggerMaxLabel,
+    IdRightTriggerMax,
+    IdRightTriggerMaxValue,
     IdFootGroup,
     IdFootHorizontalLabel,
     IdFootHorizontal,
@@ -422,22 +428,26 @@ struct Trigger {
     int group;
     const wchar_t* text;
     RECT area;
-    Slider slider;
+    std::array<Slider, 2> sliders;
 };
 
-// The triggers' deadzone lines, after the sticks in the order of AxisNames. Only the minimum
-// shows: each trigger keeps its maximum.
+// The triggers' deadzone lines, after the sticks in the order of AxisNames. A trigger keeps its
+// maximum above its minimum: moving one past the other moves the other with it.
 constexpr std::array Triggers{
     Trigger{IdLeftTriggerGroup,
             L"Left Trigger Deadzone",
-            {18, 402, 290, 468},
-            Slider{IdLeftTriggerLabel, IdLeftTrigger, IdLeftTriggerValue,
-                   L"Min Deadzone (def:1 max:126)", 1, 420}},
+            {18, 402, 290, 510},
+            {Slider{IdLeftTriggerLabel, IdLeftTrigger, IdLeftTriggerValue,
+                    L"Min Deadzone (def:1 max:126)", 1, 420},
+             Slider{IdLeftTriggerMaxLabel, IdLeftTriggerMax, IdLeftTriggerMaxValue,
+                    L"Max Deadzone (def:127 max:127)", 127, 462}}},
     Trigger{IdRightTriggerGroup,
             L"Right Trigger Deadzone",
-            {300, 402, 577, 468},
-            Slider{IdRightTriggerLabel, IdRightTrigger, IdRightTriggerValue,
-                   L"Min Deadzone (def:1 max:126)", 1, 420}},
+            {300, 402, 577, 510},
+            {Slider{IdRightTriggerLabel, IdRightTrigger, IdRightTriggerValue,
+                    L"Min Deadzone (def:1 max:126)", 1, 420},
+             Slider{IdRightTriggerMaxLabel, IdRightTriggerMax, IdRightTriggerMaxValue,
+                    L"Max Deadzone (def:127 max:127)", 127, 462}}},
 };
 
 // The Mouse && Keyboard tab: each camera's mouse look speeds, in percent of the base speed.
@@ -446,13 +456,13 @@ constexpr int SpeedHigh = 300;
 constexpr int PromptsTop = 226;
 // The Controller tab shows the same setting below the triggers. The page scrolls down to
 // ControllerPageBottom.
-constexpr int PadPromptsTop = 476;
+constexpr int PadPromptsTop = 518;
 constexpr int MouseNoteTop = 280;
 constexpr int TouchSwipeTop = 336;
 constexpr int TouchSwipeNoteTop = 356;
 constexpr RECT KeyBindingsButton{18, 396, 178, 419};
-constexpr RECT PadBindingsButton{433, 476, 577, 498};
-constexpr int ControllerPageBottom = 506;
+constexpr RECT PadBindingsButton{433, 518, 577, 540};
+constexpr int ControllerPageBottom = 548;
 constexpr int TrophyPopupsTop = 118;
 constexpr RECT TrophyViewerButton{18, 146, 178, 169};
 // The inputs that open the trophy list in the game: a heading, then the keys' row and the pad
@@ -1122,7 +1132,9 @@ Deadzones DefaultDeadzones() {
         }
     }
     for (size_t i = 0; i < Triggers.size(); ++i) {
-        deadzones[FirstTrigger + i] = {Triggers[i].slider.fallback, DeadzoneHigh};
+        for (size_t j = 0; j < Triggers[i].sliders.size(); ++j) {
+            deadzones[FirstTrigger + i][j] = Triggers[i].sliders[j].fallback;
+        }
     }
     return deadzones;
 }
@@ -1136,10 +1148,12 @@ void ShowDeadzones(const Dialog& dialog, const Deadzones& deadzones) {
         }
     }
     for (size_t i = 0; i < Triggers.size(); ++i) {
-        const Slider& slider = Triggers[i].slider;
-        const int low = deadzones[FirstTrigger + i][0];
-        SendMessageW(Item(dialog, slider.bar), TBM_SETPOS, TRUE, low);
-        SetWindowTextW(Item(dialog, slider.value), std::to_wstring(low).c_str());
+        for (size_t j = 0; j < Triggers[i].sliders.size(); ++j) {
+            const Slider& slider = Triggers[i].sliders[j];
+            const int value = deadzones[FirstTrigger + i][j];
+            SendMessageW(Item(dialog, slider.bar), TBM_SETPOS, TRUE, value);
+            SetWindowTextW(Item(dialog, slider.value), std::to_wstring(value).c_str());
+        }
     }
 }
 
@@ -1151,12 +1165,11 @@ Deadzones ShownDeadzones(const Dialog& dialog) {
                 SendMessageW(Item(dialog, Sticks[i].sliders[j].bar), TBM_GETPOS, 0, 0));
         }
     }
-    // Each trigger keeps the maximum the input config has, above the minimum.
     for (size_t i = 0; i < Triggers.size(); ++i) {
-        const int low =
-            static_cast<int>(SendMessageW(Item(dialog, Triggers[i].slider.bar), TBM_GETPOS, 0, 0));
-        deadzones[FirstTrigger + i] = {low,
-                                       std::max(dialog.deadzones[FirstTrigger + i][1], low + 1)};
+        for (size_t j = 0; j < Triggers[i].sliders.size(); ++j) {
+            deadzones[FirstTrigger + i][j] = static_cast<int>(
+                SendMessageW(Item(dialog, Triggers[i].sliders[j].bar), TBM_GETPOS, 0, 0));
+        }
     }
     return deadzones;
 }
@@ -1220,8 +1233,20 @@ void ShowSliderValue(const Dialog& dialog, HWND bar) {
         }
     }
     for (const Trigger& trigger : Triggers) {
-        if (trigger.slider.bar == GetDlgCtrlID(bar)) {
-            SetWindowTextW(Item(dialog, trigger.slider.value), std::to_wstring(value).c_str());
+        for (size_t j = 0; j < trigger.sliders.size(); ++j) {
+            if (trigger.sliders[j].bar != GetDlgCtrlID(bar)) {
+                continue;
+            }
+            SetWindowTextW(Item(dialog, trigger.sliders[j].value), std::to_wstring(value).c_str());
+            // Moving one past the other moves the other with it.
+            const Slider& other = trigger.sliders[1 - j];
+            const HWND other_bar = Item(dialog, other.bar);
+            const LRESULT shown = SendMessageW(other_bar, TBM_GETPOS, 0, 0);
+            const LRESULT pushed = j == 0 ? std::max(shown, value + 1) : std::min(shown, value - 1);
+            if (pushed != shown) {
+                SendMessageW(other_bar, TBM_SETPOS, TRUE, pushed);
+                SetWindowTextW(Item(dialog, other.value), std::to_wstring(pushed).c_str());
+            }
         }
     }
     for (const Camera& camera : Cameras) {
@@ -2209,8 +2234,8 @@ void Build(HWND window, Dialog& dialog) {
     controller_order.push_back(add(WC_BUTTONW, L"Remove Default Gamepad",
                                    BS_PUSHBUTTON | WS_TABSTOP, IdRemoveDefaultPad,
                                    RemoveDefaultPadButton));
-    // A deadzone slider in its group box: its label, its value and its bar up to high.
-    const auto add_deadzone = [&](const Slider& slider, const RECT& group, int high) {
+    // A deadzone slider in its group box: its label, its value and its bar from low to high.
+    const auto add_deadzone = [&](const Slider& slider, const RECT& group, int low, int high) {
         const int left = group.left + GroupInset;
         const int right = group.right - GroupInset;
         controller_order.push_back(
@@ -2223,20 +2248,21 @@ void Build(HWND window, Dialog& dialog) {
         const HWND bar =
             add(TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, slider.bar,
                 {left - SliderOverhang, bar_top, right + SliderOverhang, bar_top + SliderHeight});
-        SendMessageW(bar, TBM_SETRANGE, FALSE, MAKELPARAM(DeadzoneLow, high));
+        SendMessageW(bar, TBM_SETRANGE, FALSE, MAKELPARAM(low, high));
         controller_order.push_back(bar);
     };
     for (const Stick& stick : Sticks) {
         controller_order.push_back(
             add(WC_BUTTONW, stick.text, BS_GROUPBOX, stick.group, stick.area));
         for (const Slider& slider : stick.sliders) {
-            add_deadzone(slider, stick.area, DeadzoneHigh);
+            add_deadzone(slider, stick.area, DeadzoneLow, DeadzoneHigh);
         }
     }
     for (const Trigger& trigger : Triggers) {
         controller_order.push_back(
             add(WC_BUTTONW, trigger.text, BS_GROUPBOX, trigger.group, trigger.area));
-        add_deadzone(trigger.slider, trigger.area, TriggerDeadzoneHigh);
+        add_deadzone(trigger.sliders[0], trigger.area, DeadzoneLow, TriggerDeadzoneHigh);
+        add_deadzone(trigger.sliders[1], trigger.area, DeadzoneLow + 1, DeadzoneHigh);
     }
     controller_order.push_back(
         add(WC_STATICW, L"Button Prompts", SS_LEFT | SS_CENTERIMAGE, IdPadPromptsLabel,
