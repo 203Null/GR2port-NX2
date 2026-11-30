@@ -125,6 +125,7 @@ enum class Upscaler : u32 {
     Fsr4,
     Dlss,
     Xess,
+    Sgsr2,
 };
 
 /// How the game's frames keep their latency low. Each starts its frame at the vblank before the

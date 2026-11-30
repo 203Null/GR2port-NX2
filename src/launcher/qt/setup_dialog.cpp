@@ -326,7 +326,8 @@ constexpr int DisplayPageBottom = 806;
 // In the order of Settings::VSync.
 constexpr std::array<std::string_view, 3> VSyncNames{"Off", "Double Buffered", "Triple Buffered"};
 // Indexed by Settings::Upscaler and Settings::UpscaleQuality.
-constexpr std::array<std::string_view, 4> UpscalerChoices{"Off", "FSR 3.1", "FSR 4", "DLSS"};
+constexpr std::array<std::string_view, 6> UpscalerChoices{"Off",  "FSR 3.1", "FSR 4",
+                                                          "DLSS", "XeSS",    "SGSR 2"};
 constexpr std::array<std::string_view, 5> UpscaleQualityChoices{"Native AA", "Quality", "Balanced",
                                                                 "Performance", "Ultra Performance"};
 // In the order of Settings::LowLatency.
@@ -337,12 +338,13 @@ constexpr std::array<std::string_view, 4> LowLatencyChoices{"Off", "NVIDIA Refle
 // Off, then the FSR 3.1 versions in the order of Settings::FrameGenerationVersion.
 constexpr std::array<std::string_view, 3> FrameGenerationChoices{"Off", "FSR 3.1.4", "FSR 3.1.6"};
 
-// The upscalers the Upscaler row lists, in the order of UpscalerChoices: those this build offers.
+// The upscalers the Upscaler row lists, in the order of UpscalerChoices: those this build offers,
+// without XeSS, which runs on Windows alone.
 std::vector<Settings::Upscaler> ListedUpscalers() {
     std::vector<Settings::Upscaler> listed;
     for (std::size_t i = 0; i < UpscalerChoices.size(); ++i) {
         const auto upscaler = static_cast<Settings::Upscaler>(i);
-        if (Settings::Offered(upscaler)) {
+        if (Settings::Offered(upscaler) && upscaler != Settings::Upscaler::Xess) {
             listed.push_back(upscaler);
         }
     }

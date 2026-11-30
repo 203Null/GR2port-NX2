@@ -66,7 +66,7 @@ constexpr std::pair<Quality, std::string_view> ShadowQualityNames[] = {
 
 constexpr std::pair<Upscaler, std::string_view> UpscalerNames[] = {
     {Upscaler::Off, "off"},   {Upscaler::Fsr3, "fsr3"}, {Upscaler::Fsr4, "fsr4"},
-    {Upscaler::Dlss, "dlss"}, {Upscaler::Xess, "xess"},
+    {Upscaler::Dlss, "dlss"}, {Upscaler::Xess, "xess"}, {Upscaler::Sgsr2, "sgsr2"},
 };
 
 constexpr std::pair<LowLatency, std::string_view> LowLatencyNames[] = {

@@ -561,8 +561,8 @@ constexpr int DisplayPageBottom = 806;
 // In the order of Settings::VSync.
 constexpr std::array VSyncNames{L"Off", L"Double Buffered", L"Triple Buffered"};
 // Indexed by Settings::Upscaler and Settings::UpscaleQuality.
-constexpr std::array<const wchar_t*, 5> UpscalerChoices{L"Off", L"FSR 3.1", L"FSR 4", L"DLSS",
-                                                        L"XeSS"};
+constexpr std::array<const wchar_t*, 6> UpscalerChoices{L"Off",  L"FSR 3.1", L"FSR 4",
+                                                        L"DLSS", L"XeSS",    L"SGSR 2"};
 constexpr std::array<const wchar_t*, 5> UpscaleQualityChoices{L"Native AA", L"Quality", L"Balanced",
                                                               L"Performance", L"Ultra Performance"};
 // In the order of Settings::LowLatency.

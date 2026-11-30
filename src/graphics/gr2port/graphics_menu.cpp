@@ -332,7 +332,7 @@ struct UpscalerChoice {
 };
 
 // The upscalers the row lists: those this build offers (Settings::Offered), DLSS on NVIDIA GPUs,
-// XeSS on Windows.
+// XeSS on Windows, and SGSR 2.
 std::vector<UpscalerChoice> UpscalerChoices() {
     std::vector<UpscalerChoice> choices{{Settings::Upscaler::Off, "Off"},
                                         {Settings::Upscaler::Fsr3, "FSR 3.1"}};
@@ -346,6 +346,7 @@ std::vector<UpscalerChoice> UpscalerChoices() {
 #ifdef _WIN32
     choices.push_back({Settings::Upscaler::Xess, "XeSS"});
 #endif
+    choices.push_back({Settings::Upscaler::Sgsr2, "SGSR 2"});
     return choices;
 }
 

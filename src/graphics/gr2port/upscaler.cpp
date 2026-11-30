@@ -43,6 +43,7 @@
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/scene.h"
 #include "graphics/gr2port/settings.h"
+#include "graphics/gr2port/sgsr2.h"
 #include "graphics/gr2port/upscaler.h"
 
 // <vulkan/vulkan.h> must first be included through vk_common.h, which configures it.
@@ -230,6 +231,8 @@ const char* Name(Settings::Upscaler upscaler) {
         return "DLSS";
     case Settings::Upscaler::Xess:
         return "XeSS";
+    case Settings::Upscaler::Sgsr2:
+        return "SGSR 2";
     default:
         return "off";
     }
@@ -359,6 +362,7 @@ void FreeContexts() {
     // Commands never run that name the freed feature's images.
     g_start_pending = false;
     g_xess_ready = false;
+    Sgsr2::Free();
     for (Image* image : {&g_output, &g_input_color, &g_input_motion, &g_input_depth}) {
         g_memory->Destroy(*image);
     }
@@ -809,6 +813,12 @@ bool Make(vk::Extent2D render, vk::Extent2D output) {
         break;
     case Settings::Upscaler::Xess:
         created = CreateXess(render, output);
+        break;
+    case Settings::Upscaler::Sgsr2:
+        if (!Sgsr2::Make(render, output)) {
+            return false;
+        }
+        created = true;
         break;
     default:
         break;
@@ -1352,10 +1362,19 @@ bool Start(const Device& device, Memory& memory, vk::Extent2D picture) {
             return true;
         }
         break;
+    case Settings::Upscaler::Sgsr2:
+        if (!Sgsr2::Start(device, memory)) {
+            LOG_WARNING(Render_Vulkan, "GR2port upscaler: SGSR 2's pipelines were not made; the "
+                                       "game's antialiasing runs");
+            Sgsr2::Stop();
+            return true;
+        }
+        break;
     default:
         return true;
     }
-    if (graphics.upscaler != Settings::Upscaler::Fsr3) {
+    if (graphics.upscaler != Settings::Upscaler::Fsr3 &&
+        graphics.upscaler != Settings::Upscaler::Sgsr2) {
         // The inputs pass: the toned colour, the velocity and the depth in; their copies out.
         const auto& dl = device.dispatch;
         const std::array<vk::DescriptorSetLayoutBinding, 6> bindings{{
@@ -1416,6 +1435,7 @@ void Stop() {
         g_start_fence = nullptr;
     }
     Gr2Fsr3::XessDestroy();
+    Sgsr2::Stop();
 }
 
 bool Active() {
@@ -1532,7 +1552,8 @@ bool Record(vk::CommandBuffer cmd, vk::Image picture, vk::ImageView picture_view
     const bool ready = (g_upscaler == Settings::Upscaler::Fsr3 && g_fsr3 != nullptr) ||
                        (g_upscaler == Settings::Upscaler::Fsr4 && g_fsr4 != nullptr) ||
                        (g_upscaler == Settings::Upscaler::Dlss && g_dlss_ready) ||
-                       (g_upscaler == Settings::Upscaler::Xess && g_xess_ready);
+                       (g_upscaler == Settings::Upscaler::Xess && g_xess_ready) ||
+                       (g_upscaler == Settings::Upscaler::Sgsr2 && Sgsr2::Ready());
     if (!ready || !g_output.image) {
         return false;
     }
@@ -1572,6 +1593,21 @@ bool Record(vk::CommandBuffer cmd, vk::Image picture, vk::ImageView picture_view
         RecordInputs(cmd);
         RecordXess(cmd);
         break;
+    case Settings::Upscaler::Sgsr2:
+        // Without sharpening the upscale writes the picture's sRGB, else the output image.
+        Sgsr2::Record(cmd, {
+                               .depth = g_depth_view,
+                               .velocity = g_velocity_view,
+                               .color = g_toned_view,
+                               .output = g_sharpened ? g_output.view : picture_view,
+                               .srgb = !g_sharpened,
+                               .render = g_render,
+                               .output_extent = g_output_extent,
+                               .jitter = g_jitter,
+                               .vertical_fov = g_camera.fov,
+                               .reset = g_reset,
+                           });
+        break;
     default:
         break;
     }
@@ -1587,7 +1623,8 @@ bool Record(vk::CommandBuffer cmd, vk::Image picture, vk::ImageView picture_view
                  vk::ImageLayout::eGeneral, Compute, vk::AccessFlagBits2::eShaderStorageWrite,
                  Compute, vk::AccessFlagBits2::eShaderSampledRead);
     return (g_upscaler == Settings::Upscaler::Fsr4 && g_fsr4_encodes) ||
-           (g_upscaler == Settings::Upscaler::Fsr3 && g_fsr3_encodes);
+           (g_upscaler == Settings::Upscaler::Fsr3 && g_fsr3_encodes) ||
+           (g_upscaler == Settings::Upscaler::Sgsr2 && !g_sharpened);
 }
 
 bool SetSharpened(bool sharpened) {

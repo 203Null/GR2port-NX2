@@ -163,6 +163,8 @@ target_sources(gr2port PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/self_translucent.h
     ${CMAKE_CURRENT_LIST_DIR}/settings.cpp
     ${CMAKE_CURRENT_LIST_DIR}/settings.h
+    ${CMAKE_CURRENT_LIST_DIR}/sgsr2.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/sgsr2.h
     ${CMAKE_CURRENT_LIST_DIR}/effect_emitter.cpp
     ${CMAKE_CURRENT_LIST_DIR}/effect_emitter.h
     ${CMAKE_CURRENT_LIST_DIR}/shadow_distance.cpp
@@ -289,6 +291,11 @@ gr2port_add_shader(particle_step.comp particle_step_comp)
 gr2port_add_shader(particle_half.frag particle_half_frag)
 gr2port_add_shader(antialias_off.comp antialias_off_comp)
 gr2port_add_shader(upscale_sharpen.comp upscale_sharpen_comp)
+# Snapdragon Game Super Resolution 2's passes (sgsr2.cpp).
+gr2port_add_shader(sgsr2_convert.frag sgsr2_convert_frag)
+gr2port_add_shader(sgsr2_activate.frag sgsr2_activate_frag)
+gr2port_add_shader(sgsr2_upscale.frag sgsr2_upscale_frag)
+gr2port_add_shader(sgsr2_upscale.frag sgsr2_upscale_srgb_frag -DSRGB)
 gr2port_add_shader(collision_backup.comp collision_backup_comp)
 gr2port_add_shader(exposure.comp exposure_comp)
 gr2port_add_shader(composite.frag composite_frag)
