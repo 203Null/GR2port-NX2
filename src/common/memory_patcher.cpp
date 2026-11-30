@@ -139,7 +139,9 @@ void ApplyPatchesFromXML(std::filesystem::path path, std::string_view text = {})
         text.empty() ? doc.load_file(path.c_str()) : doc.load_buffer(text.data(), text.size());
 
     auto* param_sfo = Common::Singleton<PSF>::Instance();
-    auto app_version = param_sfo->GetString("APP_VER").value_or("Unknown version");
+    // The built-in patches fit the eboot.bin that GameCheck found to be v1.11, even when
+    // param.sfo has no APP_VER, as a DLC's param.sfo copied over the game's has none.
+    const std::optional<std::string_view> app_version = param_sfo->GetString("APP_VER");
 
     if (result) {
         auto patchXML = doc.child("Patch");
@@ -153,7 +155,8 @@ void ApplyPatchesFromXML(std::filesystem::path path, std::string_view text = {})
                     std::string currentPatchName = it->attribute("Name").value();
                     std::string metadataAppVer = it->attribute("AppVer").value();
                     std::string metadataAppElf = it->attribute("AppElf").value();
-                    bool versionMatches = metadataAppVer == app_version;
+                    bool versionMatches =
+                        app_version ? metadataAppVer == *app_version : !text.empty();
 
                     if (metadataAppElf != g_eboot_name)
                         continue;
