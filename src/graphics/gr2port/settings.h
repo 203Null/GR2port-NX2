@@ -27,6 +27,14 @@ struct Point {
     s32 y;
 };
 
+/// The GPU Crash Catcher: Lite marks each call; Max also sends each draw of a multi-draw apart and
+/// keeps each call's state for the report, at a cost in frame time.
+enum class CrashCatcher : u32 {
+    Off,
+    Lite,
+    Max,
+};
+
 struct Display {
     bool fullscreen{false};
     /// With fullscreen, switches the monitor to width x height at refresh_rate.
@@ -46,7 +54,7 @@ struct Display {
     u32 hdr_paper_white_nits{200};
     /// The next start traces the GPU and watches it, the renderer and the game for a stop, for
     /// the log (Gr2Port::Catcher).
-    bool gpu_crash_catcher{false};
+    CrashCatcher gpu_crash_catcher{CrashCatcher::Off};
     /// The next start draws with the renderer's experimental speedups (Speedups()), made for
     /// Android's GPUs and on by default there: vertex programs that load before they test, one
     /// blend of a skinned vertex's bones for its position and directions, the outlines' bones

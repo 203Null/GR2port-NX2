@@ -279,7 +279,7 @@ std::string DescribeStages(std::span<const VkPipelineShaderStageCreateInfo> stag
                    inline_code->sType == VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO) {
             code = {Sum(inline_code->pCode, inline_code->codeSize),
                     static_cast<u32>(inline_code->codeSize / sizeof(u32)),
-                    Tables(inline_code->pCode, inline_code->codeSize)};
+                    Max ? Tables(inline_code->pCode, inline_code->codeSize) : std::vector<Table>{}};
         }
         for (const Table& table : code.tables) {
             // By lambda: MSVC STL 14.52 vectorizes a find by value, for 1, 2, 4 or 8 bytes only.
@@ -300,7 +300,7 @@ VKAPI_ATTR VkResult VKAPI_CALL CreateShaderModule(VkDevice device,
     const VkResult result = g_create_module(device, info, allocator, module);
     if (result == VK_SUCCESS) {
         Code code{Sum(info->pCode, info->codeSize), static_cast<u32>(info->codeSize / sizeof(u32)),
-                  Tables(info->pCode, info->codeSize)};
+                  Max ? Tables(info->pCode, info->codeSize) : std::vector<Table>{}};
         const std::scoped_lock lock{g_mutex};
         g_modules[*module] = std::move(code);
     }
@@ -458,21 +458,24 @@ u32 Begin(VkCommandBuffer cmd, Kind kind, std::array<u64, 5> args, u32 draw = 0,
         call.args = args;
         call.draw = draw;
         call.draws = draws;
-        // The push constants past those pushed are left as an earlier call had them.
-        const State& state = t_state[bind];
-        std::memcpy(call.state.push.data(), state.push.data(), state.push_bytes);
-        call.state.push_bytes = state.push_bytes;
-        call.state.index_buffer = state.index_buffer;
-        call.state.index_offset = state.index_offset;
-        call.state.index_type = state.index_type;
-        call.state.sets = state.sets;
-        call.state.viewport = state.viewport;
-        call.state.scissor = state.scissor;
-        call.state.area = state.area;
-        call.state.colors = state.colors;
-        call.state.depth = state.depth;
-        call.state.cull = state.cull;
-        call.state.depth_bias = state.depth_bias;
+        // Max keeps the state; the push constants past those pushed are left as an earlier call
+        // had them.
+        if (Max) {
+            const State& state = t_state[bind];
+            std::memcpy(call.state.push.data(), state.push.data(), state.push_bytes);
+            call.state.push_bytes = state.push_bytes;
+            call.state.index_buffer = state.index_buffer;
+            call.state.index_offset = state.index_offset;
+            call.state.index_type = state.index_type;
+            call.state.sets = state.sets;
+            call.state.viewport = state.viewport;
+            call.state.scissor = state.scissor;
+            call.state.area = state.area;
+            call.state.colors = state.colors;
+            call.state.depth = state.depth;
+            call.state.cull = state.cull;
+            call.state.depth_bias = state.depth_bias;
+        }
     }
     g_write_mark(cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, g_marks.buffer,
                  (serial % Slots) * sizeof(u32), serial);
@@ -509,7 +512,7 @@ template <typename Record>
 void DrawEach(VkCommandBuffer cmd, Kind kind, VkBuffer buffer, VkDeviceSize offset, u32 count,
               u32 stride, Record record) {
     const u64 handle = reinterpret_cast<u64>(buffer);
-    if (!t_marking || count <= 1) {
+    if (!t_marking || count <= 1 || !Max) {
         const u32 serial = Begin(cmd, kind, {handle, offset, count, stride, 0});
         record(offset, count);
         End(cmd, serial);
@@ -803,6 +806,9 @@ void Install(Device& device) {
     g_draw_indexed_indirect = std::exchange(dl.vkCmdDrawIndexedIndirect, DrawIndexedIndirect);
     g_dispatch = std::exchange(dl.vkCmdDispatch, Dispatch);
     g_dispatch_indirect = std::exchange(dl.vkCmdDispatchIndirect, DispatchIndirect);
+    if (!Max) {
+        return;
+    }
     Hook(dl.vkCmdPushConstants, PushConstants, g_push);
     Hook(dl.vkCmdBindIndexBuffer, BindIndexBuffer, g_bind_index);
     Hook(dl.vkCmdBindDescriptorSets, BindDescriptorSets, g_bind_sets);
@@ -824,8 +830,10 @@ void Start(Memory& memory) {
         }
     }
     LOG_INFO(Render_Vulkan, "GR2port catcher: {}",
-             t_marking ? "the GPU marks each draw and dispatch as it reaches and finishes it, "
-                         "each draw of a multi-draw apart"
+             t_marking && Max ? "Max: the GPU marks each draw and dispatch as it reaches and "
+                                "finishes it, each draw of a multi-draw apart"
+             : t_marking
+                 ? "Lite: the GPU marks each draw and dispatch as it reaches and finishes it"
              : g_write_mark != nullptr ? "no draw marks: their buffer failed"
                                        : "no draw marks: the device lacks VK_AMD_buffer_marker");
 }
@@ -881,10 +889,13 @@ void Report() {
     u32 dumped = 0;
     for (const auto& [what, call] : calls) {
         LOG_ERROR(Render_Vulkan, "GR2port catcher: {}: {}", what, Describe(call));
-        if (what != "not begun" && dumped < DumpedCalls) {
+        if (Max && what != "not begun" && dumped < DumpedCalls) {
             dumped++;
             Dump(call, blocks);
         }
+    }
+    if (!Max) {
+        return;
     }
     // The first call the GPU did not begin, in full, as the GPU may stop before a call it never
     // reaches when the one before goes wrong.

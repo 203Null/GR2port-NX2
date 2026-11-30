@@ -297,8 +297,8 @@ struct Pad {
 
 // The Display tab's rows, 28 pixels apart below the check boxes, then the upscaler's sharpening,
 // frame generation, low latency, the language, the volume, the audio backend, the HDR rows, the
-// GPU Crash Catcher check box in line with a row, the audio device rows and the Experimental
-// Speedups check box. The page scrolls down to DisplayPageBottom.
+// GPU Crash Catcher, the audio device rows and the Experimental Speedups check box. The page
+// scrolls down to DisplayPageBottom.
 constexpr int MonitorTop = 140;
 constexpr int ResolutionTop = 168;
 constexpr int RefreshTop = 196;
@@ -317,7 +317,7 @@ constexpr int AudioBackendTop = 572;
 constexpr int HdrTop = 600;
 constexpr int HdrPeakTop = 628;
 constexpr int HdrWhiteTop = 656;
-constexpr int CrashCatcherTop = 686;
+constexpr int CrashCatcherTop = 684;
 constexpr int AudioDeviceTop = 712;
 constexpr int PadSpeakerDeviceTop = 740;
 constexpr int SpeedupsTop = 770;
@@ -330,6 +330,8 @@ constexpr std::array<std::string_view, 4> UpscalerChoices{"Off", "FSR 3.1", "FSR
 constexpr std::array<std::string_view, 5> UpscaleQualityChoices{"Native AA", "Quality", "Balanced",
                                                                 "Performance", "Ultra Performance"};
 // In the order of Settings::LowLatency.
+// In the order of Settings::CrashCatcher.
+constexpr std::array<std::string_view, 3> CrashCatcherChoices{"Off", "Lite", "Max"};
 constexpr std::array<std::string_view, 4> LowLatencyChoices{"Off", "NVIDIA Reflex",
                                                             "AMD Anti-Lag 2", "Universal"};
 // Off, then the FSR 3.1 versions in the order of Settings::FrameGenerationVersion.
@@ -513,7 +515,7 @@ struct Dialog {
     QComboBox* hdr_peak = nullptr;
     QLabel* hdr_white_label = nullptr;
     QComboBox* hdr_white = nullptr;
-    QCheckBox* crash_catcher = nullptr;
+    QComboBox* crash_catcher = nullptr;
     QCheckBox* speedups = nullptr;
     QComboBox* audio_backend = nullptr;
     QComboBox* audio_device = nullptr;
@@ -1252,7 +1254,7 @@ void Show(Dialog& dialog, const Settings::Display& display) {
     dialog.hdr_peak->setCurrentIndex(IndexOf(Settings::HdrPeakLevels, display.hdr_peak_nits, 3));
     dialog.hdr_white->setCurrentIndex(
         IndexOf(Settings::HdrPaperWhiteLevels, display.hdr_paper_white_nits, 4));
-    dialog.crash_catcher->setChecked(display.gpu_crash_catcher);
+    dialog.crash_catcher->setCurrentIndex(static_cast<int>(display.gpu_crash_catcher));
     dialog.speedups->setChecked(display.experimental_speedups);
     UpdateEnabled(dialog);
 }
@@ -1304,7 +1306,10 @@ Settings::Display Read(const Dialog& dialog) {
     display.hdr = dialog.hdr->currentIndex() == 0;
     ReadChoice(dialog.hdr_peak, Settings::HdrPeakLevels, display.hdr_peak_nits);
     ReadChoice(dialog.hdr_white, Settings::HdrPaperWhiteLevels, display.hdr_paper_white_nits);
-    display.gpu_crash_catcher = dialog.crash_catcher->isChecked();
+    if (const int catcher = dialog.crash_catcher->currentIndex();
+        catcher >= 0 && catcher < static_cast<int>(CrashCatcherChoices.size())) {
+        display.gpu_crash_catcher = static_cast<Settings::CrashCatcher>(catcher);
+    }
     display.experimental_speedups = dialog.speedups->isChecked();
     return display;
 }
@@ -1505,9 +1510,7 @@ void BuildDisplay(Dialog& dialog, QWidget* page) {
         MakeRow(dialog, page, "HDR Peak Brightness", HdrPeakTop, &dialog.hdr_peak_label);
     dialog.hdr_white =
         MakeRow(dialog, page, "HDR Paper White", HdrWhiteTop, &dialog.hdr_white_label);
-    dialog.crash_catcher =
-        MakeCheck(dialog, page, "GPU Crash Catcher",
-                  Place(page, CheckLeft, CrashCatcherTop, CheckWidth, CheckHeight));
+    dialog.crash_catcher = MakeRow(dialog, page, "GPU Crash Catcher", CrashCatcherTop);
     dialog.audio_device = MakeRow(dialog, page, "Audio Device", AudioDeviceTop);
     dialog.pad_speaker_device = MakeRow(dialog, page, "DS4 Speaker Device", PadSpeakerDeviceTop);
     dialog.speedups = MakeCheck(dialog, page, "Experimental Speedups",
@@ -2171,6 +2174,9 @@ void Build(Dialog& dialog) {
     }
     for (const std::string_view name : LowLatencyChoices) {
         AddText(dialog, dialog.low_latency, name);
+    }
+    for (const std::string_view name : CrashCatcherChoices) {
+        AddText(dialog, dialog.crash_catcher, name);
     }
     // Each language is named in itself, whatever the language in use.
     for (const int language : Language::Listed()) {

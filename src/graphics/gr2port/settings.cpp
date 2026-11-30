@@ -89,6 +89,12 @@ constexpr std::pair<UpscaleQuality, std::string_view> UpscaleQualityNames[] = {
     {UpscaleQuality::UltraPerformance, "ultra_performance"},
 };
 
+constexpr std::pair<CrashCatcher, std::string_view> CrashCatcherNames[] = {
+    {CrashCatcher::Off, "off"},
+    {CrashCatcher::Lite, "lite"},
+    {CrashCatcher::Max, "max"},
+};
+
 template <typename Value, std::size_t Count>
 Value ReadName(const json& section, const char* key, Value fallback,
                const std::pair<Value, std::string_view> (&names)[Count]) {
@@ -274,7 +280,14 @@ Values FromJson(const json& root) {
     display.hdr_peak_nits = ReadU32(section, "hdr_peak_nits", display.hdr_peak_nits);
     display.hdr_paper_white_nits =
         ReadU32(section, "hdr_paper_white_nits", display.hdr_paper_white_nits);
-    display.gpu_crash_catcher = ReadBool(section, "gpu_crash_catcher", display.gpu_crash_catcher);
+    // Older files hold the catcher as a switch, whose on was Lite's catcher.
+    if (const auto catcher = section.find("gpu_crash_catcher");
+        catcher != section.end() && catcher->is_boolean()) {
+        display.gpu_crash_catcher = catcher->get<bool>() ? CrashCatcher::Lite : CrashCatcher::Off;
+    } else {
+        display.gpu_crash_catcher =
+            ReadName(section, "gpu_crash_catcher", display.gpu_crash_catcher, CrashCatcherNames);
+    }
     display.experimental_speedups =
         ReadBool(section, "experimental_speedups", display.experimental_speedups);
     return values;
@@ -305,7 +318,7 @@ json ToJson(const Values& values) {
         {"hdr", display.hdr},
         {"hdr_peak_nits", display.hdr_peak_nits},
         {"hdr_paper_white_nits", display.hdr_paper_white_nits},
-        {"gpu_crash_catcher", display.gpu_crash_catcher},
+        {"gpu_crash_catcher", NameOf(display.gpu_crash_catcher, CrashCatcherNames)},
         {"experimental_speedups", display.experimental_speedups},
         {"frame_rate", game.frame_rate},
         {"aspect", game.aspect},

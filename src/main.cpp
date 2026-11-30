@@ -289,8 +289,10 @@ int main(int argc, char* argv[]) {
 
     // GR2port: GPU Crash Catcher, which the launcher sets, traces the GPU and watches the GPU, the
     // renderer and the game for a stop.
-    if (Gr2Port::Settings::Get().display.gpu_crash_catcher) {
+    if (const auto catcher = Gr2Port::Settings::Get().display.gpu_crash_catcher;
+        catcher != Gr2Port::Settings::CrashCatcher::Off) {
         Gr2Port::Catcher::On = true;
+        Gr2Port::Catcher::Max = catcher == Gr2Port::Settings::CrashCatcher::Max;
         Gr2Port::DeviceLost::Arm("GPU Crash Catcher is on");
         Gr2Port::Catcher::Crash::Install(Common::FS::GetUserPath(Common::FS::PathType::LogDir));
         Gr2Port::Catcher::Outside::Start(Common::FS::GetUserPath(Common::FS::PathType::LogDir));

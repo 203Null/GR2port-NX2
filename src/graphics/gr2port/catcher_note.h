@@ -17,6 +17,9 @@ namespace Gr2Port::Catcher {
 /// Whether the catcher runs: set once from the GPU Crash Catcher setting, before the game's and
 /// the renderer's threads start.
 inline bool On = false;
+/// With On: the Max catcher, which sends each draw of a multi-draw apart and keeps each call's
+/// state.
+inline bool Max = false;
 
 /// Any thread: what happened, of at most 63 characters, with a number of its own.
 void Note(std::string_view what, u64 value);

@@ -122,6 +122,7 @@ enum Control : int {
     IdHdrPeak,
     IdHdrWhiteLabel,
     IdHdrWhite,
+    IdCrashCatcherLabel,
     IdCrashCatcher,
     IdAudioDeviceLabel,
     IdAudioDevice,
@@ -523,8 +524,8 @@ struct Row {
 
 // Rows RowStep pixels apart below the check boxes, then the upscaler's sharpening, frame
 // generation, low latency, the language, the volume, the audio backend, the HDR rows, the GPU Crash
-// Catcher check box in line with a row, the audio device rows and the Experimental Speedups check
-// box. The page scrolls down to DisplayPageBottom.
+// Catcher, the audio device rows and the Experimental Speedups check box. The page scrolls down to
+// DisplayPageBottom.
 constexpr int RowStep = 28;
 constexpr std::array Rows{
     Row{IdMonitorLabel, IdMonitor, L"Monitor", 140},
@@ -549,7 +550,7 @@ constexpr std::array HdrRows{
     Row{IdHdrPeakLabel, IdHdrPeak, L"HDR Peak Brightness", 628},
     Row{IdHdrWhiteLabel, IdHdrWhite, L"HDR Paper White", 656},
 };
-constexpr int CrashCatcherTop = 686;
+constexpr Row CrashCatcherRow{IdCrashCatcherLabel, IdCrashCatcher, L"GPU Crash Catcher", 684};
 constexpr std::array AudioRows{
     Row{IdAudioDeviceLabel, IdAudioDevice, L"Audio Device", 712},
     Row{IdPadSpeakerDeviceLabel, IdPadSpeakerDevice, L"DS4 Speaker Device", 740},
@@ -565,6 +566,8 @@ constexpr std::array<const wchar_t*, 5> UpscalerChoices{L"Off", L"FSR 3.1", L"FS
 constexpr std::array<const wchar_t*, 5> UpscaleQualityChoices{L"Native AA", L"Quality", L"Balanced",
                                                               L"Performance", L"Ultra Performance"};
 // In the order of Settings::LowLatency.
+// In the order of Settings::CrashCatcher.
+constexpr std::array<const wchar_t*, 3> CrashCatcherChoices{L"Off", L"Lite", L"Max"};
 constexpr std::array<const wchar_t*, 4> LowLatencyChoices{L"Off", L"NVIDIA Reflex",
                                                           L"AMD Anti-Lag 2", L"Universal"};
 // Off, then the FSR 3.1 versions in the order of Settings::FrameGenerationVersion.
@@ -1853,7 +1856,7 @@ void Show(Dialog& dialog, const Settings::Display& display) {
     Select(Item(dialog, IdHdrPeak), IndexOf(Settings::HdrPeakLevels, display.hdr_peak_nits, 3));
     Select(Item(dialog, IdHdrWhite),
            IndexOf(Settings::HdrPaperWhiteLevels, display.hdr_paper_white_nits, 4));
-    Check(dialog, IdCrashCatcher, display.gpu_crash_catcher);
+    Select(Item(dialog, IdCrashCatcher), static_cast<int>(display.gpu_crash_catcher));
     Check(dialog, IdSpeedups, display.experimental_speedups);
     UpdateEnabled(dialog);
 }
@@ -1886,7 +1889,10 @@ Settings::Display Read(const Dialog& dialog) {
     ReadChoice(Item(dialog, IdHdrPeak), Settings::HdrPeakLevels, display.hdr_peak_nits);
     ReadChoice(Item(dialog, IdHdrWhite), Settings::HdrPaperWhiteLevels,
                display.hdr_paper_white_nits);
-    display.gpu_crash_catcher = Checked(dialog, IdCrashCatcher);
+    if (const int catcher = Selected(Item(dialog, IdCrashCatcher));
+        catcher >= 0 && catcher < static_cast<int>(CrashCatcherChoices.size())) {
+        display.gpu_crash_catcher = static_cast<Settings::CrashCatcher>(catcher);
+    }
     display.experimental_speedups = Checked(dialog, IdSpeedups);
     return display;
 }
@@ -2078,10 +2084,7 @@ void Build(HWND window, Dialog& dialog) {
     for (const Row& row : HdrRows) {
         add_row(row);
     }
-    page_order.push_back(MakeControl(dialog, display_page, page_origin, WC_BUTTONW,
-                                     L"GPU Crash Catcher", BS_AUTOCHECKBOX | WS_TABSTOP,
-                                     IdCrashCatcher, CheckLeft, CrashCatcherTop, CheckWidth,
-                                     CheckHeight));
+    add_row(CrashCatcherRow);
     for (const Row& row : AudioRows) {
         add_row(row);
     }
@@ -2527,6 +2530,9 @@ void Build(HWND window, Dialog& dialog) {
     }
     for (const wchar_t* name : LowLatencyChoices) {
         AddText(Item(dialog, IdLowLatency), name);
+    }
+    for (const wchar_t* name : CrashCatcherChoices) {
+        AddText(Item(dialog, IdCrashCatcher), name);
     }
     // Each language is named in itself, whatever the language in use.
     for (const int language : Language::Listed()) {
