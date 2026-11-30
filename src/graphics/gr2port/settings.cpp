@@ -158,13 +158,20 @@ void ReadGraphics(const json& section, Graphics& graphics) {
             percent = value;
         }
     };
-    detail("far_environment_detail", FarDetailLevels, graphics.far_environment_detail);
+    // Files from builds with an 800% level may hold 800, which reads as the finest level.
+    const auto distance = [&](const char* key, std::span<const u32> levels, u32& percent) {
+        const u32 value = std::min(ReadU32(section, key, percent), levels.front());
+        if (std::ranges::find(levels, value) != levels.end()) {
+            percent = value;
+        }
+    };
+    distance("far_environment_detail", FarDetailLevels, graphics.far_environment_detail);
     // Older files hold the near distances as world_detail.
-    detail("world_detail", DetailLevels, graphics.near_environment_detail);
-    detail("near_environment_detail", DetailLevels, graphics.near_environment_detail);
-    detail("character_detail", DetailLevels, graphics.character_detail);
+    distance("world_detail", DetailLevels, graphics.near_environment_detail);
+    distance("near_environment_detail", DetailLevels, graphics.near_environment_detail);
+    distance("character_detail", DetailLevels, graphics.character_detail);
     detail("shadow_distance", ShadowDistanceLevels, graphics.shadow_distance);
-    detail("object_distance", DetailLevels, graphics.object_distance);
+    distance("object_distance", DetailLevels, graphics.object_distance);
     detail("field_of_view", FieldOfViewLevels, graphics.field_of_view);
     detail("screen_shake", ScreenShakeLevels, graphics.screen_shake);
     detail("upscale_sharpening", UpscaleSharpeningLevels, graphics.upscale_sharpening);

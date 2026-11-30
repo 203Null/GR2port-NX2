@@ -177,9 +177,9 @@ constexpr float UpscaleRatio(UpscaleQuality quality) {
 
 /// The choices of Graphics::near_environment_detail, character_detail and object_distance, from
 /// the finest.
-inline constexpr std::array<u32, 8> DetailLevels{800, 400, 200, 150, 100, 75, 50, 25};
+inline constexpr std::array<u32, 7> DetailLevels{400, 200, 150, 100, 75, 50, 25};
 /// The choices of Graphics::far_environment_detail: the game's own range last, longer ones before.
-inline constexpr std::array<u32, 5> FarDetailLevels{800, 400, 200, 150, 100};
+inline constexpr std::array<u32, 4> FarDetailLevels{400, 200, 150, 100};
 /// Four times the game's distances: from there the game's frame holds several times the items.
 inline constexpr u32 FourfoldDetail = 400;
 /// The choices of Graphics::shadow_distance, from the nearest.
