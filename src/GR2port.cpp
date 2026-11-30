@@ -476,7 +476,6 @@ void Emulator::Run(std::filesystem::path file, std::vector<std::string> args,
                  cpu.numLogicalCores());
     }
     LOG_INFO(Config, "Total RAM: {} GB", std::round(ram.total_Bytes() / pow(1024, 3)));
-    Gr2Port::GameCheck::LogGpus();
     LOG_INFO(Config, "Operating System: {}", os.name());
 
     if (param_sfo_exists) {
@@ -524,6 +523,9 @@ void Emulator::Run(std::filesystem::path file, std::vector<std::string> args,
 
     // Initialize components
     memory = Core::Memory::Instance();
+    // The GPUs are listed once the guest's address space is reserved: a GPU driver reserves its
+    // own address space as it loads, and would take the game's.
+    Gr2Port::GameCheck::LogGpus();
     controllers = Common::Singleton<Input::GameControllers>::Instance();
     linker = Common::Singleton<Core::Linker>::Instance();
 
