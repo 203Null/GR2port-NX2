@@ -5,8 +5,9 @@
 
 #include <functional>
 
-// A throw out of the renderer's start, named for the player: the library whose code threw, the
-// error and the step of the start, in the log and a dialog, after which the game ends.
+// A throw out of the graphics start (the GPU listing, the renderer's start), named for the
+// player: the library whose code threw, the error and the step, in the log and a dialog, after
+// which the game ends.
 namespace Gr2Port::StartError {
 
 /// start's result. A throw that leaves start, or ends in terminate on its thread, ends the game

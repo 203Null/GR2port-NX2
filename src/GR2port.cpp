@@ -49,6 +49,7 @@
 #include "core/memory.h"
 #include "core/user_settings.h"
 #include "graphics/gr2_fsr3/dlss_ngx.h"
+#include "graphics/gr2port/start_error.h"
 
 #ifdef _WIN32
 #include <WinSock2.h>
@@ -524,8 +525,15 @@ void Emulator::Run(std::filesystem::path file, std::vector<std::string> args,
     // Initialize components
     memory = Core::Memory::Instance();
     // The GPUs are listed once the guest's address space is reserved: a GPU driver reserves its
-    // own address space as it loads, and would take the game's.
-    Gr2Port::GameCheck::LogGpus();
+    // own address space as it loads, and would take the game's. A throw from a Vulkan driver or
+    // layer here is named in the log and a dialog, as one in the renderer's start is.
+    static constexpr const char* ListingGpus = "listing the GPUs";
+    Gr2Port::StartError::Run(
+        [] {
+            Gr2Port::GameCheck::LogGpus();
+            return true;
+        },
+        ListingGpus);
     controllers = Common::Singleton<Input::GameControllers>::Instance();
     linker = Common::Singleton<Core::Linker>::Instance();
 

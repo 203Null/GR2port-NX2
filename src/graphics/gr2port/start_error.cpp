@@ -114,7 +114,7 @@ std::string ThrownType() {
     if (error.empty()) {
         error = "an error of an unknown type";
     }
-    LOG_CRITICAL(Render_Vulkan, "GR2port: the renderer's start threw while {}: {}; thrown by {}",
+    LOG_CRITICAL(Render_Vulkan, "GR2port: the graphics start threw while {}: {}; thrown by {}",
                  step, error, thrower.empty() ? "an unknown library" : thrower);
     Common::Log::Flush();
 #ifndef __APPLE__
