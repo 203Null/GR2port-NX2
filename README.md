@@ -122,7 +122,7 @@ F12 | Screenshot
 F11 | Fullscreen
 F1 | Trophy list
 F9 | Pause game
-keypad +/- | Volume up/down
+Keypad +/- | Volume up/down
 F8 | Reload bindings
 Ctrl+Shift+End | Quit Game
 
