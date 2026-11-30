@@ -126,6 +126,13 @@ std::vector<u8> MakeRecord(u64 model, std::string_view text);
 /// lacks the console's language shows English or another regional form.
 std::string Shown(std::string_view english);
 
+/// The console language whose table holds the text the game shows, or -1 for English.
+int ShownLanguage();
+
+/// Whether the game decides with Circle, as its Japanese and Asian regions do unless a patch swaps
+/// the buttons. Before the game is hooked it decides with Cross.
+bool CircleDecides();
+
 /// The pad bit of a button whose bit number the game keeps at number.
 u32 ButtonBit(VAddr number);
 

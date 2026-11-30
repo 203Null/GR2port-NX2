@@ -101,16 +101,26 @@ std::vector<u8> MakeRecord(u64 model, std::string_view text) {
     return record;
 }
 
-std::string Shown(std::string_view english) {
-    const char* const code = Read<const char*>(Game(LanguageCode));
+int ShownLanguage() {
+    const char* const code = g_base != 0 ? Read<const char*>(Game(LanguageCode)) : nullptr;
     if (code != nullptr) {
         for (const GameLanguage& language : GameLanguages) {
             if (std::strcmp(code, language.code) == 0) {
-                return Language::TextIn(language.console_language, english);
+                return language.console_language;
             }
         }
     }
-    return std::string(english);
+    return -1;
+}
+
+std::string Shown(std::string_view english) {
+    const int language = ShownLanguage();
+    return language >= 0 ? Language::TextIn(language, english) : std::string(english);
+}
+
+bool CircleDecides() {
+    // The game keeps 1 for Circle and 2 for Cross.
+    return g_base != 0 && Read<u32>(Game(DecideButton)) == 1;
 }
 
 u32 ButtonBit(VAddr number) {

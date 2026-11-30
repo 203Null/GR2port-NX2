@@ -2,6 +2,10 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <map>
+#include <mutex>
+#include <utility>
+
 #include <fmt/chrono.h>
 #include <imgui.h>
 #include <magic_enum/magic_enum.hpp>
@@ -11,7 +15,9 @@
 #include "common/string_util.h"
 #include "core/file_format/psf.h"
 #include "core/file_sys/fs.h"
+#include "core/language/language.h"
 #include "core/libraries/save_data/save_instance.h"
+#include "graphics/gr2port/menu_kit.h"
 #include "graphics/gr2port/window.h"
 #include "imgui/imgui_std.h"
 #include "savedatadialog_ui.h"
@@ -44,6 +50,31 @@ static std::string SpaceSizeToString(size_t size) {
         size_str = fmt::format("{} B", size);
     }
     return size_str;
+}
+
+// GR2port: the dialog's text in the language the game shows. A lookup reads the language's table,
+// so the text is kept by language: the dialog draws its labels every frame.
+static std::string Shown(std::string_view english) {
+    static std::mutex mutex;
+    static std::map<std::pair<int, std::string>, std::string> kept;
+    const int language = Gr2Port::MenuKit::ShownLanguage();
+    if (language < 0) {
+        return std::string{english};
+    }
+    std::pair<int, std::string> key{language, english};
+    std::scoped_lock lock{mutex};
+    if (const auto found = kept.find(key); found != kept.end()) {
+        return found->second;
+    }
+    std::string text = Gr2Port::Language::TextIn(language, english);
+    kept.emplace(std::move(key), text);
+    return text;
+}
+
+// GR2port: the button that cancels, Circle unless the game decides with it.
+static ImGuiKey CancelKey() {
+    return GetIO().ConfigNavSwapGamepadButtons ? ImGuiKey_GamepadFaceDown
+                                               : ImGuiKey_GamepadFaceRight;
 }
 
 namespace Libraries::SaveData::Dialog {
@@ -133,7 +164,7 @@ SaveDialogState::SaveDialogState(const OrbisSaveDataDialogParam& param) {
 
     if (type == DialogType::SAVE && item->newItem != nullptr) {
         RefCountedTexture icon;
-        std::string title{"New Save"};
+        std::string title{Shown("New Save")};
 
         const auto new_item = item->newItem;
         if (new_item->iconBuf && new_item->iconSize) {
@@ -191,11 +222,11 @@ SaveDialogState::SystemState::SystemState(const SaveDialogState& state,
                                           const OrbisSaveDataDialogParam& param) {
 #define M(save, load, del)                                                                         \
     if (type == DialogType::SAVE)                                                                  \
-        this->msg = save;                                                                          \
+        this->msg = Shown(save);                                                                   \
     else if (type == DialogType::LOAD)                                                             \
-        this->msg = load;                                                                          \
+        this->msg = Shown(load);                                                                   \
     else if (type == DialogType::DELETE)                                                           \
-        this->msg = del;                                                                           \
+        this->msg = Shown(del);                                                                    \
     else                                                                                           \
         UNREACHABLE()
 
@@ -204,7 +235,7 @@ SaveDialogState::SystemState::SystemState(const SaveDialogState& state,
     switch (sys.msgType) {
     case SystemMessageType::NODATA: {
         return_cancel = true;
-        this->msg = "There is no saved data";
+        this->msg = Shown("There is no saved data");
     } break;
     case SystemMessageType::CONFIRM:
         show_no = true;
@@ -217,9 +248,9 @@ SaveDialogState::SystemState::SystemState(const SaveDialogState& state,
         break;
     case SystemMessageType::NOSPACE:
         return_cancel = true;
-        M(fmt::format(
-              "There is not enough space to save the data. To continue {} free space is required.",
-              SpaceSizeToString(sys.value * OrbisSaveDataBlockSize)),
+        M(fmt::format(fmt::runtime(Shown("There is not enough space to save the data. To "
+                                         "continue {} free space is required.")),
+                      SpaceSizeToString(sys.value * OrbisSaveDataBlockSize)),
           "##UNKNOWN##", "##UNKNOWN##");
         break;
     case SystemMessageType::PROGRESS:
@@ -229,7 +260,7 @@ SaveDialogState::SystemState::SystemState(const SaveDialogState& state,
         break;
     case SystemMessageType::FILE_CORRUPTED:
         return_cancel = true;
-        this->msg = "The saved data is corrupted.";
+        this->msg = Shown("The saved data is corrupted.");
         break;
     case SystemMessageType::FINISHED:
         return_cancel = true;
@@ -237,7 +268,8 @@ SaveDialogState::SystemState::SystemState(const SaveDialogState& state,
         break;
     case SystemMessageType::NOSPACE_CONTINUABLE:
         return_cancel = true;
-        M(fmt::format("There is not enough space to save the data. {} free space is required.",
+        M(fmt::format(fmt::runtime(Shown("There is not enough space to save the data. {} free "
+                                         "space is required.")),
                       SpaceSizeToString(sys.value * OrbisSaveDataBlockSize)),
           "##UNKNOWN##", "##UNKNOWN##");
         break;
@@ -276,13 +308,14 @@ SaveDialogState::ErrorCodeState::ErrorCodeState(const OrbisSaveDataDialogParam& 
     constexpr auto BROKEN = 0x809F000F;
     switch (err.errorCode) {
     case NOT_FOUND:
-        this->error_msg = "There is not saved data.";
+        this->error_msg = Shown("There is not saved data.");
         break;
     case BROKEN:
-        this->error_msg = "The data is corrupted.";
+        this->error_msg = Shown("The data is corrupted.");
         break;
     default:
-        this->error_msg = fmt::format("An error has occurred. ({:X})", err.errorCode);
+        this->error_msg =
+            fmt::format(fmt::runtime(Shown("An error has occurred. ({:X})")), err.errorCode);
         break;
     }
 }
@@ -302,18 +335,18 @@ SaveDialogState::ProgressBarState::ProgressBarState(const SaveDialogState& state
         case ProgressSystemMessageType::PROGRESS:
             switch (state.type) {
             case DialogType::SAVE:
-                this->msg = "Saving...";
+                this->msg = Shown("Saving...");
                 break;
             case DialogType::LOAD:
-                this->msg = "Loading...";
+                this->msg = Shown("Loading...");
                 break;
             case DialogType::DELETE:
-                this->msg = "Deleting...";
+                this->msg = Shown("Deleting...");
                 break;
             }
             break;
         case ProgressSystemMessageType::RESTORE:
-            this->msg = "Restoring saved data...";
+            this->msg = Shown("Restoring saved data...");
             break;
         }
     }
@@ -374,6 +407,7 @@ void SaveDialogUi::Finish(ButtonId buttonId, Result r) {
         // GR2port: the camera takes the mouse back from the dialog.
         if (*status == Status::RUNNING) {
             Gr2Port::Window::FreeCursor(false);
+            GetIO().ConfigNavSwapGamepadButtons = false;
         }
         *status = Status::FINISHED;
     }
@@ -387,6 +421,8 @@ void SaveDialogUi::Draw() {
         return;
     }
 
+    // GR2port: the dialog decides with the game's button, from the next frame on.
+    GetIO().ConfigNavSwapGamepadButtons = Gr2Port::MenuKit::CircleDecides();
     const auto& ctx = *GetCurrentContext();
     const auto& io = ctx.IO;
 
@@ -419,13 +455,13 @@ void SaveDialogUi::Draw() {
         SetWindowFontScale(1.7f);
         switch (state->type) {
         case DialogType::SAVE:
-            TextUnformatted("Save");
+            TextUnformatted(Shown("Save").c_str());
             break;
         case DialogType::LOAD:
-            TextUnformatted("Load");
+            TextUnformatted(Shown("Load").c_str());
             break;
         case DialogType::DELETE:
-            TextUnformatted("Delete");
+            TextUnformatted(Shown("Delete").c_str());
             break;
         }
         SetWindowFontScale(1.0f);
@@ -526,7 +562,7 @@ void SaveDialogUi::DrawItem(int _id, const SaveDialogState::Item& item, bool cli
         pos_y -= ctx.FontSize * text_spacing * 0.3f;
         const auto bright = (int)std::abs(std::sin(ctx.Time) * 0.15f * 255.0f);
         PushStyleColor(ImGuiCol_Text, IM_COL32(bright + 216, bright, bright, 0xFF));
-        RenderText(pos + ImVec2{pos_x, pos_y}, "Corrupted", nullptr, false);
+        RenderText(pos + ImVec2{pos_x, pos_y}, Shown("Corrupted").c_str(), nullptr, false);
         PopStyleColor();
         pos_y += ctx.FontSize * text_spacing * 0.8f;
     }
@@ -633,19 +669,19 @@ void SaveDialogUi::DrawList() {
 
     Separator();
     if (state->enable_back.value_or(true)) {
-        constexpr auto back = "Back";
+        const std::string back = Shown("Back");
         constexpr float pad = 7.0f;
-        const auto txt_size = CalcTextSize(back);
+        const auto txt_size = CalcTextSize(back.c_str());
         const auto button_size = ImVec2{
             std::max(txt_size.x, 100.0f) + pad * 2.0f,
             footerHeight - pad,
         };
         SetCursorPosX(GetContentRegionAvail().x - button_size.x);
-        if (Button(back, button_size)) {
+        if (Button(back.c_str(), button_size)) {
             result->dir_name.clear();
             Finish(ButtonId::INVALID, Result::USER_CANCELED);
         }
-        if (IsKeyPressed(ImGuiKey_GamepadFaceRight)) {
+        if (IsKeyPressed(CancelKey())) {
             SetItemCurrentNavFocus();
         }
     }
@@ -696,22 +732,22 @@ void SaveDialogUi::DrawUser() {
 
         BeginGroup();
         if (btn_type == ButtonType::YESNO) {
-            if (Button("Yes", BUTTON_SIZE)) {
+            if (Button(Shown("Yes").c_str(), BUTTON_SIZE)) {
                 Finish(ButtonId::YES);
             }
             SameLine();
-            if (Button("No", BUTTON_SIZE)) {
+            if (Button(Shown("No").c_str(), BUTTON_SIZE)) {
                 if (ElfInfo::Instance().FirmwareVer() < ElfInfo::FW_450) {
                     Finish(ButtonId::INVALID, Result::USER_CANCELED);
                 } else {
                     Finish(ButtonId::NO);
                 }
             }
-            if (first_render || IsKeyPressed(ImGuiKey_GamepadFaceRight)) {
+            if (first_render || IsKeyPressed(CancelKey())) {
                 SetItemCurrentNavFocus();
             }
         } else {
-            if (Button("OK", BUTTON_SIZE)) {
+            if (Button(Shown("OK").c_str(), BUTTON_SIZE)) {
                 if (btn_type == ButtonType::OK &&
                     ElfInfo::Instance().FirmwareVer() < ElfInfo::FW_450) {
                     Finish(ButtonId::INVALID, Result::USER_CANCELED);
@@ -724,10 +760,10 @@ void SaveDialogUi::DrawUser() {
             }
             if (btn_type == ButtonType::OKCANCEL) {
                 SameLine();
-                if (Button("Cancel", BUTTON_SIZE)) {
+                if (Button(Shown("Cancel").c_str(), BUTTON_SIZE)) {
                     Finish(ButtonId::INVALID, Result::USER_CANCELED);
                 }
-                if (IsKeyPressed(ImGuiKey_GamepadFaceRight)) {
+                if (IsKeyPressed(CancelKey())) {
                     SetItemCurrentNavFocus();
                 }
             }
@@ -765,7 +801,7 @@ void SaveDialogUi::DrawSystemMessage() {
         ws.y - FOOTER_HEIGHT + 5.0f,
     });
     BeginGroup();
-    if (Button(sys_state.show_no ? "Yes" : "OK", BUTTON_SIZE)) {
+    if (Button(Shown(sys_state.show_no ? "Yes" : "OK").c_str(), BUTTON_SIZE)) {
         if (sys_state.return_cancel && ElfInfo::Instance().FirmwareVer() < ElfInfo::FW_450) {
             Finish(ButtonId::INVALID, Result::USER_CANCELED);
         } else {
@@ -774,7 +810,7 @@ void SaveDialogUi::DrawSystemMessage() {
     }
     SameLine();
     if (sys_state.show_no) {
-        if (Button("No", BUTTON_SIZE)) {
+        if (Button(Shown("No").c_str(), BUTTON_SIZE)) {
             if (ElfInfo::Instance().FirmwareVer() < ElfInfo::FW_450) {
                 Finish(ButtonId::INVALID, Result::USER_CANCELED);
             } else {
@@ -782,11 +818,11 @@ void SaveDialogUi::DrawSystemMessage() {
             }
         }
     } else if (sys_state.show_cancel) {
-        if (Button("Cancel", BUTTON_SIZE)) {
+        if (Button(Shown("Cancel").c_str(), BUTTON_SIZE)) {
             Finish(ButtonId::INVALID, Result::USER_CANCELED);
         }
     }
-    if (first_render || IsKeyPressed(ImGuiKey_GamepadFaceRight)) {
+    if (first_render || IsKeyPressed(CancelKey())) {
         SetItemCurrentNavFocus();
     }
     EndGroup();
@@ -813,7 +849,7 @@ void SaveDialogUi::DrawErrorCode() {
         ws.x / 2.0f - BUTTON_SIZE.x / 2.0f,
         ws.y - FOOTER_HEIGHT + 5.0f,
     });
-    if (Button("OK", BUTTON_SIZE)) {
+    if (Button(Shown("OK").c_str(), BUTTON_SIZE)) {
         if (ElfInfo::Instance().FirmwareVer() < ElfInfo::FW_450) {
             Finish(ButtonId::INVALID, Result::USER_CANCELED);
         } else {
