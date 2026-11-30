@@ -1591,8 +1591,8 @@ void ShowGraphics(const Dialog& dialog, const Settings::Graphics& graphics) {
     Select(Item(dialog, IdDistortion), graphics.distortion ? 0 : 1);
 }
 
-// The field of view, the screen shake, the object draw distance, the HUD's parts, the upscaler,
-// its quality and its sharpening, frame generation and low latency, which presets leave.
+// The field of view, the screen shake, the shadow and object draw distances, the HUD's parts, the
+// upscaler, its quality and its sharpening, frame generation and low latency.
 void ShowUpscaler(const Dialog& dialog, const Settings::Graphics& graphics) {
     Select(Item(dialog, IdFieldOfView),
            IndexOf(Settings::FieldOfViewLevels, graphics.field_of_view, OwnFieldOfView));
@@ -1691,8 +1691,8 @@ void ShowPreset(const Dialog& dialog) {
 
 void ShowTextureStreaming(const Dialog& dialog, u32 megabytes);
 
-// Shows a preset's passes and, for those that set them, its aspect and render size, its handheld
-// settings, its texture budget and its shadow draw distance.
+// Shows a preset's passes, texture budget and shadow and object draw distances and, for those
+// that set them, its aspect and render size and its handheld settings.
 void ApplyPreset(const Dialog& dialog, int index) {
     if (index < 0 || index >= static_cast<int>(Settings::Presets.size())) {
         return;
@@ -1715,17 +1715,11 @@ void ApplyPreset(const Dialog& dialog, int index) {
         Check(dialog, IdGyroSwap, true);
         Check(dialog, IdGyroYaw, true);
     }
-    if (preset.texture_streaming_mb) {
-        ShowTextureStreaming(dialog, *preset.texture_streaming_mb);
-    }
-    if (preset.shadow_distance) {
-        Select(Item(dialog, IdShadowDistance),
-               IndexOf(Settings::ShadowDistanceLevels, *preset.shadow_distance, OwnShadowDistance));
-    }
-    if (preset.object_distance) {
-        Select(Item(dialog, IdObjectDistance),
-               IndexOf(Settings::DetailLevels, *preset.object_distance, OwnDetail));
-    }
+    ShowTextureStreaming(dialog, preset.texture_streaming_mb);
+    Select(Item(dialog, IdShadowDistance),
+           IndexOf(Settings::ShadowDistanceLevels, preset.shadow_distance, OwnShadowDistance));
+    Select(Item(dialog, IdObjectDistance),
+           IndexOf(Settings::DetailLevels, preset.object_distance, OwnDetail));
 }
 
 struct VideoCard {

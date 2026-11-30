@@ -396,6 +396,7 @@ Graphics FromPreset(const Preset& preset) {
     return Graphics{
         .preset = std::string(preset.key),
         .shadows = preset.shadows,
+        .shadow_distance = preset.shadow_distance,
         .fog = preset.fog,
         .ambient_occlusion = preset.ambient_occlusion,
         .motion_blur = preset.motion_blur,
@@ -412,6 +413,8 @@ Graphics FromPreset(const Preset& preset) {
         .far_environment_detail = preset.far_environment_detail,
         .near_environment_detail = preset.near_environment_detail,
         .character_detail = preset.character_detail,
+        .object_distance = preset.object_distance,
+        .texture_streaming_mb = preset.texture_streaming_mb,
     };
 }
 
@@ -432,15 +435,13 @@ std::string_view MatchPreset(const Game& game, const Graphics& graphics) {
             passes.anisotropic_filtering == graphics.anisotropic_filtering &&
             passes.far_environment_detail == graphics.far_environment_detail &&
             passes.near_environment_detail == graphics.near_environment_detail &&
-            passes.character_detail == graphics.character_detail;
+            passes.character_detail == graphics.character_detail &&
+            passes.shadow_distance == graphics.shadow_distance &&
+            passes.object_distance == graphics.object_distance &&
+            passes.texture_streaming_mb == graphics.texture_streaming_mb;
         const bool same_size = preset.aspect.empty() || (preset.aspect == game.aspect &&
                                                          preset.render_size == game.render_size);
-        const bool same_streaming = !preset.texture_streaming_mb ||
-                                    *preset.texture_streaming_mb == graphics.texture_streaming_mb;
-        const bool same_distance =
-            (!preset.shadow_distance || *preset.shadow_distance == graphics.shadow_distance) &&
-            (!preset.object_distance || *preset.object_distance == graphics.object_distance);
-        if (same_passes && same_size && same_streaming && same_distance) {
+        if (same_passes && same_size) {
             return preset.key;
         }
     }

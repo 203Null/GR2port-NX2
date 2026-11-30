@@ -299,15 +299,13 @@ int IndexOf(const std::array<Value, Count>& levels, Value level, int fallback) {
     return found != levels.end() ? static_cast<int>(found - levels.begin()) : fallback;
 }
 
-// As the launcher's preset: its passes and detail, the shape, size, texture budget and shadow
-// and object draw distances it sets, and no VSync for a handheld. The field of view, the screen
-// shake, the upscaler, frame generation and low latency stay.
+// As the launcher's preset: its passes, detail, texture budget and shadow and object draw
+// distances, the shape and size it sets, and no VSync for a handheld. The field of view, the
+// screen shake, the HUD, the upscaler, frame generation and low latency stay.
 void ApplyPreset(Values& values, const Settings::Preset& preset) {
     Settings::Graphics graphics = Settings::FromPreset(preset);
     graphics.field_of_view = values.graphics.field_of_view;
     graphics.screen_shake = values.graphics.screen_shake;
-    graphics.shadow_distance = preset.shadow_distance.value_or(values.graphics.shadow_distance);
-    graphics.object_distance = preset.object_distance.value_or(values.graphics.object_distance);
     graphics.upscaler = values.graphics.upscaler;
     graphics.upscale_quality = values.graphics.upscale_quality;
     graphics.upscale_sharpening = values.graphics.upscale_sharpening;
@@ -317,8 +315,6 @@ void ApplyPreset(Values& values, const Settings::Preset& preset) {
     graphics.hud_gravity_meter = values.graphics.hud_gravity_meter;
     graphics.hud_health_bar = values.graphics.hud_health_bar;
     graphics.hud_crosshair = values.graphics.hud_crosshair;
-    graphics.texture_streaming_mb =
-        preset.texture_streaming_mb.value_or(values.graphics.texture_streaming_mb);
     graphics.pass_times = values.graphics.pass_times;
     values.graphics = graphics;
     if (!preset.aspect.empty()) {

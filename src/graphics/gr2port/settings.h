@@ -208,8 +208,8 @@ struct Graphics {
     /// How far the sun's shadows reach, in percent of the game's distances for the scene, a
     /// ShadowDistanceLevels entry: every casting distance, and above 100 the far shadow map's end.
     /// Above 100 the game's frame holds more casters: GamePatches gives the game room for them,
-    /// and the renderer its packets. It takes effect at the next start. The Max preset sets 200;
-    /// the others leave it.
+    /// and the renderer its packets. It takes effect at the next start. The Max preset sets 200,
+    /// the others 100.
     u32 shadow_distance{100};
     /// The fog's grid of cells: Original 160 x 90 x 128, Medium 120 x 68 x 96, Low 80 x 45 x 64.
     Quality fog{Quality::Original};
@@ -285,7 +285,7 @@ struct Graphics {
     bool hud_crosshair{true};
     /// Texture streaming: the device memory GR2port keeps within, in MB; 0 takes the budget the
     /// driver gives the process, or on an integrated GPU its share of RAM. With less, textures
-    /// keep fewer mip levels. The Steam Deck preset sets 4 GB and Max 0; the others leave it.
+    /// keep fewer mip levels. The Steam Deck preset sets 4 GB, the others 0.
     u32 texture_streaming_mb{0};
     /// If pass_times is true, the renderer times each pass on the GPU and writes a line per report
     /// in the log and a row per frame in gr2port_pass_times.csv in the log folder. The renderer
@@ -338,14 +338,12 @@ struct Preset {
     /// Also sets VSync off and the gyro fixes of a device held upright, as GR2fork's Steam Deck
     /// preset does: Swap Gyro Yaw/Roll and Invert Gyro Yaw.
     bool handheld{false};
-    /// The texture streaming budget the preset also sets, in MB with 0 for Auto, or none to leave
-    /// it.
-    std::optional<u32> texture_streaming_mb;
-    /// The shadow draw distance the preset also sets, a ShadowDistanceLevels entry, or none to
-    /// leave it.
-    std::optional<u32> shadow_distance;
-    /// The object draw distance the preset also sets, a DetailLevels entry, or none to leave it.
-    std::optional<u32> object_distance;
+    /// The texture streaming budget in MB, 0 for Auto.
+    u32 texture_streaming_mb{0};
+    /// The shadow draw distance, a ShadowDistanceLevels entry, and the object draw distance, a
+    /// DetailLevels entry.
+    u32 shadow_distance{100};
+    u32 object_distance{100};
 };
 
 /// From the cheapest to the finest; PS4 Original is the game's own.
