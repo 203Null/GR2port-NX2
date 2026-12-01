@@ -9,6 +9,10 @@
 
 layout(push_constant) uniform Constants {
     Draws scene_draws;
+    GlassMaterials scene_materials;
+    Light light;
+    // The GlassMaterial records of the packet.
+    uint materials_count;
 };
 
 layout(location = 0) out vec3 normal;
@@ -30,7 +34,7 @@ void main() {
     const Address palette = draws.draws[gl_BaseInstance].palette;
     // A blanked record, or a material past the table, draws nothing.
     if (!Loadable(vertices, bones, skin, palette) ||
-        draws.draws[gl_BaseInstance].material - 1u >= MaxGlassMaterials) {
+        draws.draws[gl_BaseInstance].material - 1u >= materials_count) {
         gl_Position = vec4(0.0);
         return;
     }

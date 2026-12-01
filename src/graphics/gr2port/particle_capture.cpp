@@ -306,6 +306,11 @@ u32 g_generation = 1;
 u32 g_curves = 0;
 u32 g_loaded_curves = 0;
 bool g_logged = false;
+// The room of the packet Write fills, the items that found none in it, and the bytes of the
+// sampled meshes' palettes it holds.
+Scene::Room g_room{};
+Scene::Room g_past{};
+u32 g_palette_bytes = 0;
 // A census of the game's items per mode and kind, for the log.
 constexpr u32 CensusModes = 32;
 constexpr u32 CensusKinds = 8;
@@ -757,11 +762,17 @@ void AddSample(u8* packet, Scene::ParticleHeader& out, u64& palette_bytes,
     const u64 skin_bytes = skinned ? u64{bones} * BoneBytes : 0;
     const u32 skin_stride = skinned ? Load<u16>(skin_buffer + VertexBufferStride) : 0;
     // The program reads each sampled vertex's skin, so the skin stream covers them all.
-    if (mesh == nullptr || out.samples == Scene::MaxParticleSamples ||
-        u64{vertices} * stride > mesh->vertex_bytes ||
-        (skinned && (mesh->skin == 0 || u64{vertices} * skin_stride > mesh->skin_bytes)) ||
-        palette_bytes + skin_bytes > Scene::MaxParticleSamplePaletteBytes) {
+    if (mesh == nullptr || u64{vertices} * stride > mesh->vertex_bytes ||
+        (skinned && (mesh->skin == 0 || u64{vertices} * skin_stride > mesh->skin_bytes))) {
         out.dropped_samples++;
+        return;
+    }
+    const bool samples_full = out.samples == g_room.particle_samples;
+    const bool palettes_full = palette_bytes + skin_bytes > g_room.particle_palette_bytes;
+    if (samples_full || palettes_full) {
+        out.dropped_samples++;
+        g_past.particle_samples += samples_full ? 1 : 0;
+        g_past.particle_palette_bytes += palettes_full ? static_cast<u32>(skin_bytes) : 0;
         return;
     }
     if (g_logged_samples < LoggedSamples) {
@@ -786,15 +797,17 @@ void AddSample(u8* packet, Scene::ParticleHeader& out, u64& palette_bytes,
         constants[22] = ElementOffset(skin_buffer, SemanticWeights);
         constants[23] = ElementOffset(skin_buffer, SemanticBones);
     }
-    auto* samples = reinterpret_cast<Scene::ParticleSample*>(packet + Scene::ParticleSamplesOffset);
+    auto* samples =
+        reinterpret_cast<Scene::ParticleSample*>(packet + Scene::ParticleSamplesOffset(g_room));
     Scene::ParticleSample& sample = samples[out.samples++];
     std::memcpy(sample.constants, constants.data(), sizeof(constants));
     sample.vertices = mesh->vertices;
     sample.weights = skinned ? mesh->skin : 0;
-    sample.palette_offset = Scene::ParticleSamplePalettesOffset + palette_bytes;
+    const u64 palettes = Scene::ParticleSamplePalettesOffset(g_room);
+    sample.palette_offset = palettes + palette_bytes;
     if (skinned) {
-        std::memcpy(packet + Scene::ParticleSamplePalettesOffset + palette_bytes,
-                    reinterpret_cast<const void*>(palette), skin_bytes);
+        std::memcpy(packet + palettes + palette_bytes, reinterpret_cast<const void*>(palette),
+                    skin_bytes);
         palette_bytes += skin_bytes;
     }
 }
@@ -864,6 +877,7 @@ void WriteSamples(VAddr fx, VAddr view, u8* packet, Scene::ParticleHeader& out) 
             }
         }
     }
+    g_palette_bytes = static_cast<u32>(palette_bytes);
 }
 
 // What the commands of a run share.
@@ -879,17 +893,19 @@ struct RunState {
 class DrawWriter {
 public:
     DrawWriter(u8* packet, Scene::ParticleHeader& out_)
-        : out{out_},
-          draws{reinterpret_cast<Scene::ParticleDraw*>(packet + Scene::ParticleDrawsOffset)},
-          commands{reinterpret_cast<Scene::VertexCommand*>(packet + Scene::ParticleCommandsOffset)},
-          indexed_commands{
-              reinterpret_cast<Scene::Command*>(packet + Scene::ParticleIndexedCommandsOffset)},
-          runs{reinterpret_cast<Scene::ParticleRun*>(packet + Scene::ParticleRunsOffset)} {}
+        : out{out_}, draws{reinterpret_cast<Scene::ParticleDraw*>(
+                         packet + Scene::ParticleDrawsOffset(g_room))},
+          commands{reinterpret_cast<Scene::VertexCommand*>(packet +
+                                                           Scene::ParticleCommandsOffset(g_room))},
+          indexed_commands{reinterpret_cast<Scene::Command*>(
+              packet + Scene::ParticleIndexedCommandsOffset(g_room))},
+          runs{reinterpret_cast<Scene::ParticleRun*>(packet + Scene::ParticleRunsOffset(g_room))} {}
 
     void AddSprite(const RunState& state, const Camera& camera, VAddr material, VAddr system,
                    u32 first, u32 instances, u32 vertices) {
-        if (out.draws == Scene::MaxParticleDraws) {
+        if (out.draws == g_room.particle_draws) {
             out.dropped++;
+            g_past.particle_draws++;
             return;
         }
         const u32 draw = out.draws++;
@@ -915,8 +931,13 @@ public:
                 continue;
             }
             const Meshes::Mesh* mesh = Meshes::Get(shape);
-            if (mesh == nullptr || out.draws == Scene::MaxParticleDraws) {
+            if (mesh == nullptr) {
                 out.dropped++;
+                continue;
+            }
+            if (out.draws == g_room.particle_draws) {
+                out.dropped++;
+                g_past.particle_draws++;
                 continue;
             }
             const u32 draw = out.draws++;
@@ -956,8 +977,9 @@ public:
                 if (surface == 0 || Load<s32>(surface + SurfaceProgram) < 0) {
                     continue;
                 }
-                if (out.draws == Scene::MaxParticleDraws) {
+                if (out.draws == g_room.particle_draws) {
                     out.dropped++;
+                    g_past.particle_draws++;
                     continue;
                 }
                 const u32 draw = out.draws++;
@@ -1008,9 +1030,13 @@ private:
                     u32 instances) {
         const u32 first_index = Load<u32>(submesh + SubmeshFirstIndex);
         const u32 index_count = u32{Load<u16>(submesh + SubmeshTriangles)} * 3;
-        if (u64{first_index} + index_count > mesh.indices ||
-            out.indexed_commands == Scene::MaxParticleDraws) {
+        if (u64{first_index} + index_count > mesh.indices) {
             out.dropped++;
+            return;
+        }
+        if (out.indexed_commands == g_room.particle_draws) {
+            out.dropped++;
+            g_past.particle_draws++;
             return;
         }
         const u32 command = out.indexed_commands++;
@@ -1377,6 +1403,8 @@ void Write(VAddr fx, VAddr view, u8* packet, Scene::Header& header) {
     }
     Scene::ParticleHeader out{};
     out.generation = g_generation;
+    g_room = header.room;
+    g_past = {};
     out.description_source = BufferData(library + LibraryDescriptions);
     out.material_source = BufferData(library + LibraryMaterials);
     out.curve_source = Load<VAddr>(library + LibraryCurves);
@@ -1614,6 +1642,12 @@ void Write(VAddr fx, VAddr view, u8* packet, Scene::Header& header) {
     writer.Finish();
     LogCensus(out);
     header.particles = out;
+    const Scene::Room used{
+        .particle_draws = std::max(out.draws, out.indexed_commands),
+        .particle_samples = out.samples,
+        .particle_palette_bytes = g_palette_bytes,
+    };
+    header.past_room += SceneRing::Want(header.room, used, g_past);
 }
 
 } // namespace Gr2Port::ParticleCapture

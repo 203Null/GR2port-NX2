@@ -163,7 +163,7 @@ void RecordKernels(vk::CommandBuffer cmd, const Scene::Header& header, u64 addre
     if (header.branch_jobs != 0) {
         LogTiming(header.branch_timing);
         const BranchKernelPush push{
-            .jobs = address + Scene::BranchJobsOffset,
+            .jobs = address + Scene::BranchJobsOffset(header.room),
             .effectors = address + Scene::EffectorsOffset,
             .grid = Deformers::GridAddress(),
             .timing = header.branch_timing,
@@ -176,7 +176,7 @@ void RecordKernels(vk::CommandBuffer cmd, const Scene::Header& header, u64 addre
     }
     if (header.grass != 0) {
         const KernelPush push{
-            .grass = address + Scene::GrassOffset,
+            .grass = address + Scene::GrassOffset(header.room),
             .blades = g_blades.address,
             .effectors = address + Scene::EffectorsOffset,
             .grid = Deformers::GridAddress(),
@@ -202,7 +202,7 @@ void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, u64 addr
                     vk::Buffer buffer, u64 offset) {
     if (header.grass != 0) {
         const GrassPush push{
-            .grass = address + Scene::GrassOffset,
+            .grass = address + Scene::GrassOffset(header.room),
             .blades = g_blades.address,
         };
         Bind(cmd, g_grass, &push, sizeof(push));
@@ -210,17 +210,17 @@ void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, u64 addr
                          sizeof(Scene::VertexCommand), g_device->dispatch);
     }
     if (header.branches != 0) {
-        const u64 branches = address + Scene::BranchesOffset;
+        const u64 branches = address + Scene::BranchesOffset(header.room);
         Bind(cmd, g_branches, &branches, sizeof(branches));
-        cmd.drawIndirect(buffer, offset + Scene::BranchCommandsOffset, header.branches,
+        cmd.drawIndirect(buffer, offset + Scene::BranchCommandsOffset(header.room), header.branches,
                          sizeof(Scene::VertexCommand), g_device->dispatch);
     }
     if (!g_leaves.pipeline || header.leaf_commands == 0) {
         return;
     }
-    const u64 leaves = address + Scene::LeavesOffset;
+    const u64 leaves = address + Scene::LeavesOffset(header.room);
     Bind(cmd, g_leaves, &leaves, sizeof(leaves));
-    cmd.drawIndirect(buffer, offset + Scene::LeafCommandsOffset, header.leaf_commands,
+    cmd.drawIndirect(buffer, offset + Scene::LeafCommandsOffset(header.room), header.leaf_commands,
                      sizeof(Scene::VertexCommand), g_device->dispatch);
 }
 
@@ -231,15 +231,16 @@ void RecordShadows(vk::CommandBuffer cmd, const Scene::Header& header, u64 addre
         return;
     }
     const ShadowPush push{
-        .leaves = address + Scene::LeavesOffset,
+        .leaves = address + Scene::LeavesOffset(header.room),
         .shadows = address + Scene::ShadowsOffset,
         .cascade = cascade,
     };
     Bind(cmd, g_leaf_shadows, &push, sizeof(push));
     constexpr u64 Bytes = sizeof(Scene::VertexCommand);
-    cmd.drawIndirect(
-        buffer, offset + Scene::LeafShadowCommandsOffset + u64{cascade} * Scene::MaxLeaves * Bytes,
-        count, Bytes, g_device->dispatch);
+    cmd.drawIndirect(buffer,
+                     offset + Scene::LeafShadowCommandsOffset(header.room) +
+                         u64{cascade} * header.room.leaves * Bytes,
+                     count, Bytes, g_device->dispatch);
 }
 
 } // namespace Gr2Port::Vegetation

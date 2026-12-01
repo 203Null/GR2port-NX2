@@ -117,7 +117,14 @@ struct BlendPush {
 };
 Pipeline g_blend;
 Buffer g_blended;
+u32 g_blended_room = 0;
 std::atomic<u64> g_blended_address{0};
+// The buffers of blended vertices that a larger one replaced, which packets taken before may name,
+// and the render frame that drew the first packet naming the larger one, 0 before it.
+Memory* g_memory = nullptr;
+std::vector<Buffer> g_old_blended;
+u64 g_blended_named = 0;
+u64 g_frame = 0;
 Pipeline g_effector;
 Pipeline g_soft_body;
 Pipeline g_soft_body_write;
@@ -282,14 +289,16 @@ Copy Get(VAddr vertex_buffer, VAddr shape, const Meshes::Mesh& mesh, u64 frame, 
 
 bool Start(const Device& device, Memory& memory) {
     g_device = &device;
+    g_memory = &memory;
     g_skin = CreateComputePipeline(device, SKIN_COMP, sizeof(u64));
     // The experimental speedups blend the outlines' bones once a frame.
     if (Settings::Speedups()) {
         g_blend = CreateComputePipeline(device, BLEND_COMP, sizeof(BlendPush));
-        g_blended = memory.CreateBuffer(u64{Scene::MaxBlendedVertices} * Scene::BlendedVertexBytes,
+        g_blended_room = Scene::StartRoom.blended_vertices;
+        g_blended = memory.CreateBuffer(u64{g_blended_room} * Scene::BlendedVertexBytes,
                                         vk::BufferUsageFlagBits::eStorageBuffer, Placement::Device);
         if (g_blend.pipeline && g_blended.buffer) {
-            g_blended_address.store(g_blended.address, std::memory_order_relaxed);
+            g_blended_address.store(g_blended.address, std::memory_order_release);
         }
     }
     g_effector = CreateComputePipeline(device, EFFECTOR_COMP, 3 * sizeof(u64));
@@ -308,6 +317,14 @@ bool Start(const Device& device, Memory& memory) {
 void Update(vk::CommandBuffer cmd, u64 frame, u64 completed, u64 game_frame) {
     const auto& dl = g_device->dispatch;
     Retire(frame, completed, game_frame);
+    g_frame = frame;
+    if (g_blended_named != 0 && completed >= g_blended_named) {
+        for (Buffer& old : g_old_blended) {
+            g_memory->Destroy(old);
+        }
+        g_old_blended.clear();
+        g_blended_named = 0;
+    }
     std::vector<u32> created;
     {
         std::scoped_lock lock{g_mutex};
@@ -368,10 +385,17 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed, u64 game_frame) {
 }
 
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address) {
-    const bool skins = header.skin_jobs != 0 && header.skin_jobs <= Scene::MaxSkinJobs;
-    const bool blends = header.blend_jobs != 0 && header.blend_jobs <= Scene::MaxBlendJobs;
+    const bool skins = header.skin_jobs != 0 && header.skin_jobs <= header.room.skin_jobs;
+    const bool blends = header.blend_jobs != 0 && header.blend_jobs <= header.room.blend_jobs &&
+                        header.blended_base != 0;
     const bool cloth =
-        header.soft_body_jobs != 0 && header.soft_body_jobs <= Scene::MaxSoftBodyJobs;
+        header.soft_body_jobs != 0 && header.soft_body_jobs <= header.room.soft_body_jobs;
+    // Packets taken from here on name this buffer, and the ones before it are done once this
+    // frame is.
+    if (header.blended_base == g_blended.address && !g_old_blended.empty() &&
+        g_blended_named == 0) {
+        g_blended_named = g_frame;
+    }
     const bool grid = cloth || header.grass != 0 || header.branch_jobs != 0;
     if (!skins && !blends && !grid) {
         return;
@@ -395,7 +419,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address) {
             vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite,
     };
     cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &drawn}, dl);
-    const std::array<u64, 3> cloth_push{address + Scene::SoftBodyJobsOffset,
+    const std::array<u64, 3> cloth_push{address + Scene::SoftBodyJobsOffset(header.room),
                                         address + Scene::EffectorsOffset, g_grid.address};
     const auto bind = [&](const Pipeline& pipeline) {
         cmd.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline.pipeline, dl);
@@ -407,7 +431,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address) {
         cmd.dispatch(1, 1, GridSlices, dl);
     }
     if (skins) {
-        const u64 jobs = address + Scene::SkinJobsOffset;
+        const u64 jobs = address + Scene::SkinJobsOffset(header.room);
         cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_skin.pipeline, dl);
         cmd.pushConstants(g_skin.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(jobs), &jobs,
                           dl);
@@ -415,8 +439,8 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address) {
     }
     if (blends) {
         const BlendPush blend_push{
-            .jobs = address + Scene::BlendJobsOffset,
-            .blended = g_blended.address,
+            .jobs = address + Scene::BlendJobsOffset(header.room),
+            .blended = header.blended_base,
             .count = header.blend_jobs,
             .vertices = header.blended_vertices,
         };
@@ -447,7 +471,27 @@ u64 GridAddress() {
 }
 
 u64 BlendedAddress() {
-    return g_blended_address.load(std::memory_order_relaxed);
+    return g_blended_address.load(std::memory_order_acquire);
+}
+
+bool HoldBlended(u32 vertices) {
+    if (!g_blend.pipeline || !g_blended.buffer || vertices <= g_blended_room) {
+        return true;
+    }
+    Buffer grown =
+        g_memory->CreateBuffer(u64{vertices} * Scene::BlendedVertexBytes,
+                               vk::BufferUsageFlagBits::eStorageBuffer, Placement::Device);
+    if (!grown.buffer) {
+        g_memory->Destroy(grown);
+        return false;
+    }
+    g_old_blended.push_back(g_blended);
+    g_blended_named = 0;
+    g_blended = grown;
+    g_blended_room = vertices;
+    g_blended_address.store(g_blended.address, std::memory_order_release);
+    LOG_INFO(Render_Vulkan, "GR2port: the blended vertices grew to {}", vertices);
+    return true;
 }
 
 Stats TakeStats() {

@@ -27,6 +27,7 @@ struct GlassPush {
     u64 draws;
     u64 materials;
     u64 light;
+    u32 materials_count;
 };
 
 constexpr vk::ImageSubresourceRange ColorRange{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
@@ -395,8 +396,9 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk:
     const std::array sets{Textures::Set(), Shadows::Set(), g_set};
     const GlassPush push{
         .draws = address + Scene::DrawsOffset,
-        .materials = address + Scene::GlassMaterialsOffset,
+        .materials = address + Scene::GlassMaterialsOffset(header.room),
         .light = address + Scene::LightOffset,
+        .materials_count = header.glass_materials,
     };
     const u64 commands = offset + Scene::CommandsOffset(header.room) +
                          u64{Scene::FirstCommand(header, List)} * sizeof(Scene::Command);

@@ -949,11 +949,12 @@ u32 Groups(u32 threads) {
 }
 
 // Places the particles of the frame's meshes that do so, each after the last: they share the pool.
-void RecordSamples(vk::CommandBuffer cmd, const Scene::ParticleHeader& frame, const u8* packet,
+void RecordSamples(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
                    u64 address, u32 next) {
     const auto& dl = g_device->dispatch;
-    for (u32 i = 0; i < frame.samples; i++) {
-        const u64 at = Scene::ParticleSamplesOffset + u64{i} * sizeof(Scene::ParticleSample);
+    const u64 samples = Scene::ParticleSamplesOffset(header.room);
+    for (u32 i = 0; i < header.particles.samples; i++) {
+        const u64 at = samples + u64{i} * sizeof(Scene::ParticleSample);
         Scene::ParticleSample sample;
         std::memcpy(&sample, packet + at, sizeof(sample));
         const SamplePush push{
@@ -974,10 +975,10 @@ void RecordSamples(vk::CommandBuffer cmd, const Scene::ParticleHeader& frame, co
     }
 }
 
-DrawPush MakePush(u64 address) {
+DrawPush MakePush(const Scene::Room& room, u64 address) {
     const u32 current = g_next;
     return {
-        .draws = address + Scene::ParticleDrawsOffset,
+        .draws = address + Scene::ParticleDrawsOffset(room),
         .particle = g_particles[current].address,
         .emitter = g_objects[current].address,
         .effect = address + Scene::ParticleEffectsOffset,
@@ -1003,30 +1004,38 @@ void SetRunState(vk::CommandBuffer cmd, const Scene::ParticleRun& run, bool can_
                     dl);
 }
 
-void DrawRun(vk::CommandBuffer cmd, const Scene::ParticleRun& run, vk::Buffer buffer, u64 offset) {
+void DrawRun(vk::CommandBuffer cmd, const Scene::Room& room, const Scene::ParticleRun& run,
+             vk::Buffer buffer, u64 offset) {
     const auto& dl = g_device->dispatch;
     if (run.indexed != 0) {
         cmd.drawIndexedIndirect(buffer,
-                                offset + Scene::ParticleIndexedCommandsOffset +
+                                offset + Scene::ParticleIndexedCommandsOffset(room) +
                                     run.first * sizeof(Scene::Command),
                                 run.count, sizeof(Scene::Command), dl);
     } else {
         cmd.drawIndirect(buffer,
-                         offset + Scene::ParticleCommandsOffset +
+                         offset + Scene::ParticleCommandsOffset(room) +
                              run.first * sizeof(Scene::VertexCommand),
                          run.count, sizeof(Scene::VertexCommand), dl);
     }
 }
 
+// The packet's runs, in runs.
+void CopyRuns(const Scene::Header& header, const u8* packet,
+              std::vector<Scene::ParticleRun>& runs) {
+    runs.resize(header.particles.runs);
+    std::memcpy(runs.data(), packet + Scene::ParticleRunsOffset(header.room),
+                runs.size() * sizeof(Scene::ParticleRun));
+}
+
 // Draws a packet's runs of one mode that have their own pipelines, inside a rendering.
-void DrawOwnRuns(vk::CommandBuffer cmd, const Scene::ParticleHeader& frame, const u8* packet,
-                 u64 address, vk::Buffer buffer, u64 offset, u32 mode,
-                 std::span<const Pipeline> pipelines) {
+void DrawOwnRuns(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,
+                 vk::Buffer buffer, u64 offset, u32 mode, std::span<const Pipeline> pipelines) {
     const auto& dl = g_device->dispatch;
-    std::array<Scene::ParticleRun, Scene::MaxParticleDraws> runs;
-    std::memcpy(runs.data(), packet + Scene::ParticleRunsOffset,
-                frame.runs * sizeof(Scene::ParticleRun));
-    const DrawPush push = MakePush(address);
+    const Scene::ParticleHeader& frame = header.particles;
+    static std::vector<Scene::ParticleRun> runs;
+    CopyRuns(header, packet, runs);
+    const DrawPush push = MakePush(header.room, address);
     cmd.bindIndexBuffer(Meshes::IndexBuffer(), 0, vk::IndexType::eUint16, dl);
     u32 bound = ~0u;
     for (u32 i = 0; i < frame.runs; i++) {
@@ -1045,7 +1054,7 @@ void DrawOwnRuns(vk::CommandBuffer cmd, const Scene::ParticleHeader& frame, cons
                               sizeof(push), &push, dl);
         }
         SetRunState(cmd, run, true);
-        DrawRun(cmd, run, buffer, offset);
+        DrawRun(cmd, header.room, run, buffer, offset);
     }
 }
 
@@ -1822,7 +1831,7 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
     FullBarrier(cmd);
     PassTimes::Mark(cmd, PassTimes::Pass::SimSpawn);
     DeviceLost::Mark(*g_device, cmd, DeviceLost::Pass::MeshSampling);
-    RecordSamples(cmd, frame, packet, address, next);
+    RecordSamples(cmd, header, packet, address, next);
     g_next = next;
     CheckAlive(cmd, frame, g_particles[next]);
 }
@@ -1936,10 +1945,9 @@ void RecordSelfTranslucent(vk::CommandBuffer cmd, const Scene::Header& header, c
         return;
     }
     const auto& dl = g_device->dispatch;
-    const DrawPush push = MakePush(address);
-    std::array<Scene::ParticleRun, Scene::MaxParticleDraws> runs;
-    std::memcpy(runs.data(), packet + Scene::ParticleRunsOffset,
-                frame.runs * sizeof(Scene::ParticleRun));
+    const DrawPush push = MakePush(header.room, address);
+    static std::vector<Scene::ParticleRun> runs;
+    CopyRuns(header, packet, runs);
     u32 bound = ~0u;
     for (u32 pass = 0; pass < Scene::SelfTranslucentLists; pass++) {
         cmd.setStencilReference(vk::StencilFaceFlagBits::eFrontAndBack, pass + 1, dl);
@@ -1961,7 +1969,7 @@ void RecordSelfTranslucent(vk::CommandBuffer cmd, const Scene::Header& header, c
                                   sizeof(push), &push, dl);
             }
             cmd.drawIndirect(buffer,
-                             offset + Scene::ParticleCommandsOffset +
+                             offset + Scene::ParticleCommandsOffset(header.room) +
                                  run.first * sizeof(Scene::VertexCommand),
                              run.count, sizeof(Scene::VertexCommand), dl);
         }
@@ -1975,7 +1983,7 @@ void RecordShadows(vk::CommandBuffer cmd, const Scene::Header& header, const u8*
         frame.shadow_runs == 0) {
         return;
     }
-    DrawOwnRuns(cmd, frame, packet, address, buffer, offset, Scene::ParticleShadowMode + cascade,
+    DrawOwnRuns(cmd, header, packet, address, buffer, offset, Scene::ParticleShadowMode + cascade,
                 g_shadow_pipelines);
 }
 
@@ -1986,15 +1994,14 @@ void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8
         frame.surface_runs == 0) {
         return;
     }
-    DrawOwnRuns(cmd, frame, packet, address, buffer, offset, Scene::ParticleSurfaceMode,
+    DrawOwnRuns(cmd, header, packet, address, buffer, offset, Scene::ParticleSurfaceMode,
                 g_surface_pipelines);
 }
 
 bool HasDraws(const Scene::Header& header, const u8* packet, Group group) {
     const Scene::ParticleHeader& frame = header.particles;
-    std::array<Scene::ParticleRun, Scene::MaxParticleDraws> runs;
-    std::memcpy(runs.data(), packet + Scene::ParticleRunsOffset,
-                frame.runs * sizeof(Scene::ParticleRun));
+    static std::vector<Scene::ParticleRun> runs;
+    CopyRuns(header, packet, runs);
     const Modes modes = ModesOf(group);
     return std::any_of(runs.begin(), runs.begin() + frame.runs,
                        [&](const Scene::ParticleRun& run) { return Holds(modes, run.mode); });
@@ -2010,10 +2017,9 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
     }
     const auto& dl = g_device->dispatch;
     bool begun = false;
-    const DrawPush push = MakePush(address);
-    std::array<Scene::ParticleRun, Scene::MaxParticleDraws> runs;
-    std::memcpy(runs.data(), packet + Scene::ParticleRunsOffset,
-                frame.runs * sizeof(Scene::ParticleRun));
+    const DrawPush push = MakePush(header.room, address);
+    static std::vector<Scene::ParticleRun> runs;
+    CopyRuns(header, packet, runs);
     const Modes modes = ModesOf(group);
     const auto is_forward = [&modes](u32 mode) { return Holds(modes, mode); };
     // A draw that writes the depth needs the programs to read a copy of it.
@@ -2122,7 +2128,7 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
                               sizeof(push), &push, dl);
         }
         SetRunState(cmd, run, writes_depth && !to_half);
-        DrawRun(cmd, run, buffer, offset);
+        DrawRun(cmd, header.room, run, buffer, offset);
     };
     const auto drawn = [](u32 mode) { return g_distortion || (mode != 12 && mode != 16); };
     const auto draw_modes = [&](std::span<const u32> modes) {

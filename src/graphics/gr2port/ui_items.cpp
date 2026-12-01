@@ -193,7 +193,7 @@ u32 Blend(s32 mode) {
 void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     g_base = module_base;
     g_arena = std::make_unique<u8[]>(ArenaBytes);
-    g_draws.reserve(Scene::MaxUiDraws);
+    g_draws.reserve(Scene::StartRoom.ui_draws);
     for (const auto kinds : {ElementKinds(), TextKinds(), PassKinds()}) {
         g_kinds.insert(g_kinds.end(), kinds.begin(), kinds.end());
     }

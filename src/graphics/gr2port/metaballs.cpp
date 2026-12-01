@@ -249,7 +249,7 @@ void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, u64 addr
     cmd.setViewport(0, viewport, dl);
     cmd.setScissor(0, vk::Rect2D{{0, 0}, g_extent}, dl);
     cmd.bindIndexBuffer(Meshes::IndexBuffer(), 0, vk::IndexType::eUint16, dl);
-    const u64 draws = address + Scene::MetaballDrawsOffset;
+    const u64 draws = address + Scene::MetaballDrawsOffset(header.room);
     for (u32 list = 0; list < g_pipelines.size(); list++) {
         const u32 count = header.metaball_commands[list];
         if (count == 0) {
@@ -262,8 +262,8 @@ void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, u64 addr
         cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(draws),
                           &draws, dl);
         cmd.drawIndexedIndirect(buffer,
-                                offset + Scene::MetaballCommandsOffset +
-                                    u64{list} * Scene::MaxMetaballs * sizeof(Scene::Command),
+                                offset + Scene::MetaballCommandsOffset(header.room) +
+                                    u64{list} * header.room.metaballs * sizeof(Scene::Command),
                                 count, sizeof(Scene::Command), dl);
     }
     cmd.endRendering(dl);

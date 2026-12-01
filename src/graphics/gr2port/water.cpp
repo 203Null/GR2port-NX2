@@ -259,7 +259,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk:
     cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);
     const std::array sets{Textures::Set(), Shadows::Set(), g_set};
     const DrawPush push{
-        .draws = address + Scene::WaterDrawsOffset,
+        .draws = address + Scene::WaterDrawsOffset(header.room),
         .lights = address + Scene::ParticleLightOffset,
         .point_lights = address + Scene::PointLightsOffset,
         .light_grid = PointLights::GridAddress(),
@@ -269,7 +269,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk:
     cmd.pushConstants(g_pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
                       &push, dl);
     cmd.bindIndexBuffer(Meshes::IndexBuffer(), 0, vk::IndexType::eUint16, dl);
-    cmd.drawIndexedIndirect(buffer, offset + Scene::WaterCommandsOffset, count,
+    cmd.drawIndexedIndirect(buffer, offset + Scene::WaterCommandsOffset(header.room), count,
                             sizeof(Scene::Command), dl);
     cmd.endRendering(dl);
 }

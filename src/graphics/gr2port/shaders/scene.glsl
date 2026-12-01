@@ -249,8 +249,6 @@ const uint ClipSwap = 0x80000000u;
 // UnmeasuredMotion, a measured one less than MaxMotion each way.
 const float MaxMotion = 1024.0;
 const float UnmeasuredMotion = 4096.0;
-// Scene::MaxGlassMaterials: the entries the packet's glass table holds.
-const uint MaxGlassMaterials = 1024u;
 
 // The start of a G2_CH_Interior draw's Character: the game's pixel constants.
 layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer InteriorConstants {

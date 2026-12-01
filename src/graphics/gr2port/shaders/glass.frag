@@ -19,6 +19,7 @@ layout(push_constant) uniform Constants {
     Draws scene_draws;
     GlassMaterials scene_materials;
     Light light;
+    uint materials_count;
 };
 
 layout(location = 0) in vec3 normal;

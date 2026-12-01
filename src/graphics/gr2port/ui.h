@@ -66,7 +66,7 @@ u32 HudRun(const Scene::Header& header, const u8* packet);
 /// are not the HUD's draw into it too: an image of the back buffer's size and format, in
 /// ShaderReadOnlyOptimal, which Record leaves there for fragment and compute shaders.
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,
-            vk::Buffer buffer, u64 offset, u32 first = 0, u32 end = Scene::MaxUiRuns,
+            vk::Buffer buffer, u64 offset, u32 first = 0, u32 end = ~0u,
             const Image* hudless = nullptr);
 
 /// Inside the window's rendering: draws the frame's back buffer at its own shape, centred in

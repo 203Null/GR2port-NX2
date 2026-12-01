@@ -51,6 +51,12 @@ constexpr u64 ViewKeys = 0xb70;
 constexpr u64 ViewCategoryCount = 0xecc;
 constexpr u64 ViewCategoryFirst = 0xe34;
 constexpr u64 ViewBatchList = 0xb80;
+// View: the bytes of its pool of items, 64 bytes each, with their sort keys of 4 bytes at its end
+// (GamePatches' FramePools). No list of the view holds more items than the pool.
+constexpr u64 ViewItemPoolBytes = 0xb5c;
+constexpr u32 PooledItemBytes = 64 + 4;
+// The game's limit on the list of BG_Main items drawn instanced (FUN_0084b700).
+constexpr s32 BatchListBound = 0x10000;
 // View: the deformer records, in 0x40-byte slots from *(view + 0xbb8), the list of their slot
 // indices at *(view + 0xbd0), and the list's range of each deformer kind as u16s from +0xfb0.
 constexpr u64 ViewDeformers = 0xbb8;
@@ -927,9 +933,28 @@ u32 LeafVertices(VAddr hull, u32 control_points) {
 }
 
 std::array<std::vector<Scene::Command>, Scene::Cascades * Scene::CasterLists> g_caster_commands;
+std::vector<Scene::VertexCommand> g_contour_commands;
+std::vector<Scene::VertexCommand> g_leaf_commands;
+// room.leaves commands per cascade.
+std::vector<Scene::VertexCommand> g_leaf_shadow_commands;
+std::vector<Scene::VertexCommand> g_branch_commands;
+std::vector<Scene::Command> g_effect_commands;
+std::vector<Scene::EffectRun> g_effect_runs;
+std::vector<Scene::Command> g_water_commands;
+// The unskinned metaball draws, then the skinned ones.
+std::array<std::vector<Scene::Command>, 2> g_metaball_commands;
+std::array<std::vector<Scene::Command>, Scene::EnemyLists> g_enemy_commands;
+std::array<u32, Scene::EnemyLists> g_logged_enemy_items{};
+std::vector<Scene::Command> g_character_glass_commands;
+std::vector<u32> g_character_glass_states;
+// The handles of the textures of the world's draws that change each frame.
+std::vector<u32> g_dynamic_textures;
+// The frame's Grass deformer records.
+std::vector<VAddr> g_grass_records;
 
 // Sizes the arrays above for packets with room: a list of draw commands holds at most two per
-// draw, and a cascade's lists of caster commands at most two per caster.
+// draw, a cascade's lists of caster commands at most two per caster, and the others as many as
+// the room's count.
 void HoldCommands(const Scene::Room& room) {
     const size_t draws = size_t{2} * room.draws;
     if (g_command_order.size() < draws) {
@@ -952,30 +977,28 @@ void HoldCommands(const Scene::Room& room) {
             units.resize(room.characters);
         }
     }
-}
-
-// The next room of a count: doubled until it holds wanted.
-u32 Grown(u32 room, u32 wanted) {
-    while (room < wanted) {
-        room *= 2;
+    const auto hold = [](auto& list, size_t count) {
+        if (list.size() < count) {
+            list.resize(count);
+        }
+    };
+    hold(g_contour_commands, room.contours);
+    hold(g_leaf_commands, room.leaves);
+    hold(g_leaf_shadow_commands, size_t{Scene::Cascades} * room.leaves);
+    hold(g_branch_commands, room.branches);
+    hold(g_effect_commands, room.effect_draws);
+    hold(g_effect_runs, room.effect_draws);
+    hold(g_water_commands, room.water_draws);
+    for (auto& list : g_metaball_commands) {
+        hold(list, room.metaballs);
     }
-    return room;
+    for (auto& list : g_enemy_commands) {
+        hold(list, room.enemy_draws);
+    }
+    hold(g_character_glass_commands, room.character_glass_draws);
+    hold(g_character_glass_states, room.character_glass_draws);
+    hold(g_dynamic_textures, room.dynamic_textures);
 }
-alignas(64) std::array<Scene::VertexCommand, Scene::MaxContours> g_contour_commands;
-alignas(64) std::array<Scene::VertexCommand, Scene::MaxLeaves> g_leaf_commands;
-alignas(
-    64) std::array<Scene::VertexCommand, Scene::Cascades * Scene::MaxLeaves> g_leaf_shadow_commands;
-alignas(64) std::array<Scene::VertexCommand, Scene::MaxBranches> g_branch_commands;
-alignas(64) std::array<Scene::Command, Scene::MaxEffectDraws> g_effect_commands;
-alignas(64) std::array<Scene::EffectRun, Scene::MaxEffectDraws> g_effect_runs;
-alignas(64) std::array<Scene::Command, Scene::MaxWaterDraws> g_water_commands;
-// The unskinned metaball draws, then the skinned ones.
-alignas(64) std::array<std::array<Scene::Command, Scene::MaxMetaballs>, 2> g_metaball_commands;
-alignas(64) std::array<std::array<Scene::Command, Scene::MaxEnemyDraws>,
-                       Scene::EnemyLists> g_enemy_commands;
-std::array<u32, Scene::EnemyLists> g_logged_enemy_items{};
-alignas(64) std::array<Scene::Command, Scene::MaxCharacterGlassDraws> g_character_glass_commands;
-std::array<u32, Scene::MaxCharacterGlassDraws> g_character_glass_states;
 
 // A metaball item and its sphere, which its neighbours' draws read.
 struct MetaballSphereOf {
@@ -1059,6 +1082,11 @@ VAddr KeyItem(VAddr items, u32 key) {
     return items + (static_cast<u64>(key & ItemKeyOffsetMask) << ItemKeyOffsetShift);
 }
 
+// The most items a list of the view holds: as many as its pool does.
+s32 ListBound(VAddr view) {
+    return static_cast<s32>(Load<u32>(view + ViewItemPoolBytes) / PooledItemBytes);
+}
+
 // The view's point lights that the packet holds and the programs count.
 u32 PointLightCount(VAddr view) {
     return Load<VAddr>(view + ViewPointLights) != 0
@@ -1079,47 +1107,63 @@ public:
           casters{reinterpret_cast<Scene::Caster*>(packet + Scene::CastersOffset(room))},
           palettes{packet + Scene::PalettesOffset(room)},
           palettes_address{address + Scene::PalettesOffset(room)},
-          skin_jobs{reinterpret_cast<Scene::SkinJob*>(packet + Scene::SkinJobsOffset)},
-          blend_jobs{reinterpret_cast<Scene::BlendJob*>(packet + Scene::BlendJobsOffset)},
-          soft_body_jobs{reinterpret_cast<Scene::SoftBodyJob*>(packet + Scene::SoftBodyJobsOffset)},
+          skin_jobs{reinterpret_cast<Scene::SkinJob*>(packet + Scene::SkinJobsOffset(room))},
+          blend_jobs{reinterpret_cast<Scene::BlendJob*>(packet + Scene::BlendJobsOffset(room))},
+          soft_body_jobs{
+              reinterpret_cast<Scene::SoftBodyJob*>(packet + Scene::SoftBodyJobsOffset(room))},
           decals{reinterpret_cast<Scene::Decal*>(packet + Scene::DecalsOffset(room))},
           materials{reinterpret_cast<Scene::Material*>(packet + Scene::MaterialsOffset(room))},
           characters{reinterpret_cast<Scene::Character*>(packet + Scene::CharactersOffset(room))},
-          contours{reinterpret_cast<Scene::Contour*>(packet + Scene::ContoursOffset)},
-          leaves{reinterpret_cast<Scene::Leaf*>(packet + Scene::LeavesOffset)},
+          contours{reinterpret_cast<Scene::Contour*>(packet + Scene::ContoursOffset(room))},
+          leaves{reinterpret_cast<Scene::Leaf*>(packet + Scene::LeavesOffset(room))},
           layer_materials{
               reinterpret_cast<Scene::LayerMaterial*>(packet + Scene::LayerMaterialsOffset(room))},
-          grass{reinterpret_cast<Scene::Grass*>(packet + Scene::GrassOffset)},
-          branch_jobs{reinterpret_cast<Scene::BranchJob*>(packet + Scene::BranchJobsOffset)},
-          branches{reinterpret_cast<Scene::Branch*>(packet + Scene::BranchesOffset)},
+          grass{reinterpret_cast<Scene::Grass*>(packet + Scene::GrassOffset(room))},
+          branch_jobs{reinterpret_cast<Scene::BranchJob*>(packet + Scene::BranchJobsOffset(room))},
+          branches{reinterpret_cast<Scene::Branch*>(packet + Scene::BranchesOffset(room))},
           world_decals{reinterpret_cast<Scene::WorldDecal*>(packet + Scene::WorldDecalsOffset)},
           glass_materials{
-              reinterpret_cast<Scene::GlassMaterial*>(packet + Scene::GlassMaterialsOffset)} {
+              reinterpret_cast<Scene::GlassMaterial*>(packet + Scene::GlassMaterialsOffset(room))},
+          blended{Deformers::BlendedAddress()} {
         header.room = room;
+        header.blended_base = blended;
         HoldCommands(room);
+        g_grass_records.clear();
     }
 
-    // The room the frame wants: in each count, the packet's doubled until a quarter of it is spare
-    // with what the frame had, so that frames which grow a little at a time never fill it.
-    Scene::Room WantedRoom() const {
-        const auto wanted = [](u32 room, u32 used, u32 past) {
-            return Grown(room, (used + past) / 3 * 4 + (used + past) % 3 + 1);
+    // The counts of the packet's room the frame took.
+    Scene::Room Used() const {
+        Scene::Room used{
+            .draws = header.draws,
+            .casters = header.casters,
+            .materials = header.materials,
+            .layer_materials = header.layer_materials,
+            .palette_rows = header.palette_rows,
+            .characters = header.characters,
+            .skin_jobs = header.skin_jobs,
+            .blend_jobs = header.blend_jobs,
+            .blended_vertices = header.blended_vertices,
+            .soft_body_jobs = header.soft_body_jobs,
+            .contours = header.contours,
+            .contour_triangles = header.contour_triangles,
+            .leaves = header.leaves,
+            .grass = header.grass,
+            .branch_jobs = header.branch_jobs,
+            .branches = header.branches,
+            .glass_materials = header.glass_materials,
+            .dynamic_textures = header.dynamic_textures,
+            .effect_draws = header.effects.draws,
+            .water_draws = header.effects.water_draws,
+            .metaballs = header.metaballs,
+            .enemy_draws = header.enemies,
+            .character_glass_draws = header.character_glass,
         };
-        return {
-            .draws = wanted(room.draws, header.draws, past_room.draws),
-            .casters = wanted(room.casters, header.casters, past_room.casters),
-            .materials = wanted(room.materials, header.materials, past_room.materials),
-            .layer_materials =
-                wanted(room.layer_materials, header.layer_materials, past_room.layer_materials),
-            .palette_rows = wanted(room.palette_rows, header.palette_rows, past_room.palette_rows),
-            .characters = wanted(room.characters, header.characters, past_room.characters),
-        };
+        return used;
     }
 
-    // The items that found no room in the packet.
-    u32 PastRoom() const {
-        return past_room.draws + past_room.casters + past_room.materials +
-               past_room.layer_materials + past_room.palette_rows + past_room.characters;
+    // The items that found no room in the packet, in each count.
+    const Scene::Room& PastRoom() const {
+        return past_room;
     }
 
     // Ends a part of the capture's time.
@@ -1185,8 +1229,10 @@ public:
     // Writes the frame's commands to the packet.
     void CopyCommands() {
         constexpr u64 Bytes = sizeof(Scene::Command);
-        std::memcpy(packet + Scene::WaterCommandsOffset, g_water_commands.data(),
+        std::memcpy(packet + Scene::WaterCommandsOffset(room), g_water_commands.data(),
                     header.effects.water_draws * Bytes);
+        std::memcpy(packet + Scene::DynamicTexturesOffset(room), g_dynamic_textures.data(),
+                    header.dynamic_textures * sizeof(u32));
         u8* out = packet + Scene::CommandsOffset(room);
         for (u32 list = 0; list < g_commands.size(); list++) {
             const u32 count = header.draw_commands[list];
@@ -1220,36 +1266,36 @@ public:
             }
         }
         constexpr u64 VertexBytes = sizeof(Scene::VertexCommand);
-        std::memcpy(packet + Scene::ContourCommandsOffset, g_contour_commands.data(),
+        std::memcpy(packet + Scene::ContourCommandsOffset(room), g_contour_commands.data(),
                     header.contours * VertexBytes);
-        std::memcpy(packet + Scene::LeafCommandsOffset, g_leaf_commands.data(),
+        std::memcpy(packet + Scene::LeafCommandsOffset(room), g_leaf_commands.data(),
                     header.leaf_commands * VertexBytes);
         for (u32 c = 0; c < Scene::Cascades; c++) {
-            std::memcpy(packet + Scene::LeafShadowCommandsOffset +
-                            c * Scene::MaxLeaves * VertexBytes,
-                        g_leaf_shadow_commands.data() + c * Scene::MaxLeaves,
+            std::memcpy(packet + Scene::LeafShadowCommandsOffset(room) +
+                            u64{c} * room.leaves * VertexBytes,
+                        g_leaf_shadow_commands.data() + u64{c} * room.leaves,
                         header.leaf_shadow_commands[c] * VertexBytes);
         }
         if (header.grass != 0) {
             const Scene::VertexCommand grass_command{.instance_count = 1};
             std::memcpy(packet + Scene::GrassCommandOffset, &grass_command, sizeof(grass_command));
         }
-        std::memcpy(packet + Scene::BranchCommandsOffset, g_branch_commands.data(),
+        std::memcpy(packet + Scene::BranchCommandsOffset(room), g_branch_commands.data(),
                     header.branches * VertexBytes);
         for (u32 list = 0; list < g_metaball_commands.size(); list++) {
-            std::memcpy(packet + Scene::MetaballCommandsOffset +
-                            u64{list} * Scene::MaxMetaballs * Bytes,
+            std::memcpy(packet + Scene::MetaballCommandsOffset(room) +
+                            u64{list} * room.metaballs * Bytes,
                         g_metaball_commands[list].data(), header.metaball_commands[list] * Bytes);
         }
         for (u32 list = 0; list < Scene::EnemyLists; list++) {
-            std::memcpy(packet + Scene::EnemyCommandsOffset +
-                            u64{list} * Scene::MaxEnemyDraws * Bytes,
+            std::memcpy(packet + Scene::EnemyCommandsOffset(room) +
+                            u64{list} * room.enemy_draws * Bytes,
                         g_enemy_commands[list].data(), header.enemy_commands[list] * Bytes);
         }
-        std::memcpy(packet + Scene::CharacterGlassCommandsOffset, g_character_glass_commands.data(),
-                    header.character_glass * Bytes);
-        std::memcpy(packet + Scene::CharacterGlassStatesOffset, g_character_glass_states.data(),
-                    header.character_glass * sizeof(u32));
+        std::memcpy(packet + Scene::CharacterGlassCommandsOffset(room),
+                    g_character_glass_commands.data(), header.character_glass * Bytes);
+        std::memcpy(packet + Scene::CharacterGlassStatesOffset(room),
+                    g_character_glass_states.data(), header.character_glass * sizeof(u32));
     }
 
     void SetCascades(u32 mask) {
@@ -1420,10 +1466,15 @@ public:
             material_index = AddVision(item, material, screen, category.glow);
         }
         if (category.glass) {
-            if (material == 0 || mesh->normal == 0 || mesh->tangent == 0 ||
-                header.glass_materials == Scene::MaxGlassMaterials) {
+            if (material == 0 || mesh->normal == 0 || mesh->tangent == 0) {
                 header.dropped_glass++;
                 header.dropped++;
+                return;
+            }
+            if (header.glass_materials == room.glass_materials) {
+                header.dropped_glass++;
+                header.dropped++;
+                past_room.glass_materials++;
                 return;
             }
             std::memcpy(&glass_materials[header.glass_materials],
@@ -1648,9 +1699,13 @@ public:
         const VAddr pixel_constants = Load<VAddr>(item + ContourPixelConstants);
         const VAddr shape = index_buffer - ShapeIndexBuffer;
         if (submesh == 0 || index_buffer == 0 || vertex_constants == 0 || geometry_constants == 0 ||
-            pixel_constants == 0 || Load<u16>(submesh + SubmeshRanges) < ContourMinRanges ||
-            header.contours == Scene::MaxContours) {
+            pixel_constants == 0 || Load<u16>(submesh + SubmeshRanges) < ContourMinRanges) {
             header.dropped_contours++;
+            return;
+        }
+        if (header.contours == room.contours) {
+            header.dropped_contours++;
+            past_room.contours++;
             return;
         }
         const Meshes::Mesh* mesh = Meshes::Get(shape);
@@ -1669,8 +1724,9 @@ public:
             return;
         }
         const u32 triangles = count / 6;
-        if (triangles > Scene::MaxContourTriangles - header.contour_triangles) {
+        if (triangles > room.contour_triangles - header.contour_triangles) {
             header.dropped_contours++;
+            past_room.contour_triangles += triangles;
             return;
         }
         if (vertex_buffer != shape + ShapeVertexBuffer) {
@@ -1725,7 +1781,7 @@ public:
             u32 id;
             u32 depth;
         };
-        std::array<Entry, Scene::MaxEffectDraws> entries;
+        static std::vector<Entry> entries;
         const VAddr items = Load<VAddr>(view + ViewItems);
         const u32 point_lights = PointLightCount(view);
         for (u32 list = 0; list < Scene::EffectLists; list++) {
@@ -1733,8 +1789,11 @@ public:
             const VAddr begin = Load<VAddr>(bounds);
             const VAddr end = Load<VAddr>(bounds + 8);
             const u64 listed = end > begin ? (end - begin) / EffectEntryBytes : 0;
-            const u32 count = static_cast<u32>(std::min<u64>(listed, entries.size()));
+            const u32 count = static_cast<u32>(std::min<u64>(listed, ListBound(view)));
             header.effects.dropped += static_cast<u32>(listed - count);
+            if (entries.size() < count) {
+                entries.resize(count);
+            }
             for (u32 i = 0; i < count; i++) {
                 const VAddr entry = begin + i * EffectEntryBytes;
                 entries[i] = {
@@ -1774,9 +1833,9 @@ public:
                 AddEffect(KeyItem(items, entries[i].key), list, point_lights);
             }
         }
-        std::memcpy(packet + Scene::EffectCommandsOffset, g_effect_commands.data(),
+        std::memcpy(packet + Scene::EffectCommandsOffset(room), g_effect_commands.data(),
                     header.effects.draws * sizeof(Scene::Command));
-        std::memcpy(packet + Scene::EffectRunsOffset, g_effect_runs.data(),
+        std::memcpy(packet + Scene::EffectRunsOffset(room), g_effect_runs.data(),
                     header.effects.runs * sizeof(Scene::EffectRun));
     }
 
@@ -1805,9 +1864,13 @@ public:
         const VAddr pixel_constants = Load<VAddr>(item + WaterPixelConstants);
         const VAddr shape = index_buffer - ShapeIndexBuffer;
         if (submesh == 0 || index_buffer == 0 || vertex_constants == 0 || pixel_constants == 0 ||
-            Load<u16>(submesh + SubmeshRanges) == 0 ||
-            effects.water_draws == Scene::MaxWaterDraws) {
+            Load<u16>(submesh + SubmeshRanges) == 0) {
             effects.dropped_water++;
+            return;
+        }
+        if (effects.water_draws == room.water_draws) {
+            effects.dropped_water++;
+            past_room.water_draws++;
             return;
         }
         const Meshes::Mesh* mesh = Meshes::Get(shape);
@@ -1830,7 +1893,7 @@ public:
         const u32 i = effects.water_draws++;
         // The fields are written in order: the packet is write-combined.
         Scene::WaterDraw& out =
-            reinterpret_cast<Scene::WaterDraw*>(packet + Scene::WaterDrawsOffset)[i];
+            reinterpret_cast<Scene::WaterDraw*>(packet + Scene::WaterDrawsOffset(room))[i];
         std::memcpy(out.vertex_constants, reinterpret_cast<const void*>(vertex_constants),
                     sizeof(out.vertex_constants));
         std::memcpy(out.pixel_constants, reinterpret_cast<const void*>(pixel_constants),
@@ -1872,8 +1935,13 @@ public:
         const VAddr pixel_constants = Load<VAddr>(item + MetaballPixelConstants);
         const VAddr shape = index_buffer - ShapeIndexBuffer;
         if (submesh == 0 || index_buffer == 0 || vertex_constants == 0 || pixel_constants == 0 ||
-            Load<u16>(submesh + SubmeshRanges) == 0 || header.metaballs == Scene::MaxMetaballs) {
+            Load<u16>(submesh + SubmeshRanges) == 0) {
             header.dropped_metaballs++;
+            return;
+        }
+        if (header.metaballs == room.metaballs) {
+            header.dropped_metaballs++;
+            past_room.metaballs++;
             return;
         }
         const Meshes::Mesh* mesh = Meshes::Get(shape);
@@ -1930,7 +1998,7 @@ public:
         const u32 i = header.metaballs++;
         // The fields are written in order: the packet is write-combined.
         Scene::MetaballDraw& out =
-            reinterpret_cast<Scene::MetaballDraw*>(packet + Scene::MetaballDrawsOffset)[i];
+            reinterpret_cast<Scene::MetaballDraw*>(packet + Scene::MetaballDrawsOffset(room))[i];
         std::memcpy(out.vertex_constants, constants.data(), sizeof(out.vertex_constants));
         std::memcpy(out.pixel_constants, reinterpret_cast<const void*>(pixel_constants),
                     sizeof(out.pixel_constants));
@@ -1969,8 +2037,13 @@ public:
             Load<VAddr>(item + (core ? EnemyCorePixelConstants : EnemyPixelConstants));
         const VAddr shape = index_buffer - ShapeIndexBuffer;
         if (submesh == 0 || index_buffer == 0 || vertex_constants == 0 || pixel_constants == 0 ||
-            Load<u16>(submesh + SubmeshRanges) == 0 || header.enemies == Scene::MaxEnemyDraws) {
+            Load<u16>(submesh + SubmeshRanges) == 0) {
             header.dropped_enemies++;
+            return;
+        }
+        if (header.enemies == room.enemy_draws) {
+            header.dropped_enemies++;
+            past_room.enemy_draws++;
             return;
         }
         const Meshes::Mesh* mesh = Meshes::Get(shape);
@@ -2032,7 +2105,7 @@ public:
         const u32 i = header.enemies++;
         // The fields are written in order: the packet is write-combined.
         Scene::EnemyDraw& out =
-            reinterpret_cast<Scene::EnemyDraw*>(packet + Scene::EnemyDrawsOffset)[i];
+            reinterpret_cast<Scene::EnemyDraw*>(packet + Scene::EnemyDrawsOffset(room))[i];
         std::memcpy(out.vertex_constants, reinterpret_cast<const void*>(vertex_constants),
                     core ? EnemyCoreVertexBytes : EnemyVertexBytes);
         std::memcpy(out.pixel_constants, pixels.data(), sizeof(out.pixel_constants));
@@ -2088,9 +2161,13 @@ public:
         const u32 blend = Load<u32>(item + CharacterGlassBlend);
         const VAddr shape = index_buffer - ShapeIndexBuffer;
         if (submesh == 0 || index_buffer == 0 || vertex_constants == 0 || pixel_constants == 0 ||
-            blend >= CharacterGlassBlendModes || Load<u16>(submesh + SubmeshRanges) == 0 ||
-            header.character_glass == Scene::MaxCharacterGlassDraws) {
+            blend >= CharacterGlassBlendModes || Load<u16>(submesh + SubmeshRanges) == 0) {
             header.dropped_character_glass++;
+            return;
+        }
+        if (header.character_glass == room.character_glass_draws) {
+            header.dropped_character_glass++;
+            past_room.character_glass_draws++;
             return;
         }
         const Meshes::Mesh* mesh = Meshes::Get(shape);
@@ -2118,7 +2195,7 @@ public:
         const u32 i = header.character_glass++;
         // The fields are written in order: the packet is write-combined.
         Scene::CharacterGlassDraw& out = reinterpret_cast<Scene::CharacterGlassDraw*>(
-            packet + Scene::CharacterGlassDrawsOffset)[i];
+            packet + Scene::CharacterGlassDrawsOffset(room))[i];
         std::memcpy(out.vertex_constants, reinterpret_cast<const void*>(vertex_constants),
                     CharacterGlassVertexBytes);
         std::memcpy(out.pixel_constants, reinterpret_cast<const void*>(pixel_constants),
@@ -2155,8 +2232,13 @@ public:
         const VAddr pixel_constants = Load<VAddr>(item + EffectPixelConstants);
         const VAddr shape = index_buffer - ShapeIndexBuffer;
         if (submesh == 0 || index_buffer == 0 || vertex_constants == 0 || pixel_constants == 0 ||
-            Load<u16>(submesh + SubmeshRanges) == 0 || effects.draws == Scene::MaxEffectDraws) {
+            Load<u16>(submesh + SubmeshRanges) == 0) {
             effects.dropped++;
+            return;
+        }
+        if (effects.draws == room.effect_draws) {
+            effects.dropped++;
+            past_room.effect_draws++;
             return;
         }
         const Meshes::Mesh* mesh = Meshes::Get(shape);
@@ -2187,7 +2269,7 @@ public:
         const u32 i = effects.draws++;
         // The fields are written in order: the packet is write-combined.
         Scene::EffectDraw& out =
-            reinterpret_cast<Scene::EffectDraw*>(packet + Scene::EffectDrawsOffset)[i];
+            reinterpret_cast<Scene::EffectDraw*>(packet + Scene::EffectDrawsOffset(room))[i];
         std::memcpy(out.vertex_constants, reinterpret_cast<const void*>(vertex_constants),
                     sizeof(out.vertex_constants));
         std::memcpy(out.pixel_constants, reinterpret_cast<const void*>(pixel_constants),
@@ -2283,9 +2365,13 @@ public:
         const VAddr vertex_buffer = Load<VAddr>(record + BranchOutput);
         const VAddr shape = Load<VAddr>(record + BranchShape);
         const VAddr constants = Load<VAddr>(record + BranchConstants);
-        if (vertex_buffer == 0 || shape == 0 || constants == 0 ||
-            header.branch_jobs == Scene::MaxBranchJobs) {
+        if (vertex_buffer == 0 || shape == 0 || constants == 0) {
             header.dropped_branch_jobs++;
+            return;
+        }
+        if (header.branch_jobs == room.branch_jobs) {
+            header.dropped_branch_jobs++;
+            past_room.branch_jobs++;
             return;
         }
         const Meshes::Mesh* mesh = Meshes::Get(shape);
@@ -2322,10 +2408,15 @@ public:
         u64 address = 0;
         u32 vertices = 0;
         u32 texture = 0;
-        if (hull == 0 || domain == 0 || pixel == 0 || header.branches == Scene::MaxBranches ||
+        if (hull == 0 || domain == 0 || pixel == 0 ||
             !ReadBranchItem(item, BranchItemVertexCount, mesh, address, vertices, texture) ||
             !IsBranchMesh(*mesh)) {
             header.dropped_branches++;
+            return;
+        }
+        if (header.branches == room.branches) {
+            header.dropped_branches++;
+            past_room.branches++;
             return;
         }
         const u32 segments = std::max(static_cast<u32>(std::ceil(Load<float>(hull))), 1u);
@@ -2362,9 +2453,14 @@ public:
         u64 address = 0;
         u32 vertices = 0;
         u32 texture = 0;
-        if (hull == 0 || domain == 0 || pixel == 0 || header.leaves == Scene::MaxLeaves ||
+        if (hull == 0 || domain == 0 || pixel == 0 ||
             !ReadBranchItem(item, LeafVertexCount, mesh, address, vertices, texture)) {
             header.dropped_leaves++;
+            return;
+        }
+        if (header.leaves == room.leaves) {
+            header.dropped_leaves++;
+            past_room.leaves++;
             return;
         }
         const u32 i = header.leaves++;
@@ -2404,9 +2500,14 @@ public:
         u64 address = 0;
         u32 vertices = 0;
         u32 texture = 0;
-        if (hull == 0 || domain == 0 || pixel == 0 || header.leaves == Scene::MaxLeaves ||
+        if (hull == 0 || domain == 0 || pixel == 0 ||
             !ReadBranchItem(item, LeafVertexCount, mesh, address, vertices, texture)) {
             header.dropped_leaves++;
+            return;
+        }
+        if (header.leaves == room.leaves) {
+            header.dropped_leaves++;
+            past_room.leaves++;
             return;
         }
         const u32 i = header.leaves++;
@@ -2427,7 +2528,7 @@ public:
             if ((mask >> c & 1) == 0) {
                 continue;
             }
-            g_leaf_shadow_commands[c * Scene::MaxLeaves + header.leaf_shadow_commands[c]++] = {
+            g_leaf_shadow_commands[c * room.leaves + header.leaf_shadow_commands[c]++] = {
                 .vertex_count = LeafVertices(hull, vertices),
                 .instance_count = 1,
                 .first_vertex = 0,
@@ -2438,9 +2539,7 @@ public:
 
     // Remembers a Grass deformer record for the item that shares its indirect arguments.
     void AddGrassRecord(VAddr record) {
-        if (grass_record_count < grass_records.size()) {
-            grass_records[grass_record_count++] = record;
-        }
+        g_grass_records.push_back(record);
     }
 
     // A grass item and its deformer record: the constants of the kernel, with those the game's
@@ -2452,13 +2551,16 @@ public:
         const VAddr pixel = Load<VAddr>(item + GrassPixelConstants);
         const VAddr color = Load<VAddr>(item + GrassColor);
         const VAddr normal = Load<VAddr>(item + GrassNormal);
-        const auto records = std::span{grass_records}.first(grass_record_count);
-        const auto record = std::ranges::find_if(records, [arguments](VAddr candidate) {
+        const auto record = std::ranges::find_if(g_grass_records, [arguments](VAddr candidate) {
             return Load<VAddr>(candidate + GrassRecordArguments) == arguments;
         });
-        if (record == records.end() || geometry == 0 || pixel == 0 || color == 0 ||
-            header.grass == Scene::MaxGrass) {
+        if (record == g_grass_records.end() || geometry == 0 || pixel == 0 || color == 0) {
             header.dropped_grass++;
+            return;
+        }
+        if (header.grass == room.grass) {
+            header.dropped_grass++;
+            past_room.grass++;
             return;
         }
         const VAddr constants = Load<VAddr>(*record + GrassRecordConstants);
@@ -2795,9 +2897,13 @@ public:
         const VAddr palette = Load<VAddr>(record + SkinPalette);
         const u32 bones = Load<u32>(record + SkinBones);
         if (vertex_buffer == 0 || shape == 0 || constants == 0 || palette == 0 || bones == 0 ||
-            Load<VAddr>(record + SkinSource) != shape + ShapeVertexBuffer ||
-            header.skin_jobs == Scene::MaxSkinJobs) {
+            Load<VAddr>(record + SkinSource) != shape + ShapeVertexBuffer) {
             header.dropped_skins++;
+            return;
+        }
+        if (header.skin_jobs == room.skin_jobs) {
+            header.dropped_skins++;
+            past_room.skin_jobs++;
             return;
         }
         const Meshes::Mesh* mesh = Meshes::Get(shape);
@@ -2842,8 +2948,9 @@ public:
             DropSoftBody(Scene::SoftBodyDrop::Record);
             return;
         }
-        if (header.soft_body_jobs == Scene::MaxSoftBodyJobs) {
+        if (header.soft_body_jobs == room.soft_body_jobs) {
             DropSoftBody(Scene::SoftBodyDrop::JobCap);
+            past_room.soft_body_jobs++;
             return;
         }
         const Meshes::Mesh* mesh = Meshes::Get(shape);
@@ -3325,11 +3432,14 @@ private:
         bool dynamic = false;
         const u32 handle = Textures::GetBySharp(
             reinterpret_cast<const u32*>(object + TextureObjectSharp), dynamic);
-        const auto listed = header.dynamic + header.dynamic_textures;
+        const auto listed = g_dynamic_textures.begin() + header.dynamic_textures;
         if (refresh && handle != 0 && dynamic &&
-            header.dynamic_textures < Scene::MaxDynamicTextures &&
-            std::find(header.dynamic, listed, handle) == listed) {
-            header.dynamic[header.dynamic_textures++] = handle;
+            std::find(g_dynamic_textures.begin(), listed, handle) == listed) {
+            if (header.dynamic_textures == room.dynamic_textures) {
+                past_room.dynamic_textures++;
+            } else {
+                g_dynamic_textures[header.dynamic_textures++] = handle;
+            }
         }
         return handle;
     }
@@ -3414,8 +3524,7 @@ private:
     // frame writes for it the first time one of its outlines asks; 0 for a mesh without bones, and
     // past the room, where the outlines blend their bones themselves.
     u64 Blended(const Skin& skin, const Meshes::Mesh& mesh, u64 vertices) {
-        const u64 base = Deformers::BlendedAddress();
-        if (skin.bones == 0 || base == 0 || mesh.stride == 0) {
+        if (skin.bones == 0 || blended == 0 || mesh.stride == 0) {
             return 0;
         }
         KnownBlend& known = g_known_blends[((skin.stream ^ skin.palette) * 0x9e3779b97f4a7c15ull) >>
@@ -3426,8 +3535,8 @@ private:
         }
         const u32 count = std::min(mesh.vertex_bytes / mesh.stride, mesh.skin_bytes / 16);
         u64 address = 0;
-        if (header.blend_jobs < Scene::MaxBlendJobs &&
-            count <= Scene::MaxBlendedVertices - header.blended_vertices) {
+        if (header.blend_jobs < room.blend_jobs &&
+            count <= room.blended_vertices - header.blended_vertices) {
             blend_jobs[header.blend_jobs++] = {
                 .vertices = vertices,
                 .skin = skin.stream,
@@ -3439,10 +3548,13 @@ private:
                 .count = count,
                 .first = header.blended_vertices,
             };
-            address = base + u64{header.blended_vertices} * Scene::BlendedVertexBytes;
+            address = blended + u64{header.blended_vertices} * Scene::BlendedVertexBytes;
             header.blended_vertices += count;
         } else {
             header.dropped_blends++;
+            past_room.blend_jobs += header.blend_jobs == room.blend_jobs ? 1 : 0;
+            past_room.blended_vertices +=
+                count > room.blended_vertices - header.blended_vertices ? count : 0;
         }
         known = {skin.stream, skin.palette, g_known_frame, address};
         return address;
@@ -3539,8 +3651,8 @@ private:
     Scene::Branch* branches;
     Scene::WorldDecal* world_decals;
     Scene::GlassMaterial* glass_materials;
-    std::array<VAddr, Scene::MaxGrass> grass_records;
-    u32 grass_record_count = 0;
+    // The device address of the renderer's blended vertices, which holds room.blended_vertices.
+    u64 blended;
     float grass_advance = 0.0f;
     u32 hatching = 0;
 };
@@ -4513,9 +4625,10 @@ void OnFrame(VAddr frame_graph, VAddr view) {
                 LeafPixelConstants, keyed(LeafShadowCategory),
                 [&](VAddr item) { writer.AddLeafShadow(item); });
     writer.EndPart(Scene::CapturePart::Casters);
+    const s32 list_bound = ListBound(view);
     const auto add_category = [&](const Category& category) {
-        const s32 count = std::min(Load<s32>(view + ViewCategoryCount + category.index * 4),
-                                   static_cast<s32>(Scene::MaxListItems));
+        const s32 count =
+            std::min(Load<s32>(view + ViewCategoryCount + category.index * 4), list_bound);
         ForEachItem(
             count, category.constants, category.material, keyed(category.index),
             [&](VAddr item) { writer.Add(item, category); }, AheadOf(category));
@@ -4524,7 +4637,7 @@ void OnFrame(VAddr frame_graph, VAddr view) {
     const VAddr batch = Load<VAddr>(view + ViewBatchList);
     if (batch != 0) {
         const VAddr entries = Load<VAddr>(batch);
-        const s32 count = std::min(Load<s32>(batch + 8), static_cast<s32>(Scene::MaxListItems));
+        const s32 count = std::min(Load<s32>(batch + 8), BatchListBound);
         ForEachItem(
             count, MainCategory.constants, MainCategory.material,
             [items, entries](s32 i) {
@@ -4535,11 +4648,12 @@ void OnFrame(VAddr frame_graph, VAddr view) {
     for (const Category& category : WorldCategories) {
         add_category(category);
     }
-    const s32 metaball_items = std::min(Load<s32>(view + ViewCategoryCount + MetaballCategory * 4),
-                                        static_cast<s32>(Scene::MaxMetaballs));
+    const s32 metaball_items =
+        std::min(Load<s32>(view + ViewCategoryCount + MetaballCategory * 4), list_bound);
     if (metaball_items > 0) {
         const auto metaball_at = keyed(MetaballCategory);
-        std::array<MetaballSphereOf, Scene::MaxMetaballs> spheres;
+        static std::vector<MetaballSphereOf> spheres;
+        spheres.resize(metaball_items);
         for (s32 i = 0; i < metaball_items; i++) {
             const VAddr item = metaball_at(i);
             spheres[i] = {item, Load<std::array<float, 4>>(item + MetaballSphere)};
@@ -4612,22 +4726,13 @@ void OnFrame(VAddr frame_graph, VAddr view) {
     ForEachItem(Load<s32>(view + ViewCategoryCount + ContourCategory * 4), ContourVertexConstants,
                 None, keyed(ContourCategory), [&](VAddr item) { writer.AddContour(item); });
     writer.AddEffects(view);
-    ForEachItem(std::min(Load<s32>(view + ViewCategoryCount + WaterCategory * 4),
-                         static_cast<s32>(Scene::MaxWaterDraws)),
+    ForEachItem(std::min(Load<s32>(view + ViewCategoryCount + WaterCategory * 4), list_bound),
                 WaterVertexConstants, WaterPixelConstants, keyed(WaterCategory),
                 [&](VAddr item) { writer.AddWater(item, view); });
     writer.CopyCommands();
     writer.EndPart(Scene::CapturePart::Characters);
     Scene::Header header = writer.Header();
-    header.past_room = writer.PastRoom();
-    const Scene::Room wanted = writer.WantedRoom();
-    if (wanted.draws != header.room.draws || wanted.casters != header.room.casters ||
-        wanted.materials != header.room.materials ||
-        wanted.layer_materials != header.room.layer_materials ||
-        wanted.palette_rows != header.room.palette_rows ||
-        wanted.characters != header.room.characters) {
-        SceneRing::Want(wanted);
-    }
+    header.past_room = SceneRing::Want(header.room, writer.Used(), writer.PastRoom());
     if (g_clip_frame == frame) {
         header.clip_vertices = g_clip_vertices;
         header.past_clip_vertices = g_past_clip_vertices;

@@ -19,6 +19,7 @@
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/marker_fit.h"
 #include "graphics/gr2port/photo_ui.h"
+#include "graphics/gr2port/scene_ring.h"
 #include "graphics/gr2port/textures.h"
 #include "graphics/gr2port/ui.h"
 #include "graphics/gr2port/ui_capture.h"
@@ -206,7 +207,7 @@ bool g_frame_graph = false;
 std::array<Scene::UiTarget, Scene::MaxUiTargets> g_targets{};
 u32 g_target_count = 0;
 
-std::array<Scene::UiRun, Scene::MaxUiRuns> g_runs;
+std::vector<Scene::UiRun> g_runs;
 // Per target, the frame that last wrote it, plus one. A write after FreshGap frames without one
 // is fresh: the game keeps what it drew there for later frames.
 constexpr u64 FreshGap = 16;
@@ -216,10 +217,10 @@ u32 g_frame_writes = 0;
 u32 g_back_buffers = 0;
 // The targets the game's movie program writes, each of which holds a movie's latest frame.
 u32 g_movie_targets = 0;
-std::array<Scene::VertexCommand, Scene::MaxUiDraws> g_commands;
+std::vector<Scene::VertexCommand> g_commands;
 // The commands as lists of the draws' triangles, for Scene::UiListCommandsOffset.
-std::array<Scene::VertexCommand, Scene::MaxUiDraws> g_list_commands;
-std::array<u32, Scene::MaxUiDynamicTextures> g_dynamic;
+std::vector<Scene::VertexCommand> g_list_commands;
+std::vector<u32> g_dynamic;
 
 u32 g_logged_programs = 0;
 u32 g_logged_primitives = 0;
@@ -368,9 +369,19 @@ bool KeepsCanvasShape(const std::array<float, 16>& m) {
 
 class Writer {
 public:
-    Writer(u8* packet_, u64 address_, Scene::UiHeader& ui_)
-        : packet{packet_}, address{address_}, ui{ui_} {
+    Writer(u8* packet_, u64 address_, Scene::UiHeader& ui_, const Scene::Room& room_)
+        : packet{packet_}, address{address_}, ui{ui_}, room{room_},
+          draws_offset{Scene::UiDrawsOffset(room)}, data_offset{Scene::UiDataOffset(room)} {
         g_shared_generation++;
+        const auto hold = [](auto& list, size_t count) {
+            if (list.size() < count) {
+                list.resize(count);
+            }
+        };
+        hold(g_runs, room.ui_runs);
+        hold(g_commands, room.ui_draws);
+        hold(g_list_commands, room.ui_draws);
+        hold(g_dynamic, room.ui_dynamic_textures);
     }
 
     void Draw(const UiItems::Draw& item);
@@ -380,6 +391,19 @@ public:
 
     u64 Used() const {
         return used;
+    }
+
+    // The counts of the packet's room the screen drawing took, and those it found no room for.
+    Scene::Room UsedRoom() const {
+        return {
+            .ui_draws = ui.draws,
+            .ui_runs = ui.runs,
+            .ui_dynamic_textures = ui.dynamic,
+            .ui_data_bytes = static_cast<u32>(used),
+        };
+    }
+    const Scene::Room& PastRoom() const {
+        return past;
     }
 
 private:
@@ -394,6 +418,10 @@ private:
     u8* packet;
     u64 address;
     Scene::UiHeader& ui;
+    const Scene::Room& room;
+    u64 draws_offset;
+    u64 data_offset;
+    Scene::Room past{};
     u64 used = 0;
     bool filtered = false;
     // The targets the HUD glow's fills cleared this frame, and whether the HUD's draws and other
@@ -405,13 +433,17 @@ private:
 
 u64 Writer::Copy(VAddr from, u64 bytes) {
     constexpr u64 Alignment = 16;
-    if (from == 0 || bytes == 0 || used + bytes > Scene::MaxUiDataBytes) {
+    if (from == 0 || bytes == 0) {
+        return 0;
+    }
+    if (used + bytes > room.ui_data_bytes) {
+        past.ui_data_bytes += static_cast<u32>(bytes);
         return 0;
     }
     const u64 at = used;
-    std::memcpy(packet + Scene::UiDataOffset + at, reinterpret_cast<const void*>(from), bytes);
+    std::memcpy(packet + data_offset + at, reinterpret_cast<const void*>(from), bytes);
     used = (used + bytes + Alignment - 1) & ~(Alignment - 1);
-    return address + Scene::UiDataOffset + at;
+    return address + data_offset + at;
 }
 
 u64 Writer::CopyShared(VAddr from, u64 bytes) {
@@ -439,7 +471,11 @@ u64 Writer::CopyIndices(VAddr from, u32 first, u32 count, u32 bits, u32& lowest,
     constexpr u64 Alignment = 16;
     const u64 size = bits / 8;
     const u64 bytes = u64{count} * size;
-    if (from == 0 || count == 0 || used + bytes > Scene::MaxUiDataBytes) {
+    if (from == 0 || count == 0) {
+        return 0;
+    }
+    if (used + bytes > room.ui_data_bytes) {
+        past.ui_data_bytes += static_cast<u32>(bytes);
         return 0;
     }
     lowest = ~0u;
@@ -450,7 +486,7 @@ u64 Writer::CopyIndices(VAddr from, u32 first, u32 count, u32 bits, u32& lowest,
         lowest = std::min(lowest, index);
         highest = std::max(highest, index);
     }
-    u8* const out = packet + Scene::UiDataOffset + used;
+    u8* const out = packet + data_offset + used;
     for (u32 i = 0; i < count; i++) {
         const VAddr at = from + (u64{first} + i) * size;
         if (bits == 32) {
@@ -463,7 +499,7 @@ u64 Writer::CopyIndices(VAddr from, u32 first, u32 count, u32 bits, u32& lowest,
     }
     const u64 at = used;
     used = (used + bytes + Alignment - 1) & ~(Alignment - 1);
-    return address + Scene::UiDataOffset + at;
+    return address + data_offset + at;
 }
 
 // The inputs of one vertex usually lie in one buffer, so their range is copied once. Only the
@@ -536,9 +572,12 @@ u32 Writer::TextureHandle(const u32* sharp, bool* linear) {
         return NotReady;
     }
     const auto listed = g_dynamic.begin() + ui.dynamic;
-    if (dynamic && ui.dynamic < g_dynamic.size() &&
-        std::find(g_dynamic.begin(), listed, handle) == listed) {
-        g_dynamic[ui.dynamic++] = handle;
+    if (dynamic && std::find(g_dynamic.begin(), listed, handle) == listed) {
+        if (ui.dynamic == room.ui_dynamic_textures) {
+            past.ui_dynamic_textures++;
+        } else {
+            g_dynamic[ui.dynamic++] = handle;
+        }
     }
     return handle;
 }
@@ -583,15 +622,19 @@ void Writer::Draw(const UiItems::Draw& item) {
         }
     };
     const u32 primitive = item.topology;
-    if (ui.draws == Scene::MaxUiDraws || ui.runs == Scene::MaxUiRuns ||
-        (primitive != Scene::UiPrimitiveList && primitive != Scene::UiPrimitiveStrip)) {
+    if (primitive != Scene::UiPrimitiveList && primitive != Scene::UiPrimitiveStrip) {
         ui.dropped++;
-        if (g_logged_primitives < LoggedUnknowns && ui.runs != Scene::MaxUiRuns &&
-            ui.draws != Scene::MaxUiDraws) {
+        if (g_logged_primitives < LoggedUnknowns) {
             g_logged_primitives++;
             LOG_INFO(Render_Vulkan, "GR2port UI: primitive {} not drawn: vs {} ps {}", primitive,
                      vertex_index, pixel_index);
         }
+        return;
+    }
+    if (ui.draws == room.ui_draws || ui.runs == room.ui_runs) {
+        ui.dropped++;
+        past.ui_draws += ui.draws == room.ui_draws ? 1 : 0;
+        past.ui_runs += ui.runs == room.ui_runs ? 1 : 0;
         return;
     }
     const auto [scale_x, offset_x, scale_y, offset_y] = item.viewport;
@@ -765,7 +808,7 @@ void Writer::Draw(const UiItems::Draw& item) {
     });
     const bool stroke = vertex_index == static_cast<u32>(Scene::UiVertexProgram::Stroke);
     SetCommands(ui.draws, count, primitive, stroke ? StrokeCorners : 3);
-    std::memcpy(packet + Scene::UiDrawsOffset + u64{ui.draws} * sizeof(draw), &draw, sizeof(draw));
+    std::memcpy(packet + draws_offset + u64{ui.draws} * sizeof(draw), &draw, sizeof(draw));
     ui.draws++;
 }
 
@@ -773,8 +816,12 @@ void Writer::Draw(const UiItems::Draw& item) {
 // photo, so the viewfinder shows what the photo will hold. Leaves room for one more draw.
 void Writer::Filter(u32 target) {
     const u32 filter = PhotoUi::Filter();
-    if (filter >= PhotoUi::Filters || target >= g_target_count ||
-        ui.draws + 1 >= Scene::MaxUiDraws || ui.runs + 1 >= Scene::MaxUiRuns) {
+    if (filter >= PhotoUi::Filters || target >= g_target_count) {
+        return;
+    }
+    if (ui.draws + 1 >= room.ui_draws || ui.runs + 1 >= room.ui_runs) {
+        past.ui_draws += ui.draws + 1 >= room.ui_draws ? 2 : 0;
+        past.ui_runs += ui.runs + 1 >= room.ui_runs ? 2 : 0;
         return;
     }
     const VAddr film = Load<VAddr>(g_base + FilmFrame - Hooks::CodeBase);
@@ -835,7 +882,7 @@ void Writer::Filter(u32 target) {
     });
     ui.copy = ui.runs;
     SetCommands(ui.draws, PhotoVertices, Scene::UiPrimitiveStrip, 3);
-    std::memcpy(packet + Scene::UiDrawsOffset + u64{ui.draws} * sizeof(draw), &draw, sizeof(draw));
+    std::memcpy(packet + draws_offset + u64{ui.draws} * sizeof(draw), &draw, sizeof(draw));
     ui.draws++;
 }
 
@@ -843,8 +890,12 @@ void Writer::Filter(u32 target) {
 // draws.
 void Writer::Shape(std::span<const float> vertices, u32 target) {
     const u32 count = static_cast<u32>(vertices.size() / ShapeFloats);
-    if (count == 0 || target >= g_target_count || ui.draws == Scene::MaxUiDraws ||
-        ui.runs == Scene::MaxUiRuns) {
+    if (count == 0 || target >= g_target_count) {
+        return;
+    }
+    if (ui.draws == room.ui_draws || ui.runs == room.ui_runs) {
+        past.ui_draws += ui.draws == room.ui_draws ? 1 : 0;
+        past.ui_runs += ui.runs == room.ui_runs ? 1 : 0;
         return;
     }
     const u64 data = Copy(reinterpret_cast<VAddr>(vertices.data()), vertices.size_bytes());
@@ -873,7 +924,7 @@ void Writer::Shape(std::span<const float> vertices, u32 target) {
         .kept = 0,
     });
     SetCommands(ui.draws, count, Scene::UiPrimitiveList, 3);
-    std::memcpy(packet + Scene::UiDrawsOffset + u64{ui.draws} * sizeof(draw), &draw, sizeof(draw));
+    std::memcpy(packet + draws_offset + u64{ui.draws} * sizeof(draw), &draw, sizeof(draw));
     ui.draws++;
 }
 
@@ -881,12 +932,12 @@ void Writer::Finish() {
     ui.targets = g_target_count;
     std::memcpy(packet + Scene::UiTargetsOffset, g_targets.data(),
                 g_target_count * sizeof(Scene::UiTarget));
-    std::memcpy(packet + Scene::UiRunsOffset, g_runs.data(), ui.runs * sizeof(Scene::UiRun));
-    std::memcpy(packet + Scene::UiCommandsOffset, g_commands.data(),
+    std::memcpy(packet + Scene::UiRunsOffset(room), g_runs.data(), ui.runs * sizeof(Scene::UiRun));
+    std::memcpy(packet + Scene::UiCommandsOffset(room), g_commands.data(),
                 ui.draws * sizeof(Scene::VertexCommand));
-    std::memcpy(packet + Scene::UiListCommandsOffset, g_list_commands.data(),
+    std::memcpy(packet + Scene::UiListCommandsOffset(room), g_list_commands.data(),
                 ui.draws * sizeof(Scene::VertexCommand));
-    std::memcpy(packet + Scene::UiDynamicOffset, g_dynamic.data(), ui.dynamic * sizeof(u32));
+    std::memcpy(packet + Scene::UiDynamicOffset(room), g_dynamic.data(), ui.dynamic * sizeof(u32));
 }
 
 } // namespace
@@ -1017,7 +1068,7 @@ void Write(u8* packet, u64 address, Scene::Header& header, VAddr world) {
     g_finder_last = g_finder_frame;
     g_finder_frame = false;
     g_back_buffers |= picture != Scene::MaxUiTargets ? 1u << picture : 0;
-    Writer writer{packet, address, ui};
+    Writer writer{packet, address, ui, header.room};
     for (const UiItems::Draw& item : UiItems::Draws()) {
         writer.Draw(item);
     }
@@ -1026,6 +1077,7 @@ void Write(u8* packet, u64 address, Scene::Header& header, VAddr world) {
         AddScrollBar(writer, picture);
     }
     writer.Finish();
+    header.past_room += SceneRing::Want(header.room, writer.UsedRoom(), writer.PastRoom());
     ui.photo = PhotoTarget(ui);
     ui.hidden = PhotoUi::Hidden() ? 1 : 0;
     MarkTargets(header);

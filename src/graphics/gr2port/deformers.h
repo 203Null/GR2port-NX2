@@ -63,6 +63,10 @@ u64 GridAddress();
 /// jobs, 0 before Start or without the experimental speedups.
 u64 BlendedAddress();
 
+/// Render thread: gives the blended vertices room for vertices, in a new buffer when they have
+/// less. The buffers they had stay until no packet names them. False when no memory was left.
+bool HoldBlended(u32 vertices);
+
 struct Stats {
     /// Instances with a copy, and the bytes of the copies.
     u32 instances;

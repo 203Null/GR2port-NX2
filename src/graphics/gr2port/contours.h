@@ -31,4 +31,11 @@ void RecordEdges(vk::CommandBuffer cmd, const Scene::Header& header, u64 address
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,
             u64 offset, vk::Extent2D extent);
 
+/// Render thread, before frame: gives the buffers room for the outlines and triangles of packets
+/// with room, in new buffers when they have less. False when no memory was left.
+bool Hold(const Scene::Room& room, u64 frame);
+
+/// Render thread: frees the buffers replaced before the frames up to done.
+void Free(u64 done);
+
 } // namespace Gr2Port::Contours

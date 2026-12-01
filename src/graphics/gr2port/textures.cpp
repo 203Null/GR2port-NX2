@@ -1832,13 +1832,12 @@ void Refresh(vk::CommandBuffer cmd, u64 frame, std::span<const u32> read) {
     const auto& dl = g_device->dispatch;
     // A movie surface a frame read before takes each frame the game's job copies into it, whether
     // a frame reads it then or later.
-    constexpr u32 MaxRead = std::max(Scene::MaxUiDynamicTextures, Scene::MaxDynamicTextures);
-    std::array<u32, MaxRead + Movies::Surfaces + RewritesPerRefresh> handles;
-    const auto first = std::min<std::size_t>(read.size(), MaxRead);
+    static std::vector<u32> handles;
+    handles.resize(read.size() + Movies::Surfaces + RewritesPerRefresh);
     // The frames name textures by descriptor: a handle or its twin.
-    std::transform(read.begin(), read.begin() + first, handles.begin(),
+    std::transform(read.begin(), read.end(), handles.begin(),
                    [](u32 slot) { return slot & (Capacity - 1); });
-    u32 count = static_cast<u32>(first);
+    u32 count = static_cast<u32>(read.size());
     for (u32 slot = 0; slot < Movies::Surfaces; slot++) {
         const u32 handle = g_movie_handles[slot];
         if (handle == 0) {

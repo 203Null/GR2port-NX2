@@ -169,7 +169,7 @@ void Draw(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::B
     // A negative height keeps the game's y-up clip space.
     const vk::Viewport viewport = Upscaler::SceneViewport(extent);
     const DrawPush push{
-        .draws = address + Scene::EnemyDrawsOffset,
+        .draws = address + Scene::EnemyDrawsOffset(header.room),
         .point_lights = address + Scene::PointLightsOffset,
         .light_grid = PointLights::GridAddress(),
     };
@@ -187,8 +187,8 @@ void Draw(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::B
         cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
                           &push, dl);
         cmd.drawIndexedIndirect(buffer,
-                                offset + Scene::EnemyCommandsOffset +
-                                    u64{list} * Scene::MaxEnemyDraws * sizeof(Scene::Command),
+                                offset + Scene::EnemyCommandsOffset(header.room) +
+                                    u64{list} * header.room.enemy_draws * sizeof(Scene::Command),
                                 count, sizeof(Scene::Command), dl);
     }
 }

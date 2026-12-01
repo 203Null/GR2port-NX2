@@ -55,6 +55,11 @@ void Publish(u64 frame, bool keep);
 /// Draw thread: a frame wanted room, more than its slot had in some of its counts.
 void Want(const Scene::Room& room);
 
+/// Draw thread: a packet with room took the counts of used, and found no room for those of past.
+/// Asks for room for both with a quarter spare where room is short of it, and returns the items
+/// past the room.
+u32 Want(const Scene::Room& room, const Scene::Room& used, const Scene::Room& past);
+
 struct Packet {
     u32 slot;
     u64 frame;

@@ -8,6 +8,7 @@
 #include <cstring>
 #include <span>
 #include <unordered_map>
+#include <vector>
 
 #include "common/logging/log.h"
 #include "core/game_check/game_patches.h"
@@ -496,13 +497,14 @@ const Pipeline& PipelineFor(const Scene::UiRun& run, bool over_world) {
     return entry->second;
 }
 
-// Whether one of run's draws in packet copies a movie's frame over the picture.
-bool HasMovie(const u8* packet, const Scene::UiRun& run) {
-    const u32 end = std::min(run.first + run.count, Scene::MaxUiDraws);
+// Whether one of run's draws in packet, with room, copies a movie's frame over the picture.
+bool HasMovie(const u8* packet, const Scene::Room& room, const Scene::UiRun& run) {
+    const u32 end = std::min(run.first + run.count, room.ui_draws);
+    const u64 draws = Scene::UiDrawsOffset(room);
     for (u32 i = run.first; i < end; i++) {
         u32 flags;
         std::memcpy(&flags,
-                    packet + Scene::UiDrawsOffset + u64{i} * sizeof(Scene::UiDraw) +
+                    packet + draws + u64{i} * sizeof(Scene::UiDraw) +
                         offsetof(Scene::UiDraw, flags),
                     sizeof(flags));
         if ((flags & Scene::UiDrawMovie) != 0) {
@@ -674,9 +676,11 @@ bool Resize(vk::Format window_format, float hdr_white) {
 void Prepare(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 frame) {
     const auto& dl = g_device->dispatch;
     g_world_gain = false;
-    std::array<u32, Scene::MaxUiDynamicTextures> dynamic;
-    const u32 dynamic_count = std::min(header.ui.dynamic, Scene::MaxUiDynamicTextures);
-    std::memcpy(dynamic.data(), packet + Scene::UiDynamicOffset, dynamic_count * sizeof(u32));
+    static std::vector<u32> dynamic;
+    const u32 dynamic_count = std::min(header.ui.dynamic, header.room.ui_dynamic_textures);
+    dynamic.resize(dynamic_count);
+    std::memcpy(dynamic.data(), packet + Scene::UiDynamicOffset(header.room),
+                dynamic_count * sizeof(u32));
     Textures::Refresh(cmd, frame, std::span{dynamic}.first(dynamic_count));
 
     std::array<Scene::UiTarget, Scene::MaxUiTargets> targets;
@@ -774,10 +778,11 @@ void CopyTarget(vk::CommandBuffer cmd, u32 target, vk::Buffer buffer) {
 }
 
 u32 HudRun(const Scene::Header& header, const u8* packet) {
-    const u32 count = std::min(header.ui.runs, Scene::MaxUiRuns);
+    const u32 count = std::min(header.ui.runs, header.room.ui_runs);
+    const u64 runs = Scene::UiRunsOffset(header.room);
     for (u32 i = 0; i < count; i++) {
         Scene::UiRun run;
-        std::memcpy(&run, packet + Scene::UiRunsOffset + u64{i} * sizeof(run), sizeof(run));
+        std::memcpy(&run, packet + runs + u64{i} * sizeof(run), sizeof(run));
         if (run.hud != 0 && run.target == header.ui.picture) {
             return i;
         }
@@ -788,13 +793,15 @@ u32 HudRun(const Scene::Header& header, const u8* packet) {
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,
             vk::Buffer buffer, u64 offset, u32 first, u32 end, const Image* hudless) {
     const auto& dl = g_device->dispatch;
-    const u32 count = std::min({header.ui.runs, Scene::MaxUiRuns, end});
+    const u32 count = std::min({header.ui.runs, header.room.ui_runs, end});
     if (first >= count) {
         return;
     }
-    std::array<Scene::UiRun, Scene::MaxUiRuns> runs;
-    std::memcpy(runs.data(), packet + Scene::UiRunsOffset, count * sizeof(Scene::UiRun));
-    const u64 draws = address + Scene::UiDrawsOffset;
+    static std::vector<Scene::UiRun> runs;
+    runs.resize(count);
+    std::memcpy(runs.data(), packet + Scene::UiRunsOffset(header.room),
+                count * sizeof(Scene::UiRun));
+    const u64 draws = address + Scene::UiDrawsOffset(header.room);
     const vk::Extent2D screen =
         HasImage(header, header.ui.picture) ? g_images[header.ui.picture].extent : vk::Extent2D{};
     if (g_fit_ui && screen.height != 0) {
@@ -861,10 +868,11 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
         cmd.setScissor(0, vk::Rect2D{{0, 0}, g_images[run.target].extent}, dl);
         // At 16:9 a movie's frame covers the whole picture, so beside the fitted frame the picture
         // would keep what the game drew before it, such as the game's last frame.
-        if ((fit_scale[0] < 1.0f || fit_scale[1] < 1.0f) && HasMovie(packet, run)) {
+        if ((fit_scale[0] < 1.0f || fit_scale[1] < 1.0f) && HasMovie(packet, header.room, run)) {
             ClearSides(cmd, target, fit_scale);
         }
-        const u64 commands = listed ? Scene::UiListCommandsOffset : Scene::UiCommandsOffset;
+        const u64 commands = listed ? Scene::UiListCommandsOffset(header.room)
+                                    : Scene::UiCommandsOffset(header.room);
         cmd.drawIndirect(buffer, offset + commands + u64{run.first} * sizeof(Scene::VertexCommand),
                          run.count, sizeof(Scene::VertexCommand), dl);
     };
@@ -874,7 +882,8 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
     };
     // The picture's runs that are not the HUD's, which draw into hudless too, before another target
     // or the picture's copy changes what they read.
-    std::array<u32, Scene::MaxUiRuns> replays;
+    static std::vector<u32> replays;
+    replays.resize(count);
     u32 pending = 0;
     const auto replay = [&] {
         if (pending == 0) {

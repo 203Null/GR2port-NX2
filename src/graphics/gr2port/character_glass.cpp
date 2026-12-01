@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cstring>
 #include <span>
+#include <vector>
 
 #include "common/logging/log.h"
 #include "graphics/gr2port/character_glass.h"
@@ -97,11 +98,13 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* data, 
         return;
     }
     const auto& dl = g_device->dispatch;
-    std::array<u32, Scene::MaxCharacterGlassDraws> states;
-    std::memcpy(states.data(), data + Scene::CharacterGlassStatesOffset, count * sizeof(u32));
+    static std::vector<u32> states;
+    states.resize(count);
+    std::memcpy(states.data(), data + Scene::CharacterGlassStatesOffset(header.room),
+                count * sizeof(u32));
     // A negative height keeps the game's y-up clip space.
     const vk::Viewport viewport = Upscaler::SceneViewport(extent);
-    const DrawPush push{.draws = address + Scene::CharacterGlassDrawsOffset};
+    const DrawPush push{.draws = address + Scene::CharacterGlassDrawsOffset(header.room)};
     const std::array sets{Textures::Set(), Shadows::Set()};
     cmd.setViewport(0, viewport, dl);
     cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);
@@ -118,9 +121,10 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* data, 
             cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0,
                               sizeof(push), &push, dl);
         }
-        cmd.drawIndexedIndirect(
-            buffer, offset + Scene::CharacterGlassCommandsOffset + u64{i} * sizeof(Scene::Command),
-            1, sizeof(Scene::Command), dl);
+        cmd.drawIndexedIndirect(buffer,
+                                offset + Scene::CharacterGlassCommandsOffset(header.room) +
+                                    u64{i} * sizeof(Scene::Command),
+                                1, sizeof(Scene::Command), dl);
     }
 }
 

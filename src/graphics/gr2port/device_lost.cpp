@@ -318,31 +318,34 @@ Checked CheckPacket(const FrameNote& note) {
             check("draw", DrawsOffset, header.draws, header.room.draws, sizeof(Draw), draw);
             check("caster", CastersOffset(header.room), header.casters, header.room.casters,
                   sizeof(Caster), caster);
-            check("skin job", SkinJobsOffset, header.skin_jobs, MaxSkinJobs, sizeof(SkinJob),
-                  skin_job);
-            check("soft body job", SoftBodyJobsOffset, header.soft_body_jobs, MaxSoftBodyJobs,
-                  sizeof(SoftBodyJob), soft_body_job);
-            check("contour", ContoursOffset, header.contours, MaxContours, sizeof(Contour),
+            const Room& room = header.room;
+            check("skin job", SkinJobsOffset(room), header.skin_jobs, room.skin_jobs,
+                  sizeof(SkinJob), skin_job);
+            check("soft body job", SoftBodyJobsOffset(room), header.soft_body_jobs,
+                  room.soft_body_jobs, sizeof(SoftBodyJob), soft_body_job);
+            check("contour", ContoursOffset(room), header.contours, room.contours, sizeof(Contour),
                   contour);
-            check("leaf", LeavesOffset, header.leaves, MaxLeaves, sizeof(Leaf), leaf);
-            check("grass", GrassOffset, header.grass, MaxGrass, sizeof(Grass), grass);
-            check("branch job", BranchJobsOffset, header.branch_jobs, MaxBranchJobs,
+            check("leaf", LeavesOffset(room), header.leaves, room.leaves, sizeof(Leaf), leaf);
+            check("grass", GrassOffset(room), header.grass, room.grass, sizeof(Grass), grass);
+            check("branch job", BranchJobsOffset(room), header.branch_jobs, room.branch_jobs,
                   sizeof(BranchJob), branch_job);
-            check("branch", BranchesOffset, header.branches, MaxBranches, sizeof(Branch), branch);
-            check("effect draw", EffectDrawsOffset, header.effects.draws, MaxEffectDraws,
+            check("branch", BranchesOffset(room), header.branches, room.branches, sizeof(Branch),
+                  branch);
+            check("effect draw", EffectDrawsOffset(room), header.effects.draws, room.effect_draws,
                   sizeof(EffectDraw), effect);
-            check("water draw", WaterDrawsOffset, header.effects.water_draws, MaxWaterDraws,
-                  sizeof(WaterDraw), water);
-            check("metaball", MetaballDrawsOffset, header.metaballs, MaxMetaballs,
+            check("water draw", WaterDrawsOffset(room), header.effects.water_draws,
+                  room.water_draws, sizeof(WaterDraw), water);
+            check("metaball", MetaballDrawsOffset(room), header.metaballs, room.metaballs,
                   sizeof(MetaballDraw), metaball);
-            check("enemy", EnemyDrawsOffset, header.enemies, MaxEnemyDraws, sizeof(EnemyDraw),
-                  enemy);
-            check("character glass", CharacterGlassDrawsOffset, header.character_glass,
-                  MaxCharacterGlassDraws, sizeof(CharacterGlassDraw), glass);
-            check("particle sample", ParticleSamplesOffset, header.particles.samples,
-                  MaxParticleSamples, sizeof(ParticleSample), sample);
+            check("enemy", EnemyDrawsOffset(room), header.enemies, room.enemy_draws,
+                  sizeof(EnemyDraw), enemy);
+            check("character glass", CharacterGlassDrawsOffset(room), header.character_glass,
+                  room.character_glass_draws, sizeof(CharacterGlassDraw), glass);
+            check("particle sample", ParticleSamplesOffset(room), header.particles.samples,
+                  room.particle_samples, sizeof(ParticleSample), sample);
         }
-        check("screen draw", UiDrawsOffset, header.ui.draws, MaxUiDraws, sizeof(UiDraw), ui_draw);
+        check("screen draw", UiDrawsOffset(header.room), header.ui.draws, header.room.ui_draws,
+              sizeof(UiDraw), ui_draw);
     }
     return checked;
 }
@@ -418,11 +421,12 @@ void ReportRecords(u64 frame) {
                           header.frame, name, i, count, text);
             }
         };
-        list("water draw", Scene::WaterDrawsOffset, header.effects.water_draws,
-             Scene::MaxWaterDraws, sizeof(Scene::WaterDraw), Scene::MaxWaterDraws);
-        list("water command", Scene::WaterCommandsOffset, header.effects.water_draws,
-             Scene::MaxWaterDraws, sizeof(Scene::Command), Scene::MaxWaterDraws);
-        list("effect draw", Scene::EffectDrawsOffset, header.effects.draws, Scene::MaxEffectDraws,
+        const Scene::Room& room = header.room;
+        list("water draw", Scene::WaterDrawsOffset(room), header.effects.water_draws,
+             room.water_draws, sizeof(Scene::WaterDraw), room.water_draws);
+        list("water command", Scene::WaterCommandsOffset(room), header.effects.water_draws,
+             room.water_draws, sizeof(Scene::Command), room.water_draws);
+        list("effect draw", Scene::EffectDrawsOffset(room), header.effects.draws, room.effect_draws,
              sizeof(Scene::EffectDraw), 6);
         list("light", Scene::LightOffset, 1, 1, sizeof(Scene::Light) & ~u64{3}, 1);
     }

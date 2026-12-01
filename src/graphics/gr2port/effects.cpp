@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cstring>
 #include <span>
+#include <vector>
 
 #include "common/logging/log.h"
 #include "graphics/gr2port/effects.h"
@@ -164,15 +165,17 @@ void Build() {
 }
 
 // Draws the runs of the lists from first_list to before end_list, with the viewport set.
-void DrawRuns(vk::CommandBuffer cmd, const Scene::EffectHeader& frame, const u8* packet,
-              u64 address, vk::Buffer buffer, u64 offset, u32 first_list, u32 end_list,
+void DrawRuns(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,
+              vk::Buffer buffer, u64 offset, u32 first_list, u32 end_list,
               const Pipelines& pipelines, bool depth_writes) {
     const auto& dl = g_device->dispatch;
-    std::array<Scene::EffectRun, Scene::MaxEffectDraws> runs;
-    std::memcpy(runs.data(), packet + Scene::EffectRunsOffset,
+    const Scene::EffectHeader& frame = header.effects;
+    static std::vector<Scene::EffectRun> runs;
+    runs.resize(frame.runs);
+    std::memcpy(runs.data(), packet + Scene::EffectRunsOffset(header.room),
                 frame.runs * sizeof(Scene::EffectRun));
     const DrawPush push{
-        .draws = address + Scene::EffectDrawsOffset,
+        .draws = address + Scene::EffectDrawsOffset(header.room),
         .lights = address + Scene::ParticleLightOffset,
         .point_lights = address + Scene::PointLightsOffset,
         .light_grid = PointLights::GridAddress(),
@@ -193,9 +196,10 @@ void DrawRuns(vk::CommandBuffer cmd, const Scene::EffectHeader& frame, const u8*
         cmd.setCullMode(depth.cull, dl);
         cmd.setDepthTestEnable(depth.test, dl);
         cmd.setDepthWriteEnable(depth.write && depth_writes, dl);
-        cmd.drawIndexedIndirect(
-            buffer, offset + Scene::EffectCommandsOffset + u64{run.first} * sizeof(Scene::Command),
-            run.count, sizeof(Scene::Command), dl);
+        cmd.drawIndexedIndirect(buffer,
+                                offset + Scene::EffectCommandsOffset(header.room) +
+                                    u64{run.first} * sizeof(Scene::Command),
+                                run.count, sizeof(Scene::Command), dl);
     }
 }
 
@@ -241,7 +245,7 @@ void RecordList(vk::CommandBuffer cmd, const Scene::Header& header, const u8* pa
     // The top-most list clears the game's stencil bit 3, which the scene's alpha stands for.
     const std::array<float, 4> constants{0.0f, 0.0f, 0.0f, list == ListTopMost ? 0.0f : 1.0f};
     cmd.setBlendConstants(constants.data(), dl);
-    DrawRuns(cmd, header.effects, packet, address, buffer, offset, list, list + 1, g_scene, false);
+    DrawRuns(cmd, header, packet, address, buffer, offset, list, list + 1, g_scene, false);
     cmd.endRendering(dl);
 }
 
@@ -335,7 +339,7 @@ void RecordHidden(vk::CommandBuffer cmd, const Scene::Header& header, const u8* 
     if (frame.runs == 0 || !g_ready.load(std::memory_order_acquire) || !Particles::DepthReady()) {
         return;
     }
-    DrawRuns(cmd, frame, packet, address, buffer, offset, 0, HiddenLists, g_hidden, true);
+    DrawRuns(cmd, header, packet, address, buffer, offset, 0, HiddenLists, g_hidden, true);
 }
 
 void RecordTransparentBg(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,

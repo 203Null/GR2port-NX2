@@ -58,20 +58,25 @@ u32 FreeSlots() {
 }
 
 bool Holds(const Scene::Room& room, const Scene::Room& wanted) {
-    return room.draws >= wanted.draws && room.casters >= wanted.casters &&
-           room.materials >= wanted.materials && room.layer_materials >= wanted.layer_materials &&
-           room.palette_rows >= wanted.palette_rows && room.characters >= wanted.characters;
+    return std::ranges::all_of(
+        Scene::RoomCounts, [&](u32 Scene::Room::* count) { return room.*count >= wanted.*count; });
 }
 
 Scene::Room Least(const Scene::Room& a, const Scene::Room& b) {
-    return {
-        .draws = std::min(a.draws, b.draws),
-        .casters = std::min(a.casters, b.casters),
-        .materials = std::min(a.materials, b.materials),
-        .layer_materials = std::min(a.layer_materials, b.layer_materials),
-        .palette_rows = std::min(a.palette_rows, b.palette_rows),
-        .characters = std::min(a.characters, b.characters),
-    };
+    Scene::Room least = a;
+    for (u32 Scene::Room::* count : Scene::RoomCounts) {
+        least.*count = std::min(a.*count, b.*count);
+    }
+    return least;
+}
+
+// In each count the more of a and b.
+Scene::Room Most(const Scene::Room& a, const Scene::Room& b) {
+    Scene::Room most = a;
+    for (u32 Scene::Room::* count : Scene::RoomCounts) {
+        most.*count = std::max(a.*count, b.*count);
+    }
+    return most;
 }
 
 Scene::Room Wanted() {
@@ -163,12 +168,30 @@ void Publish(u64 frame, bool keep) {
 
 void Want(const Scene::Room& room) {
     std::scoped_lock lock{g_wanted_mutex};
-    g_wanted.draws = std::max(g_wanted.draws, room.draws);
-    g_wanted.casters = std::max(g_wanted.casters, room.casters);
-    g_wanted.materials = std::max(g_wanted.materials, room.materials);
-    g_wanted.layer_materials = std::max(g_wanted.layer_materials, room.layer_materials);
-    g_wanted.palette_rows = std::max(g_wanted.palette_rows, room.palette_rows);
-    g_wanted.characters = std::max(g_wanted.characters, room.characters);
+    g_wanted = Most(g_wanted, room);
+}
+
+u32 Want(const Scene::Room& room, const Scene::Room& used, const Scene::Room& past) {
+    Scene::Room wanted = room;
+    bool grows = false;
+    u32 past_items = 0;
+    for (u32 Scene::Room::* count : Scene::RoomCounts) {
+        // Doubled until a quarter of it is spare with what the frame had, so that frames which
+        // grow a little at a time never fill it.
+        const u64 all = u64{used.*count} + past.*count;
+        const u64 spare = all / 3 * 4 + all % 3 + 1;
+        u64 grown = std::max(room.*count, 1u);
+        while (grown < spare) {
+            grown *= 2;
+        }
+        wanted.*count = static_cast<u32>(std::min<u64>(grown, ~0u));
+        grows |= wanted.*count != room.*count;
+        past_items += past.*count;
+    }
+    if (grows) {
+        Want(wanted);
+    }
+    return past_items;
 }
 
 bool Take(u64 seen, Packet& packet) {
@@ -244,15 +267,7 @@ u32 Outgrown(Scene::Room& room) {
     if (chosen == Slots) {
         return Slots;
     }
-    const Scene::Room& own = g_slots[chosen].memory.room;
-    room = {
-        .draws = std::max(own.draws, wanted.draws),
-        .casters = std::max(own.casters, wanted.casters),
-        .materials = std::max(own.materials, wanted.materials),
-        .layer_materials = std::max(own.layer_materials, wanted.layer_materials),
-        .palette_rows = std::max(own.palette_rows, wanted.palette_rows),
-        .characters = std::max(own.characters, wanted.characters),
-    };
+    room = Most(g_slots[chosen].memory.room, wanted);
     return chosen;
 }
 

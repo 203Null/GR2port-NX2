@@ -11,6 +11,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -155,6 +156,51 @@ constexpr u64 SlotTail = 64 * 1024;
 constexpr vk::BufferUsageFlags SlotUsage = vk::BufferUsageFlagBits::eStorageBuffer |
                                            vk::BufferUsageFlagBits::eIndirectBuffer |
                                            vk::BufferUsageFlagBits::eTransferSrc;
+// What each count of a scene ring room counts, in Scene::RoomCounts' order.
+constexpr std::array<std::string_view, Scene::RoomCounts.size()> RoomNames{
+    "draws",
+    "casters",
+    "materials",
+    "layer materials",
+    "palette rows",
+    "characters",
+    "skin jobs",
+    "blend jobs",
+    "blended vertices",
+    "cloth jobs",
+    "outlines",
+    "outline triangles",
+    "leaves",
+    "grass instances",
+    "branch jobs",
+    "branches",
+    "glass materials",
+    "changing textures",
+    "effect draws",
+    "water draws",
+    "metaballs",
+    "enemy draws",
+    "character glass draws",
+    "particle draws",
+    "particle meshes",
+    "particle palette bytes",
+    "screen draws",
+    "screen runs",
+    "screen changing textures",
+    "screen data bytes",
+};
+
+// The counts of a room that differ from the start room, for the log.
+std::string RoomText(const Scene::Room& room) {
+    std::string text;
+    for (u32 i = 0; i < Scene::RoomCounts.size(); i++) {
+        const u32 count = room.*Scene::RoomCounts[i];
+        if (count != Scene::StartRoom.*Scene::RoomCounts[i]) {
+            text += fmt::format("{}{} {}", text.empty() ? "" : ", ", count, RoomNames[i]);
+        }
+    }
+    return text.empty() ? "the start room" : text;
+}
 
 struct CharacterPush {
     u64 draws;
@@ -943,21 +989,29 @@ void Thread::GrowSlots() {
     if (frame < growth_retry) {
         return;
     }
+    const auto no_memory = [&](std::string_view what, const Scene::Room& room) {
+        growth_retry = frame + ReportFrames;
+        if (!slots_capped) {
+            slots_capped = true;
+            SceneRing::Cap();
+            LOG_ERROR(Render_Vulkan,
+                      "GR2port scene ring: no memory for {} with room for {}; every frame takes "
+                      "the least room of the slots until there is",
+                      what, RoomText(room));
+        }
+    };
     Scene::Room room{};
     for (u32 slot; (slot = SceneRing::Outgrown(room)) != SceneRing::Slots;) {
+        // The buffers the packets' outlines and blend jobs fill take the room before a slot does.
+        if (!Contours::Hold(room, frame) || !Deformers::HoldBlended(room.blended_vertices)) {
+            no_memory("the outlines' buffers", room);
+            return;
+        }
         Buffer grown = memory->CreateBuffer(SceneRing::SlotBytes(room) + SlotTail, SlotUsage,
                                             Placement::Upload);
         if (grown.mapped == nullptr) {
             memory->Destroy(grown);
-            growth_retry = frame + ReportFrames;
-            if (!slots_capped) {
-                slots_capped = true;
-                SceneRing::Cap();
-                LOG_ERROR(Render_Vulkan,
-                          "GR2port scene ring: no memory for a slot of {} MB; every frame takes "
-                          "the least room of the slots until there is",
-                          SceneRing::SlotBytes(room) >> 20);
-            }
+            no_memory(fmt::format("a slot of {} MB", SceneRing::SlotBytes(room) >> 20), room);
             return;
         }
         if (!SceneRing::Replace(slot, {grown.mapped, grown.address, room})) {
@@ -968,11 +1022,8 @@ void Thread::GrowSlots() {
         DeviceLost::Forget(scene_slots[slot].mapped);
         memory->Destroy(scene_slots[slot]);
         scene_slots[slot] = grown;
-        LOG_INFO(Render_Vulkan,
-                 "GR2port scene ring: slot {} grew to {} MB, with room for {} draws, {} casters, "
-                 "{} materials, {} layer materials, {} palette rows and {} characters",
-                 slot, SceneRing::SlotBytes(room) >> 20, room.draws, room.casters, room.materials,
-                 room.layer_materials, room.palette_rows, room.characters);
+        LOG_INFO(Render_Vulkan, "GR2port scene ring: slot {} grew to {} MB, with room for {}", slot,
+                 SceneRing::SlotBytes(room) >> 20, RoomText(room));
     }
     if (slots_capped && SceneRing::Uncap()) {
         slots_capped = false;
@@ -1681,9 +1732,11 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
     // Each slot is a buffer of its own, where its packet starts.
     const u64 offset = 0;
     Ui::Prepare(cmd, header, packet.data, frame);
-    Textures::Refresh(cmd, frame,
-                      std::span{header.dynamic}.first(
-                          std::min(header.dynamic_textures, Scene::MaxDynamicTextures)));
+    static std::vector<u32> dynamic;
+    dynamic.resize(std::min(header.dynamic_textures, header.room.dynamic_textures));
+    std::memcpy(dynamic.data(), packet.data + Scene::DynamicTexturesOffset(header.room),
+                dynamic.size() * sizeof(u32));
+    Textures::Refresh(cmd, frame, dynamic);
     Movies::Collect();
     PassTimes::Mark(cmd, PassTimes::Pass::Uploads);
     if (timestamps) {
@@ -1717,14 +1770,14 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Ui);
     // Frame generation moves the picture without the HUD: the back buffer before the HUD's first
     // run on it, which the later runs that are not the HUD's draw into too.
-    const u32 hud = generated ? Ui::HudRun(header, packet.data) : Scene::MaxUiRuns;
+    const u32 hud = generated ? Ui::HudRun(header, packet.data) : header.ui.runs;
     Ui::Record(cmd, header, packet.data, packet.address, scene_slots[packet.slot].buffer, offset, 0,
                hud);
     if (generated) {
         FrameGeneration::CopyHudless(cmd, Ui::TargetImage(header.ui.picture),
                                      Ui::TargetExtent(header.ui.picture));
         Ui::Record(cmd, header, packet.data, packet.address, scene_slots[packet.slot].buffer,
-                   offset, hud, Scene::MaxUiRuns, FrameGeneration::Hudless());
+                   offset, hud, header.ui.runs, FrameGeneration::Hudless());
     }
     Photo::Record(*memory, cmd, header, slot_index);
     Screenshot::Record(*memory, cmd, header, slot_index);
@@ -1915,6 +1968,7 @@ void Thread::Frame(const SceneRing::Packet& packet) {
     DeviceLost::Check(d, WaitFence(d, slot.done), "the wait for an earlier frame");
     const auto wait_end = std::chrono::steady_clock::now();
     Velocity::FreeClipHistories(frame - FramesInFlight);
+    Contours::Free(frame - FramesInFlight);
     if (Catcher::On) {
         Catcher::Enter(Catcher::Call::Record);
     }

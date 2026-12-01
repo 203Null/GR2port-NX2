@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <array>
 #include <cstddef>
 
 #include "common/types.h"
@@ -10,9 +11,10 @@
 // The layout of a frame's scene packet in the scene ring; shaders/scene.glsl mirrors it.
 namespace Gr2Port::Scene {
 
-/// The draws, shadow casters, world draws with a material, world draws of four mixed layers, bone
-/// palette rows (three a bone, of a 3x4 matrix) and character draws with their decals that a
-/// packet has room for. Each count is a multiple of 1024, which keeps the arrays aligned. A
+/// What a packet has room for: draws, shadow casters, world draws with a material, world draws of
+/// four mixed layers, bone palette rows (three a bone, of a 3x4 matrix), character draws with their
+/// decals, and the records, commands and bytes of the blocks below. blended_vertices and
+/// contour_triangles size the renderer's buffers that the packet's jobs and outlines write. A
 /// packet's room is its slot's, which grows when a frame wants more (SceneRing).
 struct Room {
     u32 draws;
@@ -21,13 +23,99 @@ struct Room {
     u32 layer_materials;
     u32 palette_rows;
     u32 characters;
+    u32 skin_jobs;
+    u32 blend_jobs;
+    u32 blended_vertices;
+    u32 soft_body_jobs;
+    u32 contours;
+    u32 contour_triangles;
+    u32 leaves;
+    u32 grass;
+    u32 branch_jobs;
+    u32 branches;
+    u32 glass_materials;
+    u32 dynamic_textures;
+    u32 effect_draws;
+    u32 water_draws;
+    u32 metaballs;
+    u32 enemy_draws;
+    u32 character_glass_draws;
+    u32 particle_draws;
+    u32 particle_samples;
+    u32 particle_palette_bytes;
+    u32 ui_draws;
+    u32 ui_runs;
+    u32 ui_dynamic_textures;
+    u32 ui_data_bytes;
 };
+/// Each count of a room.
+inline constexpr std::array RoomCounts{
+    &Room::draws,
+    &Room::casters,
+    &Room::materials,
+    &Room::layer_materials,
+    &Room::palette_rows,
+    &Room::characters,
+    &Room::skin_jobs,
+    &Room::blend_jobs,
+    &Room::blended_vertices,
+    &Room::soft_body_jobs,
+    &Room::contours,
+    &Room::contour_triangles,
+    &Room::leaves,
+    &Room::grass,
+    &Room::branch_jobs,
+    &Room::branches,
+    &Room::glass_materials,
+    &Room::dynamic_textures,
+    &Room::effect_draws,
+    &Room::water_draws,
+    &Room::metaballs,
+    &Room::enemy_draws,
+    &Room::character_glass_draws,
+    &Room::particle_draws,
+    &Room::particle_samples,
+    &Room::particle_palette_bytes,
+    &Room::ui_draws,
+    &Room::ui_runs,
+    &Room::ui_dynamic_textures,
+    &Room::ui_data_bytes,
+};
+static_assert(RoomCounts.size() * sizeof(u32) == sizeof(Room));
 /// The room the slots start with, which holds a frame of Jirga Para Lhao at the game's own
 /// settings (about 3000 draws). A frame with more items grows it.
-inline constexpr Room StartRoom{4096, 4096, 4096, 1024, 1u << 16, 1024};
-/// The most items the capture reads from one of the game's lists, a bound on a count read from
-/// the game's memory.
-inline constexpr u32 MaxListItems = 49152;
+inline constexpr Room StartRoom{
+    .draws = 4096,
+    .casters = 4096,
+    .materials = 4096,
+    .layer_materials = 1024,
+    .palette_rows = 1u << 16,
+    .characters = 1024,
+    .skin_jobs = 256,
+    .blend_jobs = 512,
+    .blended_vertices = 1u << 19,
+    .soft_body_jobs = 1024,
+    .contours = 512,
+    .contour_triangles = 1u << 20,
+    .leaves = 2048,
+    .grass = 256,
+    .branch_jobs = 512,
+    .branches = 512,
+    .glass_materials = 1024,
+    .dynamic_textures = 16,
+    .effect_draws = 256,
+    .water_draws = 32,
+    .metaballs = 256,
+    .enemy_draws = 128,
+    .character_glass_draws = 32,
+    .particle_draws = 1024,
+    .particle_samples = 64,
+    .particle_palette_bytes = 256 * 1024,
+    .ui_draws = 4096,
+    .ui_runs = 1024,
+    .ui_dynamic_textures = 64,
+    .ui_data_bytes = 4u << 20,
+};
 /// The commands of a cascade's caster commands: one per caster, and as many more for the casters
 /// drawn as several runs of their indices.
 inline u32 CasterCommands(const Room& room) {
@@ -42,30 +130,14 @@ inline constexpr u32 CasterTables = 3;
 inline constexpr u32 CasterLists = 4;
 /// The game's item categories.
 inline constexpr u32 ItemCategories = 37;
-/// Deformed instances the renderer skins per packet.
-inline constexpr u32 MaxSkinJobs = 256;
-/// Outlined skinned instances whose bones the renderer blends once for all their outlines per
-/// packet, and the vertices it has room for in a frame (BlendJob).
-inline constexpr u32 MaxBlendJobs = 512;
-inline constexpr u32 MaxBlendedVertices = 1u << 19;
-/// Deformed instances the renderer simulates as cloth per packet, more than the game makes
-/// (GamePatches sets its limit below this), and the effector spheres they collide with.
-inline constexpr u32 MaxSoftBodyJobs = 1024;
+/// The effector spheres the game's view holds, as many as it makes room for (FUN_01421f60).
 inline constexpr u32 MaxSpheres = 256;
 /// The vertices whose clip positions each half of the renderer's clip history holds at first; it
 /// grows when a frame wants more (Velocity).
 inline constexpr u32 ClipHistoryVertices = 1u << 20;
-/// Character outlines per packet.
-inline constexpr u32 MaxContours = 512;
-/// The outlines' triangles in a frame, each with room for its three ribbons in contour_edges.comp's
-/// list.
-inline constexpr u32 MaxContourTriangles = 1u << 20;
-/// The spheres that shade the world's ambient light.
+/// The spheres that shade the world's ambient light, more than the 2 the game's view holds.
 inline constexpr u32 MaxOccluders = 64;
-/// Leaf draws and leaf shadow draws per packet, together.
-inline constexpr u32 MaxLeaves = 2048;
-/// Grass instances per packet, and the blades of all of them, the limit of the game's kernel.
-inline constexpr u32 MaxGrass = 256;
+/// The blades of all grass instances, the limit of the game's kernel.
 inline constexpr u32 MaxBlades = 131072;
 /// A blade in the renderer's buffer: root, fade, tip, instance. See shaders/scene.glsl.
 inline constexpr u32 BladeBytes = 32;
@@ -73,14 +145,10 @@ inline constexpr u32 BladeBytes = 32;
 inline constexpr u32 MaxWorldDecals = 1024;
 /// SelfTranslucent's stencil values, one draw list and one particle pass each.
 inline constexpr u32 SelfTranslucentLists = 3;
-/// Particle draws per packet, and what the game's simulation takes.
-inline constexpr u32 MaxParticleDraws = 1024;
-/// Meshes that place particles on themselves per packet, and the bytes of their bone palettes.
-inline constexpr u32 MaxParticleSamples = 64;
-inline constexpr u64 MaxParticleSamplePaletteBytes = 256 * 1024;
 inline constexpr u64 ParticleEffectBytes = 0xc0;
 inline constexpr u64 ParticleObjectBytes = 0x80;
 inline constexpr u64 ParticleBytes = 0x40;
+/// The game's tables of effects and of their emitters' owners: as many as its simulation makes.
 inline constexpr u64 MaxParticleEffectBytes = 0x600 * ParticleEffectBytes;
 inline constexpr u32 MaxParticleOwners = 0x18000;
 /// The records of the GPU particle pools the game makes. Particles makes the pools at least this
@@ -95,27 +163,18 @@ inline constexpr u32 ParticleSceneWords = 72;
 inline constexpr u32 ParticlePoolWord = 46;
 /// A draw's first_instance holds its index above this bit, and the game's instance below it.
 inline constexpr u32 ParticleDrawShift = 20;
-/// G2_EF_Main draws per packet, and the game's sorted lists they come from.
-inline constexpr u32 MaxEffectDraws = 256;
+/// The game's sorted lists of G2_EF_Main draws.
 inline constexpr u32 EffectLists = 7;
-/// G2_BG_Water draws per packet.
-inline constexpr u32 MaxWaterDraws = 32;
-/// G2_BG_Metaball draws per packet.
-inline constexpr u32 MaxMetaballs = 256;
-/// opaque/G2_EN draws per packet, and their pipelines: the body's, unskinned and skinned, the boss
-/// body's, the same, the core's, the same, then the core's in SelfTranslucent (category 35), the
-/// same, then the core's alpha pass after the sky (G_BG_ENCore, category 34), the same.
-inline constexpr u32 MaxEnemyDraws = 128;
+/// The pipelines of opaque/G2_EN draws: the body's, unskinned and skinned, the boss body's, the
+/// same, the core's, the same, then the core's in SelfTranslucent (category 35), the same, then the
+/// core's alpha pass after the sky (G_BG_ENCore, category 34), the same.
 inline constexpr u32 EnemyLists = 10;
 inline constexpr u32 EnemyCoreLists = 4;
 inline constexpr u32 EnemySelfTranslucentLists = 6;
 inline constexpr u32 EnemyAlphaLists = 8;
-/// G_CH_Glass draws per packet, category 12, and the bit of a draw's state that marks a skinned
-/// one; the bits below hold its blend mode.
-inline constexpr u32 MaxCharacterGlassDraws = 32;
+/// The bit of a G_CH_Glass draw's state (category 12) that marks a skinned one; the bits below hold
+/// its blend mode.
 inline constexpr u32 CharacterGlassSkinned = 8;
-/// Textures of the world's draws that change each frame, per packet.
-inline constexpr u32 MaxDynamicTextures = 16;
 /// The game's limit on a view's point lights.
 inline constexpr u32 MaxPointLights = 1024;
 /// LightCompute's grid of the view: 60 columns, 36 rows and 8 depth slices, 48 light indices to a
@@ -124,23 +183,12 @@ inline constexpr u32 LightGridColumns = 60;
 inline constexpr u32 LightGridRows = 36;
 inline constexpr u32 LightGridSlices = 8;
 inline constexpr u32 LightsPerCell = 48;
-/// Materials of G2_BG_Glass draws per packet.
-inline constexpr u32 MaxGlassMaterials = 1024;
-/// Branch instances the kernel sways per packet, and branch ribbon draws.
-inline constexpr u32 MaxBranchJobs = 512;
-inline constexpr u32 MaxBranches = 512;
 /// The effector grid: 6 x 6 x 10 cells of the view, each listing up to 127 spheres and an end
 /// marker.
 inline constexpr u32 GridCells = 360;
 inline constexpr u32 GridEntries = 128;
-/// The screen drawing per packet: draws, runs, the game's targets, the textures it reads that
-/// change each frame, and the bytes of the game's buffers it copies.
-inline constexpr u32 MaxUiDraws = 4096;
-inline constexpr u32 MaxUiRuns = 1024;
+/// The game's targets of the screen drawing that the renderer keeps an image for, at most.
 inline constexpr u32 MaxUiTargets = 32;
-inline constexpr u32 MaxUiDynamicTextures = 64;
-// The game's screens copy at most about 1 MB a frame; each of the ring's slots holds this much.
-inline constexpr u64 MaxUiDataBytes = 4_MB;
 /// The inputs of the screen drawing's vertex programs, at most.
 inline constexpr u32 UiAttributes = 6;
 /// The texture handles of the targets: the last MaxUiTargets of the texture array.
@@ -168,7 +216,7 @@ enum class SoftBodyDrop : u32 {
     Record,
     /// The game's constants do not fit the mesh.
     Constants,
-    /// The packet already holds MaxSoftBodyJobs jobs.
+    /// The packet has no room for more jobs.
     JobCap,
     Count,
 };
@@ -294,7 +342,7 @@ struct ParticleHeader {
     u32 particles;
     u32 draws;
     u32 runs;
-    /// Draws past MaxParticleDraws, and items of classes or modes not ported.
+    /// Draws without a mesh or past the room, and items of classes or modes not ported.
     u32 dropped;
     u32 unported;
     /// The simulation's input did not fit the packet.
@@ -444,10 +492,12 @@ struct Header {
     u32 skin_groups;
     u32 dropped_skins;
     /// Blend jobs written and their vertices; outlined instances past the room, whose outlines
-    /// blend their bones themselves.
+    /// blend their bones themselves; the device address of the renderer's blended vertices that
+    /// the outlines read.
     u32 blend_jobs;
     u32 blended_vertices;
     u32 dropped_blends;
+    u64 blended_base;
     /// SoftBody jobs written, the workgroups of the largest particle count and of the largest
     /// vertex count, SoftBody records not written by reason, and the effector spheres copied.
     u32 soft_body_jobs;
@@ -547,16 +597,14 @@ struct Header {
     /// The view's point lights, as in Light.
     u32 point_lights;
     /// Textures of the world's draws that change each frame, which the renderer copies again
-    /// before drawing.
+    /// before drawing; their handles are at DynamicTexturesOffset.
     u32 dynamic_textures;
-    u32 dynamic[MaxDynamicTextures];
     ParticleHeader particles;
     EffectHeader effects;
     UiHeader ui;
     /// The items of each category in the frame, at most 65535.
     u16 category_items[ItemCategories];
 };
-static_assert(sizeof(Header) <= 1024);
 inline constexpr u32 BloomOn = 1;
 inline constexpr u32 BloomFeedback = 2;
 inline constexpr u32 FogShadow = 1;
@@ -1510,32 +1558,17 @@ inline u32 FirstCasterCommand(const Header& header, u32 cascade, u32 list) {
     return first;
 }
 
-inline constexpr u64 ShadowsOffset = 1024;
-inline constexpr u64 SkinJobsOffset = 2048;
-inline constexpr u64 EffectorsOffset = SkinJobsOffset + MaxSkinJobs * sizeof(SkinJob);
-inline constexpr u64 SoftBodyJobsOffset = EffectorsOffset + sizeof(Effectors);
-inline constexpr u64 SkyOffset = SoftBodyJobsOffset + MaxSoftBodyJobs * sizeof(SoftBodyJob);
+/// The header takes the start of the packet, and the blocks of a fixed size follow it.
+inline constexpr u64 ShadowsOffset = 2048;
+inline constexpr u64 EffectorsOffset = ShadowsOffset + 1024;
+inline constexpr u64 SkyOffset = EffectorsOffset + sizeof(Effectors);
 inline constexpr u64 GradeOffset = SkyOffset + sizeof(Sky);
 inline constexpr u64 LightOffset = GradeOffset + sizeof(Grade);
 inline constexpr u64 FogOffset = LightOffset + sizeof(Light);
-inline constexpr u64 ContoursOffset = FogOffset + sizeof(Fog);
-inline constexpr u64 ContourCommandsOffset = ContoursOffset + MaxContours * sizeof(Contour);
-inline constexpr u64 LeavesOffset = ContourCommandsOffset + MaxContours * sizeof(VertexCommand);
-inline constexpr u64 LeafCommandsOffset = LeavesOffset + MaxLeaves * sizeof(Leaf);
-/// MaxLeaves commands per cascade, at cascade * MaxLeaves.
-inline constexpr u64 LeafShadowCommandsOffset =
-    LeafCommandsOffset + MaxLeaves * sizeof(VertexCommand);
-inline constexpr u64 GrassOffset =
-    LeafShadowCommandsOffset + Cascades * MaxLeaves * sizeof(VertexCommand);
 /// The one draw of all blades. The renderer's kernel counts its vertices.
-inline constexpr u64 GrassCommandOffset = GrassOffset + MaxGrass * sizeof(Grass);
-inline constexpr u64 BranchJobsOffset = GrassCommandOffset + 16;
-inline constexpr u64 BranchesOffset = BranchJobsOffset + MaxBranchJobs * sizeof(BranchJob);
-inline constexpr u64 BranchCommandsOffset = BranchesOffset + MaxBranches * sizeof(Branch);
-inline constexpr u64 WorldDecalsOffset = BranchCommandsOffset + MaxBranches * sizeof(VertexCommand);
-inline constexpr u64 GlassMaterialsOffset = WorldDecalsOffset + MaxWorldDecals * sizeof(WorldDecal);
-inline constexpr u64 ParticleSceneOffset =
-    GlassMaterialsOffset + MaxGlassMaterials * sizeof(GlassMaterial);
+inline constexpr u64 GrassCommandOffset = FogOffset + sizeof(Fog);
+inline constexpr u64 WorldDecalsOffset = GrassCommandOffset + 16;
+inline constexpr u64 ParticleSceneOffset = WorldDecalsOffset + MaxWorldDecals * sizeof(WorldDecal);
 /// The light's constants; the zeros after them stand for an empty list of point lights.
 inline constexpr u64 ParticleLightOffset = ParticleSceneOffset + ParticleSceneWords * 4 + 16 * 8;
 /// The fog's constants, for the fog programs.
@@ -1545,110 +1578,195 @@ inline constexpr u32 ParticleFogWords = 36;
 /// its projection, each transposed, both twice, then the size of the albedo's quarter copy.
 inline constexpr u64 ParticleColorSceneOffset = ParticleLightOffset + 512;
 inline constexpr u32 ParticleColorSceneWords = 68;
-inline constexpr u64 ParticleDrawsOffset = ParticleLightOffset + 1024;
-inline constexpr u64 ParticleCommandsOffset =
-    ParticleDrawsOffset + MaxParticleDraws * sizeof(ParticleDraw);
-inline constexpr u64 ParticleIndexedCommandsOffset =
-    ParticleCommandsOffset + MaxParticleDraws * sizeof(VertexCommand);
-inline constexpr u64 ParticleRunsOffset =
-    ParticleIndexedCommandsOffset + MaxParticleDraws * sizeof(Command);
-inline constexpr u64 ParticleLiveIndicesOffset =
-    ParticleRunsOffset + MaxParticleDraws * sizeof(ParticleRun);
+inline constexpr u64 ParticleLiveIndicesOffset = ParticleLightOffset + 1024;
 inline constexpr u64 ParticleLiveOffset =
     ParticleLiveIndicesOffset + MaxParticleLiveDescriptions * sizeof(u32);
 inline constexpr u64 ParticleOwnersOffset =
     ParticleLiveOffset + MaxParticleLiveDescriptions * ParticleDescriptionBytes;
 inline constexpr u64 ParticleEffectsOffset = ParticleOwnersOffset + MaxParticleOwners * sizeof(u64);
-inline constexpr u64 ParticleSamplesOffset = ParticleEffectsOffset + MaxParticleEffectBytes;
-inline constexpr u64 ParticleSamplePalettesOffset =
-    ParticleSamplesOffset + MaxParticleSamples * sizeof(ParticleSample);
-inline constexpr u64 EffectDrawsOffset =
-    ParticleSamplePalettesOffset + MaxParticleSamplePaletteBytes;
-inline constexpr u64 EffectCommandsOffset = EffectDrawsOffset + MaxEffectDraws * sizeof(EffectDraw);
-inline constexpr u64 EffectRunsOffset = EffectCommandsOffset + MaxEffectDraws * sizeof(Command);
-inline constexpr u64 WaterDrawsOffset = EffectRunsOffset + MaxEffectDraws * sizeof(EffectRun);
-inline constexpr u64 WaterCommandsOffset = WaterDrawsOffset + MaxWaterDraws * sizeof(WaterDraw);
-inline constexpr u64 MetaballDrawsOffset =
-    (WaterCommandsOffset + MaxWaterDraws * sizeof(Command) + 15) & ~u64{15};
-/// MaxMetaballs commands of the unskinned draws, then of the skinned ones.
-inline constexpr u64 MetaballCommandsOffset =
-    MetaballDrawsOffset + MaxMetaballs * sizeof(MetaballDraw);
 /// The view's point lights, Light::point_lights of them.
-inline constexpr u64 PointLightsOffset =
-    (MetaballCommandsOffset + 2 * MaxMetaballs * sizeof(Command) + 15) & ~u64{15};
+inline constexpr u64 PointLightsOffset = ParticleEffectsOffset + MaxParticleEffectBytes;
 inline constexpr u64 UiTargetsOffset = PointLightsOffset + MaxPointLights * sizeof(PointLight);
-inline constexpr u64 UiRunsOffset = UiTargetsOffset + MaxUiTargets * sizeof(UiTarget);
-inline constexpr u64 UiDrawsOffset = UiRunsOffset + MaxUiRuns * sizeof(UiRun);
-inline constexpr u64 UiCommandsOffset = UiDrawsOffset + MaxUiDraws * sizeof(UiDraw);
-/// The draws' commands as lists of their triangles: 3 vertices a triangle, or 12 for the strokes'
-/// program, which draws two lines of two triangles for each.
-inline constexpr u64 UiListCommandsOffset = UiCommandsOffset + MaxUiDraws * sizeof(VertexCommand);
-/// The handles of the textures that change each frame.
-inline constexpr u64 UiDynamicOffset = UiListCommandsOffset + MaxUiDraws * sizeof(VertexCommand);
-/// Copies of the game's vertices, indices and constants.
-inline constexpr u64 UiDataOffset = UiDynamicOffset + MaxUiDynamicTextures * sizeof(u32);
-inline constexpr u64 EnemyDrawsOffset = (UiDataOffset + MaxUiDataBytes + 15) & ~u64{15};
-/// MaxEnemyDraws commands of each enemy pipeline.
-inline constexpr u64 EnemyCommandsOffset = EnemyDrawsOffset + MaxEnemyDraws * sizeof(EnemyDraw);
-inline constexpr u64 CharacterGlassDrawsOffset =
-    EnemyCommandsOffset + EnemyLists * MaxEnemyDraws * sizeof(Command);
-inline constexpr u64 CharacterGlassCommandsOffset =
-    CharacterGlassDrawsOffset + MaxCharacterGlassDraws * sizeof(CharacterGlassDraw);
-/// Each G_CH_Glass draw's state: its blend mode, and CharacterGlassSkinned.
-inline constexpr u64 CharacterGlassStatesOffset =
-    CharacterGlassCommandsOffset + MaxCharacterGlassDraws * sizeof(Command);
 inline constexpr u64 ShadowTraceOffset =
-    (CharacterGlassStatesOffset + MaxCharacterGlassDraws * sizeof(u32) + 15) & ~u64{15};
+    (UiTargetsOffset + MaxUiTargets * sizeof(UiTarget) + 15) & ~u64{15};
 inline constexpr u64 MotionBlurOffset = ShadowTraceOffset + sizeof(ShadowTrace);
 inline constexpr u64 CameraOffset = MotionBlurOffset + sizeof(MotionBlur);
-inline constexpr u64 BlendJobsOffset = (CameraOffset + sizeof(Camera) + 15) & ~u64{15};
-/// The arrays that take the packet's room come last, each after the one before: the draws, their
-/// commands, the casters, CasterCommands() commands per cascade, the world materials, the layer
-/// materials, the palette rows of 16 bytes, the characters and their decals.
-inline constexpr u64 DrawsOffset =
-    (BlendJobsOffset + MaxBlendJobs * sizeof(BlendJob) + 63) & ~u64{63};
+/// The arrays that take the packet's room come last, each after the one before at a multiple of
+/// 64 bytes: the draws, their commands, the casters, CasterCommands() commands per cascade, the
+/// world materials, the layer materials, the palette rows of 16 bytes, the characters and their
+/// decals, then the blocks of the jobs, the vegetation, the effects and the screen drawing.
+inline constexpr u64 DrawsOffset = (CameraOffset + sizeof(Camera) + 63) & ~u64{63};
+inline u64 Aligned(u64 offset) {
+    return (offset + 63) & ~u64{63};
+}
 inline u64 CommandsOffset(const Room& room) {
-    return DrawsOffset + u64{room.draws} * sizeof(Draw);
+    return Aligned(DrawsOffset + u64{room.draws} * sizeof(Draw));
 }
 /// A draw has a command, none, or a command for each run of its chunks in the view; the room
 /// holds as many again as draws for the runs.
 inline u64 CastersOffset(const Room& room) {
-    return CommandsOffset(room) + u64{room.draws} * 2 * sizeof(Command);
+    return Aligned(CommandsOffset(room) + u64{room.draws} * 2 * sizeof(Command));
 }
 inline u64 CasterCommandsOffset(const Room& room) {
-    return CastersOffset(room) + u64{room.casters} * sizeof(Caster);
+    return Aligned(CastersOffset(room) + u64{room.casters} * sizeof(Caster));
 }
 inline u64 MaterialsOffset(const Room& room) {
-    return CasterCommandsOffset(room) + u64{Cascades} * CasterCommands(room) * sizeof(Command);
+    return Aligned(CasterCommandsOffset(room) +
+                   u64{Cascades} * CasterCommands(room) * sizeof(Command));
 }
 inline u64 LayerMaterialsOffset(const Room& room) {
-    return MaterialsOffset(room) + u64{room.materials} * sizeof(Material);
+    return Aligned(MaterialsOffset(room) + u64{room.materials} * sizeof(Material));
 }
 inline u64 PalettesOffset(const Room& room) {
-    return LayerMaterialsOffset(room) + u64{room.layer_materials} * sizeof(LayerMaterial);
+    return Aligned(LayerMaterialsOffset(room) + u64{room.layer_materials} * sizeof(LayerMaterial));
 }
 inline u64 CharactersOffset(const Room& room) {
-    return PalettesOffset(room) + u64{room.palette_rows} * 16;
+    return Aligned(PalettesOffset(room) + u64{room.palette_rows} * 16);
 }
 inline u64 DecalsOffset(const Room& room) {
-    return CharactersOffset(room) + u64{room.characters} * sizeof(Character);
+    return Aligned(CharactersOffset(room) + u64{room.characters} * sizeof(Character));
+}
+inline u64 SkinJobsOffset(const Room& room) {
+    return Aligned(DecalsOffset(room) + u64{room.characters} * sizeof(Decal));
+}
+inline u64 BlendJobsOffset(const Room& room) {
+    return Aligned(SkinJobsOffset(room) + u64{room.skin_jobs} * sizeof(SkinJob));
+}
+inline u64 SoftBodyJobsOffset(const Room& room) {
+    return Aligned(BlendJobsOffset(room) + u64{room.blend_jobs} * sizeof(BlendJob));
+}
+inline u64 ContoursOffset(const Room& room) {
+    return Aligned(SoftBodyJobsOffset(room) + u64{room.soft_body_jobs} * sizeof(SoftBodyJob));
+}
+inline u64 ContourCommandsOffset(const Room& room) {
+    return Aligned(ContoursOffset(room) + u64{room.contours} * sizeof(Contour));
+}
+inline u64 LeavesOffset(const Room& room) {
+    return Aligned(ContourCommandsOffset(room) + u64{room.contours} * sizeof(VertexCommand));
+}
+inline u64 LeafCommandsOffset(const Room& room) {
+    return Aligned(LeavesOffset(room) + u64{room.leaves} * sizeof(Leaf));
+}
+/// room.leaves commands per cascade, at cascade * room.leaves.
+inline u64 LeafShadowCommandsOffset(const Room& room) {
+    return Aligned(LeafCommandsOffset(room) + u64{room.leaves} * sizeof(VertexCommand));
+}
+inline u64 GrassOffset(const Room& room) {
+    return Aligned(LeafShadowCommandsOffset(room) +
+                   u64{Cascades} * room.leaves * sizeof(VertexCommand));
+}
+inline u64 BranchJobsOffset(const Room& room) {
+    return Aligned(GrassOffset(room) + u64{room.grass} * sizeof(Grass));
+}
+inline u64 BranchesOffset(const Room& room) {
+    return Aligned(BranchJobsOffset(room) + u64{room.branch_jobs} * sizeof(BranchJob));
+}
+inline u64 BranchCommandsOffset(const Room& room) {
+    return Aligned(BranchesOffset(room) + u64{room.branches} * sizeof(Branch));
+}
+inline u64 GlassMaterialsOffset(const Room& room) {
+    return Aligned(BranchCommandsOffset(room) + u64{room.branches} * sizeof(VertexCommand));
+}
+/// The handles of the textures of the world's draws that change each frame.
+inline u64 DynamicTexturesOffset(const Room& room) {
+    return Aligned(GlassMaterialsOffset(room) + u64{room.glass_materials} * sizeof(GlassMaterial));
+}
+inline u64 EffectDrawsOffset(const Room& room) {
+    return Aligned(DynamicTexturesOffset(room) + u64{room.dynamic_textures} * sizeof(u32));
+}
+inline u64 EffectCommandsOffset(const Room& room) {
+    return Aligned(EffectDrawsOffset(room) + u64{room.effect_draws} * sizeof(EffectDraw));
+}
+inline u64 EffectRunsOffset(const Room& room) {
+    return Aligned(EffectCommandsOffset(room) + u64{room.effect_draws} * sizeof(Command));
+}
+inline u64 WaterDrawsOffset(const Room& room) {
+    return Aligned(EffectRunsOffset(room) + u64{room.effect_draws} * sizeof(EffectRun));
+}
+inline u64 WaterCommandsOffset(const Room& room) {
+    return Aligned(WaterDrawsOffset(room) + u64{room.water_draws} * sizeof(WaterDraw));
+}
+inline u64 MetaballDrawsOffset(const Room& room) {
+    return Aligned(WaterCommandsOffset(room) + u64{room.water_draws} * sizeof(Command));
+}
+/// room.metaballs commands of the unskinned draws, then of the skinned ones.
+inline u64 MetaballCommandsOffset(const Room& room) {
+    return Aligned(MetaballDrawsOffset(room) + u64{room.metaballs} * sizeof(MetaballDraw));
+}
+inline u64 EnemyDrawsOffset(const Room& room) {
+    return Aligned(MetaballCommandsOffset(room) + u64{2} * room.metaballs * sizeof(Command));
+}
+/// room.enemy_draws commands of each enemy pipeline.
+inline u64 EnemyCommandsOffset(const Room& room) {
+    return Aligned(EnemyDrawsOffset(room) + u64{room.enemy_draws} * sizeof(EnemyDraw));
+}
+inline u64 CharacterGlassDrawsOffset(const Room& room) {
+    return Aligned(EnemyCommandsOffset(room) +
+                   u64{EnemyLists} * room.enemy_draws * sizeof(Command));
+}
+inline u64 CharacterGlassCommandsOffset(const Room& room) {
+    return Aligned(CharacterGlassDrawsOffset(room) +
+                   u64{room.character_glass_draws} * sizeof(CharacterGlassDraw));
+}
+/// Each G_CH_Glass draw's state: its blend mode, and CharacterGlassSkinned.
+inline u64 CharacterGlassStatesOffset(const Room& room) {
+    return Aligned(CharacterGlassCommandsOffset(room) +
+                   u64{room.character_glass_draws} * sizeof(Command));
+}
+inline u64 ParticleDrawsOffset(const Room& room) {
+    return Aligned(CharacterGlassStatesOffset(room) +
+                   u64{room.character_glass_draws} * sizeof(u32));
+}
+inline u64 ParticleCommandsOffset(const Room& room) {
+    return Aligned(ParticleDrawsOffset(room) + u64{room.particle_draws} * sizeof(ParticleDraw));
+}
+inline u64 ParticleIndexedCommandsOffset(const Room& room) {
+    return Aligned(ParticleCommandsOffset(room) + u64{room.particle_draws} * sizeof(VertexCommand));
+}
+inline u64 ParticleRunsOffset(const Room& room) {
+    return Aligned(ParticleIndexedCommandsOffset(room) +
+                   u64{room.particle_draws} * sizeof(Command));
+}
+/// A run holds at least one command, of which there are at most room.particle_draws of each kind.
+inline u64 ParticleSamplesOffset(const Room& room) {
+    return Aligned(ParticleRunsOffset(room) + u64{2} * room.particle_draws * sizeof(ParticleRun));
+}
+inline u64 ParticleSamplePalettesOffset(const Room& room) {
+    return Aligned(ParticleSamplesOffset(room) +
+                   u64{room.particle_samples} * sizeof(ParticleSample));
+}
+inline u64 UiRunsOffset(const Room& room) {
+    return Aligned(ParticleSamplePalettesOffset(room) + room.particle_palette_bytes);
+}
+inline u64 UiDrawsOffset(const Room& room) {
+    return Aligned(UiRunsOffset(room) + u64{room.ui_runs} * sizeof(UiRun));
+}
+inline u64 UiCommandsOffset(const Room& room) {
+    return Aligned(UiDrawsOffset(room) + u64{room.ui_draws} * sizeof(UiDraw));
+}
+/// The draws' commands as lists of their triangles: 3 vertices a triangle, or 12 for the strokes'
+/// program, which draws two lines of two triangles for each.
+inline u64 UiListCommandsOffset(const Room& room) {
+    return Aligned(UiCommandsOffset(room) + u64{room.ui_draws} * sizeof(VertexCommand));
+}
+/// The handles of the textures that change each frame.
+inline u64 UiDynamicOffset(const Room& room) {
+    return Aligned(UiListCommandsOffset(room) + u64{room.ui_draws} * sizeof(VertexCommand));
+}
+/// Copies of the game's vertices, indices and constants.
+inline u64 UiDataOffset(const Room& room) {
+    return Aligned(UiDynamicOffset(room) + u64{room.ui_dynamic_textures} * sizeof(u32));
 }
 inline u64 PacketBytes(const Room& room) {
-    return DecalsOffset(room) + u64{room.characters} * sizeof(Decal);
+    return UiDataOffset(room) + room.ui_data_bytes;
 }
 static_assert(sizeof(Header) <= ShadowsOffset &&
-              ShadowsOffset + sizeof(Shadows) <= SkinJobsOffset && DrawsOffset % 16 == 0 &&
-              SkinJobsOffset % 16 == 0 && EffectorsOffset % 16 == 0 &&
-              SoftBodyJobsOffset % 16 == 0 && SkyOffset % 16 == 0 && GradeOffset % 16 == 0 &&
-              LightOffset % 16 == 0 && FogOffset % 16 == 0 && ContoursOffset % 16 == 0 &&
-              LeavesOffset % 16 == 0 && LeafCommandsOffset % 16 == 0 && GrassOffset % 16 == 0 &&
-              GrassCommandOffset % 16 == 0 && BranchJobsOffset % 16 == 0 &&
-              BranchesOffset % 16 == 0 && BranchCommandsOffset % 16 == 0 &&
-              WorldDecalsOffset % 16 == 0 && GlassMaterialsOffset % 16 == 0 &&
-              ParticleSceneOffset % 16 == 0 && ParticleDrawsOffset % 16 == 0 &&
-              ParticleEffectsOffset % 16 == 0 && EffectDrawsOffset % 16 == 0 &&
-              WaterDrawsOffset % 16 == 0 && MetaballDrawsOffset % 16 == 0 &&
-              PointLightsOffset % 16 == 0 && UiDrawsOffset % 16 == 0 && UiDataOffset % 16 == 0 &&
-              EnemyDrawsOffset % 16 == 0 && CharacterGlassDrawsOffset % 16 == 0);
+              sizeof(Shadows) <= EffectorsOffset - ShadowsOffset && EffectorsOffset % 16 == 0 &&
+              SkyOffset % 16 == 0 && GradeOffset % 16 == 0 && LightOffset % 16 == 0 &&
+              FogOffset % 16 == 0 && GrassCommandOffset % 16 == 0 && WorldDecalsOffset % 16 == 0 &&
+              ParticleSceneOffset % 16 == 0 && ParticleLiveOffset % 16 == 0 &&
+              ParticleOwnersOffset % 16 == 0 && ParticleEffectsOffset % 16 == 0 &&
+              PointLightsOffset % 16 == 0 && UiTargetsOffset % 16 == 0 &&
+              ShadowTraceOffset % 16 == 0 && MotionBlurOffset % 16 == 0 && CameraOffset % 16 == 0);
 
 } // namespace Gr2Port::Scene
