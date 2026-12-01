@@ -103,8 +103,8 @@ constexpr u32 LoggedUploads = 8;
 constexpr u32 LoggedSkins = 4;
 constexpr u32 LoggedVertexStreams = 12;
 constexpr u32 LoggedCloth = 4;
-// The shared index buffer's indices: 64M, or 48M when the GPU's budget is small; a session through
-// the game measured 42.5M at most.
+// The shared index buffer starts with room for 64M indices, or 48M when the GPU's budget is small,
+// and doubles when full.
 constexpr u64 IndexCapacity = 64ull << 20;
 constexpr u64 SmallIndexCapacity = 48ull << 20;
 constexpr u64 SmallBudget = 3_GB;
@@ -208,6 +208,59 @@ void FreeIndices(u32 first, u32 count) {
             g_free_indices.erase(it);
         }
     }
+}
+
+Buffer CreateIndexBuffer(u64 capacity) {
+    return g_memory->CreateBuffer(2 * capacity,
+                                  vk::BufferUsageFlagBits::eIndexBuffer |
+                                      vk::BufferUsageFlagBits::eTransferSrc |
+                                      vk::BufferUsageFlagBits::eTransferDst,
+                                  Placement::Device);
+}
+
+// Doubles the shared index buffer, or more for a mesh larger than it, copying its indices over in
+// cmd; the old buffer goes once this frame has run. False while device memory has no room for it.
+bool GrowIndices(vk::CommandBuffer cmd, u64 frame, u32 count) {
+    const u64 old_capacity = g_stats.index_capacity;
+    const u64 capacity = std::max(2 * old_capacity, old_capacity + count);
+    if (capacity > std::numeric_limits<u32>::max() || !g_memory->Reserve(2 * capacity)) {
+        return false;
+    }
+    Buffer grown = CreateIndexBuffer(capacity);
+    if (!grown.buffer) {
+        return false;
+    }
+    const auto& dl = g_device->dispatch;
+    // Copies into the old buffer, of this frame and the frames before, land first.
+    const vk::MemoryBarrier2 written{
+        .srcStageMask = vk::PipelineStageFlagBits2::eCopy,
+        .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
+        .dstStageMask = vk::PipelineStageFlagBits2::eCopy,
+        .dstAccessMask = vk::AccessFlagBits2::eTransferRead,
+    };
+    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &written}, dl);
+    const vk::BufferCopy copy{.size = 2 * old_capacity};
+    cmd.copyBuffer(g_index_buffer.buffer, grown.buffer, copy, dl);
+    // The copy lands before later uploads write into the new buffer and before draws read it.
+    const vk::MemoryBarrier2 copied{
+        .srcStageMask = vk::PipelineStageFlagBits2::eCopy,
+        .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
+        .dstStageMask =
+            vk::PipelineStageFlagBits2::eCopy | vk::PipelineStageFlagBits2::eIndexInput |
+            vk::PipelineStageFlagBits2::eVertexShader | vk::PipelineStageFlagBits2::eComputeShader,
+        .dstAccessMask = vk::AccessFlagBits2::eTransferWrite | vk::AccessFlagBits2::eIndexRead |
+                         vk::AccessFlagBits2::eShaderStorageRead,
+    };
+    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &copied}, dl);
+    g_staging.push_back({.buffer = g_index_buffer, .frame = frame});
+    g_index_buffer = grown;
+    // The new end joins the free ranges as a freed range does.
+    g_stats.indices_held += capacity - old_capacity;
+    FreeIndices(static_cast<u32>(old_capacity), static_cast<u32>(capacity - old_capacity));
+    g_stats.index_capacity = capacity;
+    LOG_INFO(Render_Vulkan, "GR2port: the shared index buffer grew to {} million indices",
+             capacity >> 20);
+    return true;
 }
 
 template <typename F>
@@ -781,9 +834,7 @@ bool Start(const Device& device, Memory& memory) {
     const u64 base =
         memory.DeviceBudget().budget <= SmallBudget ? SmallIndexCapacity : IndexCapacity;
     const u64 capacity = base + base * (margin - 100) / 300;
-    g_index_buffer = memory.CreateBuffer(
-        capacity * 2, vk::BufferUsageFlagBits::eIndexBuffer | vk::BufferUsageFlagBits::eTransferDst,
-        Placement::Device);
+    g_index_buffer = CreateIndexBuffer(capacity);
     if (!g_index_buffer.buffer) {
         return false;
     }
@@ -939,9 +990,12 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {
                 BuildShadowCopy(source, source.vertex_bytes / std::max(source.stride, 1u));
             const u32 shadow_bytes = static_cast<u32>(2 * shadow.indices.size());
             const u32 held_indices = source.index_bytes / 2 + shadow_bytes / 2;
-            if (!AllocateIndices(held_indices, first_index)) {
-                g_stats.skipped++;
-                continue;
+            if (!AllocateIndices(held_indices, first_index) &&
+                (!GrowIndices(cmd, frame, held_indices) ||
+                 !AllocateIndices(held_indices, first_index))) {
+                // Until device memory has room for a larger index buffer, uploads wait.
+                g_pending.push_front(handle);
+                break;
             }
             // The skin stream, then the cloth data, follow the vertex data in the mesh's buffer.
             const u32 vertex_count = source.vertex_bytes / std::max(source.stride, 1u);
