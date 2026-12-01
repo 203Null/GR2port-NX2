@@ -23,6 +23,7 @@
 #include "imgui_core.h"
 #include "imgui_impl_sdl3.h"
 #include "imgui_internal.h"
+#include "input/input_handler.h"
 #include "sdl_window.h"
 #include "texture_manager.h"
 
@@ -173,6 +174,13 @@ void Shutdown() {
 bool ProcessEvent(SDL_Event* event) {
     SDL_Event relayed;
     const SDL_Event* const mapped = Gr2Port::ImGuiRelay::ForImGui(event, relayed);
+    // GR2port: while ImGui takes the keys, a key bound alone to a direction of the left stick also
+    // presses that arrow, so it moves through the menus as the arrows do. Its release always lets
+    // the arrow go.
+    const bool key = event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_KEY_UP;
+    const bool menu = wants_keyboard.load(std::memory_order_relaxed) && !IsGamepadInputCaptured();
+    const SDL_Keycode arrow =
+        key && (!event->key.down || menu) ? Input::MenuArrow(event->key.key) : SDLK_UNKNOWN;
     {
         std::scoped_lock lock{queued_events_mutex};
         // ImGui takes the last position of moves that follow each other.
@@ -182,6 +190,12 @@ bool ProcessEvent(SDL_Event* event) {
         } else {
             const bool text = mapped->type == SDL_EVENT_TEXT_INPUT && mapped->text.text != nullptr;
             queued_events.push_back({*mapped, text ? mapped->text.text : ""});
+        }
+        if (arrow != SDLK_UNKNOWN) {
+            SDL_Event pressed = *event;
+            pressed.key.key = arrow;
+            pressed.key.scancode = SDL_GetScancodeFromKey(arrow, nullptr);
+            queued_events.push_back({pressed, ""});
         }
     }
     switch (event->type) {

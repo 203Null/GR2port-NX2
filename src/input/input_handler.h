@@ -389,6 +389,10 @@ void ParseInputConfig(const std::string game_id);
 // "global" name the shared ones.
 std::filesystem::path GetInputConfigFile(const std::string& game_id);
 
+// GR2port: the arrow key that a keyboard key bound alone to a direction of the left stick presses
+// in ImGui's menus, or SDLK_UNKNOWN. Main thread, which reads the input config.
+SDL_Keycode MenuArrow(SDL_Keycode key);
+
 // GR2port: the global input config's default inputs of hotkey_trophy_list and
 // hotkey_trophy_list_pad, which open the trophy list in the game.
 inline constexpr std::string_view TrophyListKeysDefault = "f1";

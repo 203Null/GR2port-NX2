@@ -978,6 +978,23 @@ void ParseInputConfig(const std::string game_id = "") {
     LOG_DEBUG(Input, "Done parsing the input config!");
 }
 
+SDL_Keycode MenuArrow(SDL_Keycode key) {
+    const InputID id{InputType::KeyboardMouse, key};
+    for (const BindingConnection& c : connections) {
+        if (c.binding.KeyCount() != 1 || c.binding.keys[0] != id || c.axis_param == 0) {
+            continue;
+        }
+        const bool negative = static_cast<s32>(c.axis_param) < 0;
+        if (c.output->axis == SDL_GAMEPAD_AXIS_LEFTX) {
+            return negative ? SDLK_LEFT : SDLK_RIGHT;
+        }
+        if (c.output->axis == SDL_GAMEPAD_AXIS_LEFTY) {
+            return negative ? SDLK_UP : SDLK_DOWN;
+        }
+    }
+    return SDLK_UNKNOWN;
+}
+
 BindingConnection BindingConnection::CopyWithChangedGamepadId(u8 gamepad) {
     BindingConnection copy = *this;
     for (auto& key : copy.binding.keys) {
