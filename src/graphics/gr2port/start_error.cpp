@@ -1,18 +1,25 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstdlib>
+#include <cwctype>
 #include <exception>
 #include <string>
 #include <string_view>
 #include <thread>
+#include <vector>
 
 #include <SDL3/SDL_messagebox.h>
+#include <SDL3/SDL_misc.h>
+#include <fmt/format.h>
 
 #ifdef _WIN32
 #include <windows.h>
+#include <winver.h>
+#pragma comment(lib, "version.lib")
 #endif
 
 #include "common/logging/log.h"
@@ -29,6 +36,10 @@ namespace {
 std::atomic<std::thread::id> g_thread{};
 const char* const* g_step = nullptr;
 std::terminate_handler g_before = nullptr;
+
+std::string Dotted(const std::array<u16, 4>& version) {
+    return fmt::format("{}.{}.{}.{}", version[0], version[1], version[2], version[3]);
+}
 
 #ifdef _WIN32
 
@@ -80,18 +91,84 @@ std::string TypeName(std::string_view decorated) {
     return name;
 }
 
-std::string Thrower() {
+std::wstring ThrowerPath() {
     if (g_thrower == nullptr) {
         return {};
     }
     std::array<wchar_t, 1024> path{};
     const DWORD length =
         GetModuleFileNameW(g_thrower, path.data(), static_cast<DWORD>(path.size()));
-    return Common::UTF16ToUTF8({path.data(), length});
+    return {path.data(), length};
+}
+
+std::string Thrower() {
+    return Common::UTF16ToUTF8(ThrowerPath());
 }
 
 std::string ThrownType() {
     return g_type[0] != 0 ? TypeName(g_type.data()) : std::string{};
+}
+
+// The four parts of the thrower's file version, all 0 when it has none.
+std::array<u16, 4> ThrowerVersion() {
+    const std::wstring path = ThrowerPath();
+    DWORD handle = 0;
+    const DWORD size = path.empty() ? 0 : GetFileVersionInfoSizeW(path.c_str(), &handle);
+    std::vector<u8> data(size);
+    VS_FIXEDFILEINFO* info = nullptr;
+    UINT length = 0;
+    if (size == 0 || !GetFileVersionInfoW(path.c_str(), 0, size, data.data()) ||
+        !VerQueryValueW(data.data(), L"\\", reinterpret_cast<void**>(&info), &length) ||
+        length < sizeof(VS_FIXEDFILEINFO)) {
+        return {};
+    }
+    return {HIWORD(info->dwFileVersionMS), LOWORD(info->dwFileVersionMS),
+            HIWORD(info->dwFileVersionLS), LOWORD(info->dwFileVersionLS)};
+}
+
+// Intel's graphics drivers install into DriverStore folders named after their iigd_*.inf.
+bool ThrownByIntelGraphics() {
+    std::wstring path = ThrowerPath();
+    std::ranges::transform(path, path.begin(), towlower);
+    return path.find(L"\\iigd_") != std::wstring::npos;
+}
+
+// Intel's drivers before 31.0.101.5379 can fail to start a program whose file name holds a
+// character outside ASCII, as the game's does. IntelDriverPage finds the newest driver for the GPU.
+constexpr std::array<u16, 4> IntelFixedVersion{31, 0, 101, 5379};
+constexpr const char* IntelDriverPage =
+    "https://www.intel.com/content/www/us/en/support/detect.html";
+
+// The dialog for a throw in Intel's graphics driver: out of date when older than the fix, and a
+// button that opens Intel's driver page.
+void TellIntel(const std::string& doing, const std::string& error) {
+    const std::array<u16, 4> version = ThrowerVersion();
+    const std::array<std::string, 3> values{
+        version[0] != 0 ? Dotted(version) : Language::Text("unknown"), doing, error};
+    const std::string text = Language::Text(
+        version[0] != 0 && version < IntelFixedVersion
+            ? "Your Intel graphics driver is out of date: version {0} raised an error while {1}: "
+              "{2}. Update it to version 31.0.101.5379 or newer, then start Gravity Rush 2 again."
+            : "Your Intel graphics driver, version {0}, raised an error while {1}: {2}. Update or "
+              "reinstall it, then start Gravity Rush 2 again.",
+        values);
+    const std::string get = Language::Text("Get Intel's driver");
+    const std::string close = Language::Text("Close");
+    const std::array<SDL_MessageBoxButtonData, 2> buttons{{
+        {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, get.c_str()},
+        {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, close.c_str()},
+    }};
+    const SDL_MessageBoxData box{SDL_MESSAGEBOX_ERROR,
+                                 nullptr,
+                                 "Gravity Rush 2",
+                                 text.c_str(),
+                                 static_cast<int>(buttons.size()),
+                                 buttons.data(),
+                                 nullptr};
+    int chosen = 0;
+    if (SDL_ShowMessageBox(&box, &chosen) && chosen == 1) {
+        SDL_OpenURL(IntelDriverPage);
+    }
 }
 
 #else
@@ -101,6 +178,10 @@ std::string Thrower() {
 }
 
 std::string ThrownType() {
+    return {};
+}
+
+std::array<u16, 4> ThrowerVersion() {
     return {};
 }
 
@@ -114,12 +195,20 @@ std::string ThrownType() {
     if (error.empty()) {
         error = "an error of an unknown type";
     }
-    LOG_CRITICAL(Render_Vulkan, "GR2port: the graphics start threw while {}: {}; thrown by {}",
-                 step, error, thrower.empty() ? "an unknown library" : thrower);
+    const std::array<u16, 4> version = ThrowerVersion();
+    LOG_CRITICAL(Render_Vulkan, "GR2port: the graphics start threw while {}: {}; thrown by {}{}",
+                 step, error, thrower.empty() ? "an unknown library" : thrower,
+                 version[0] != 0 ? ", version " + Dotted(version) : "");
     Common::Log::Flush();
 #ifndef __APPLE__
     // macOS shows a message box through the main thread, which may be waiting for this start.
     const std::string doing = Language::Text(step);
+#ifdef _WIN32
+    if (ThrownByIntelGraphics()) {
+        TellIntel(doing, error);
+        std::_Exit(1);
+    }
+#endif
     std::string text;
     if (thrower.empty()) {
         const std::array<std::string, 2> values{doing, error};
