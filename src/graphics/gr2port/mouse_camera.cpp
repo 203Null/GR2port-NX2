@@ -172,6 +172,19 @@ float LimitPitch(float pitch, float forward_y, float up_y) {
     return std::max(pitch, std::min(0.0f, -MaxPitch - current));
 }
 
+// The orientation that looks where local looks, with no roll: a yaw about Y, then a pitch about X.
+// The game's frames are not quite of unit length, so local is scaled to one first.
+Quaternion Leveled(const Quaternion& local) {
+    const float length =
+        std::sqrt(local.x * local.x + local.y * local.y + local.z * local.z + local.w * local.w);
+    const Vector forward =
+        Turned({local.x / length, local.y / length, local.z / length, local.w / length},
+               {0.0f, 0.0f, -1.0f});
+    const float across = std::sqrt(forward.x * forward.x + forward.z * forward.z);
+    return Multiply(AboutAxis(0.0f, 1.0f, 0.0f, std::atan2(-forward.x, -forward.z)),
+                    AboutAxis(1.0f, 0.0f, 0.0f, std::atan2(forward.y, across)));
+}
+
 // During a blend the view keeps near the pose the blend starts from, so a turn of the active camera
 // alone shows only as the blend ends. The start pose takes the same yaw about frame_up and the same
 // pitch about its own right, around the point it looks at. It can face another way than the active
@@ -207,8 +220,10 @@ void TurnBlendStart(const Vector& frame_up, float yaw, float pitch) {
 // space of frame: yaw before the orientation, pitch after it. Returns whether the mouse moved.
 // While the game ignores the stick, the movement is dropped, as the stick's would be. While a comic
 // page shows, the camera leaves the mouse to the right stick, which tilts the page, and while
-// Rotate Camera's key is held in photo mode, to the photo camera's roll and tilt.
-bool TurnByMouse(VAddr orientation, const Quaternion& frame, const Speeds& speeds, bool takes) {
+// Rotate Camera's key is held in photo mode, to the photo camera's roll and tilt. With level, the
+// turn starts from the orientation with its roll in frame taken out.
+bool TurnByMouse(VAddr orientation, const Quaternion& frame, const Speeds& speeds, bool takes,
+                 bool level) {
     if (StickTilt::ComicPageShown() || PhotoTilt::TakesMouse()) {
         return false;
     }
@@ -224,6 +239,9 @@ bool TurnByMouse(VAddr orientation, const Quaternion& frame, const Speeds& speed
     Quaternion q;
     std::memcpy(&q, reinterpret_cast<const void*>(orientation), sizeof(q));
     Quaternion local = Multiply(Conjugate(frame), q);
+    if (level) {
+        local = Leveled(local);
+    }
 
     // The frame's Y components of the camera's Y and Z axes give its pitch, in the sense the pitch
     // below turns it. A camera the game left upside down yaws the other way, so the view still
@@ -253,14 +271,16 @@ bool PS4_SYSV_ABI OnTurn(float weight, u64 state, u64 orientation, u64 frame, u6
     // it in its own frame.
     Quaternion base;
     std::memcpy(&base, reinterpret_cast<const void*>(shifting ? orientation : frame), sizeof(base));
-    return TurnByMouse(orientation, base, shifting ? g_shift : g_foot, StickTurnsCamera()) ||
+    return TurnByMouse(orientation, base, shifting ? g_shift : g_foot, StickTurnsCamera(), false) ||
            turned;
 }
 
 void PS4_SYSV_ABI OnFollow(u32, const Hooks::Registers* registers, u64) {
     const bool takes = static_cast<u32>(Read<u64>(CameraMode)) != 1 && StickTurnsCamera();
+    // A look the game forces on this camera can leave it rolled in its frame. The picture keeps
+    // the frame's up, but the mouse would pitch about the rolled axis, so its turn levels it first.
     if (TurnByMouse(registers->rdi + FollowOrientation, Read<Quaternion>(FollowFrame), g_foot,
-                    takes)) {
+                    takes, true)) {
         *reinterpret_cast<float*>(registers->rdi + FollowEaseTime) = 0.0f;
     }
 }
