@@ -13,6 +13,7 @@
 #include "core/file_sys/devices/logger.h"
 #include "core/file_sys/devices/nop_device.h"
 #include "core/file_sys/fs.h"
+#include "core/game_check/episode_select.h"
 #include "core/prompt_packs/prompt_packs.h"
 
 namespace Core::FileSys {
@@ -550,7 +551,9 @@ std::unique_ptr<IFile> MntPoints::Open(std::string_view guest_path,
 
     for (const auto& backend : mount->backends) {
         if (backend->Exists(rel) && !backend->IsDirectory(rel)) {
-            return PromptPacks::WrapArchive(*corrected, backend->Open(rel_copy, mode));
+            return PromptPacks::WrapArchive(
+                *corrected,
+                Gr2Port::EpisodeSelect::WrapArgs(*corrected, backend->Open(rel_copy, mode)));
         }
     }
     return nullptr;

@@ -85,6 +85,10 @@ inline constexpr std::string_view LooseFilesPatch =
     "Boot with loose files exclusively (READ NOTES)";
 /// Applies for everyone: the texture-descriptor guard against the game's random crash.
 inline constexpr std::string_view GnfCheckPatch = "30 fps Crash fix (GNF readiness check)";
+/// Starts the game at its debug episode select with every episode open (EpisodeSelect::WrapArgs),
+/// and turns on DebugPrintPatch, which draws the select's text.
+inline constexpr std::string_view EpisodeSelectPatch = "Episode Select (All Complete)";
+inline constexpr std::string_view DebugPrintPatch = "Print+DebugPrint Fixes";
 
 struct Extra {
     std::string name;
