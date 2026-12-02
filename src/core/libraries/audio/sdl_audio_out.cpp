@@ -281,10 +281,18 @@ private:
             return false;
         }
 
+#ifdef __ANDROID__
+        // GR2port: Android's device takes the channels of the stream that opened it, and its
+        // low-latency mixer refuses 8 of them: the normal mixer adds 60 ms on the Retroid Pocket 6.
+        // The game's channels go to stereo here, as Android would fold them for the speakers.
+        const bool stereo_device = true;
+#else
         SDL_AudioSpec dev_spec{};
-        if (num_channels >= 6 &&
+        const bool stereo_device =
             SDL_GetAudioDeviceFormat(SDL_GetAudioStreamDevice(stream), &dev_spec, nullptr) &&
-            dev_spec.channels >= 1 && dev_spec.channels <= 2) {
+            dev_spec.channels >= 1 && dev_spec.channels <= 2;
+#endif
+        if (num_channels >= 6 && stereo_device) {
             ps4_downmix = true;
             internal_buffer_size = buffer_frames * sizeof(float) * 2;
             LOG_INFO(Lib_AudioOut, "Stereo device: using PS4-accurate {}ch->stereo downmix",
