@@ -79,6 +79,8 @@ target_sources(gr2port PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/mouse_camera.h
     ${CMAKE_CURRENT_LIST_DIR}/movies.cpp
     ${CMAKE_CURRENT_LIST_DIR}/movies.h
+    ${CMAKE_CURRENT_LIST_DIR}/occlusion_test.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/occlusion_test.h
     ${CMAKE_CURRENT_LIST_DIR}/out_of_memory.cpp
     ${CMAKE_CURRENT_LIST_DIR}/out_of_memory.h
     ${CMAKE_CURRENT_LIST_DIR}/overlays.cpp

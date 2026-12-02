@@ -45,6 +45,7 @@
 #include "graphics/gr2port/motion_ends.h"
 #include "graphics/gr2port/mouse_camera.h"
 #include "graphics/gr2port/movies.h"
+#include "graphics/gr2port/occlusion_test.h"
 #include "graphics/gr2port/part_hits.h"
 #include "graphics/gr2port/particle_capture.h"
 #include "graphics/gr2port/photo_tilt.h"
@@ -202,6 +203,7 @@ void Install(VAddr module_base) {
     WaterSplashes::Install(module_base, c, StubAreaSize);
     SmokeAndDust::Install(module_base, c, StubAreaSize);
     ShadowDistance::Install(module_base, c, StubAreaSize);
+    OcclusionTest::Install(module_base, c, StubAreaSize);
     CrowdReach::Install(module_base, c, StubAreaSize);
     EffectEmitter::Install(module_base, c, StubAreaSize);
     FloatSpin::Install(module_base, c, StubAreaSize);

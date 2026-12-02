@@ -29,4 +29,7 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 /// frame.
 void Set(u32 percent);
 
+/// Any thread: the gameplay cameras' field of view as a share of the game's own.
+float Scale();
+
 } // namespace Gr2Port::FieldOfView

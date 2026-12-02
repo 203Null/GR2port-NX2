@@ -133,4 +133,8 @@ void Set(u32 percent) {
         .store(static_cast<float>(percent) / 100.0f, std::memory_order_relaxed);
 }
 
+float Scale() {
+    return std::atomic_ref<float>(g_field_of_views.scale).load(std::memory_order_relaxed);
+}
+
 } // namespace Gr2Port::FieldOfView
