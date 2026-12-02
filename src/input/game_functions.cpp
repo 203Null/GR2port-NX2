@@ -79,7 +79,7 @@ constexpr Function Table[]{
     {"gr2_gesture", "Initiate Gesture", Same("D-pad down"), "pad_down", "3"},
     {"gr2_first_person", "First-person View", Same("D-pad left"), "pad_left", "4"},
     {"gr2_pause", "Pause", Same("OPTIONS"), "options", "escape"},
-    {"gr2_zoom_in", "Zoom In (Photo Mode)", Same("R2"), "r2", ""},
+    {"gr2_zoom_in", "Zoom In (Photo Mode)", Same("R2"), "r2", "e"},
     {"gr2_hide_ui", "Hide UI (Photo Mode)", Same("L3 + R2"), "", "h"},
     {"gr2_collection", "Open Collection (Photo Mode)", Same("L3 + L1"), "", "lbracket"},
     {"gr2_picture_roll", "Open Picture Roll (Photo Mode)", Same("L3 + R1"), "", "rbracket"},

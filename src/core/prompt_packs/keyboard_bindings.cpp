@@ -140,8 +140,10 @@ std::optional<Label> KeyLabel(std::string_view name) {
     return std::nullopt;
 }
 
-// Config outputs that slots name, and the slot button each one labels.
-constexpr std::array<std::pair<std::string_view, std::string_view>, 21> Outputs{{
+// Config outputs that slots name, and the slot button each one labels. The first output with a key
+// labels its button: Zoom In's key presses R2 in every control type, so it labels R2 before the
+// keys of Evade and the styles, which press R2 in some types.
+constexpr std::array<std::pair<std::string_view, std::string_view>, 22> Outputs{{
     {"cross", "cross"},
     {"circle", "circle"},
     {"square", "square"},
@@ -149,6 +151,7 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 21> Outputs{
     {"l1", "L1"},
     {"r1", "R1"},
     {"l2", "L2"},
+    {"gr2_zoom_in", "R2"},
     {"r2", "R2"},
     {"l3", "L3"},
     {"r3", "R3"},
@@ -171,12 +174,12 @@ constexpr std::array<std::string_view, 4> MoveOutputs{"axis_left_y_minus", "axis
 
 const Label Unbound{{}, "minus"};
 
-// The config outputs a line's key labels. A game function labels its pad input; Evade and the
-// styles label the R2 and touch pad prompts of the control type the game used last; the photo
-// mode's Hide UI, Open Collection, Open Picture Roll and Rotate Camera label prompts of their own.
+// The config outputs a line's key labels: a game function's pad input or, for Zoom In, its own
+// entry of Outputs; the R2 and touch pad prompts of the control type the game used last for Evade
+// and the styles; prompts of their own for Hide UI, Collection, Picture Roll and Rotate Camera.
 std::vector<std::string_view> LabelledOutputs(std::string_view output, u32 type) {
     const Input::GameFunctions::Function* const function = Input::GameFunctions::Find(output);
-    if (function == nullptr) {
+    if (function == nullptr || output == "gr2_zoom_in") {
         return {output};
     }
     if (!function->output.empty()) {

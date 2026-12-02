@@ -95,7 +95,7 @@ gr2_gesture = 3
 gr2_first_person = 4
 gr2_pause = escape
 
-gr2_zoom_in = unmapped
+gr2_zoom_in = e
 gr2_hide_ui = h
 gr2_collection = lbracket
 gr2_picture_roll = rbracket
