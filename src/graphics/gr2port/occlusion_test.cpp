@@ -27,17 +27,21 @@ constexpr float HalfHeight = 18.0f;
 // A node's box in world space: its centre and its half extents.
 constexpr u64 NodeCentre = 0x1d0;
 constexpr u64 NodeHalf = 0x1e0;
-// A box this many cells across and down, or fewer, skips the test.
+// A box at most this many cells across and down skips the test; with a wider view than the
+// game's and Far or Near Environment detail above its own, at most WiderSmallCells.
 constexpr float SmallCells = 2.0f;
+constexpr float WiderSmallCells = 3.0f;
 
 using TestFunction = void PS4_SYSV_ABI (*)(VAddr system, VAddr node);
 TestFunction g_test = nullptr;
-// Far Environment detail above the game's own keeps areas' models farther than the game tests.
+// Far Environment detail above the game's own keeps areas' models farther than the game tests,
+// and Near Environment detail above its own keeps their small meshes.
 bool g_far_areas = false;
+bool g_near_meshes = false;
 
-// Whether the node's box lies in front of the eye and covers at most SmallCells cells of the
-// grid across and down.
-bool Small(VAddr system, VAddr node) {
+// Whether the node's box lies in front of the eye and covers at most the given number of cells
+// of the grid across and down.
+bool Small(VAddr system, VAddr node, float cells) {
     const auto* m = reinterpret_cast<const float*>(system + SystemClip);
     const auto* centre = reinterpret_cast<const float*>(node + NodeCentre);
     const auto* half = reinterpret_cast<const float*>(node + NodeHalf);
@@ -62,14 +66,17 @@ bool Small(VAddr system, VAddr node) {
         low_y = std::min(low_y, py);
         high_y = std::max(high_y, py);
     }
-    return (high_x - low_x) * HalfWidth <= SmallCells &&
-           (high_y - low_y) * HalfHeight <= SmallCells;
+    return (high_x - low_x) * HalfWidth <= cells && (high_y - low_y) * HalfHeight <= cells;
 }
 
 void PS4_SYSV_ABI TestNode(VAddr system, VAddr node) {
     // A wider view than the game's widens the cells too.
-    if ((g_far_areas || FieldOfView::Scale() > 1.0f) && Small(system, node)) {
-        return;
+    const bool wider = FieldOfView::Scale() > 1.0f;
+    if (wider || g_far_areas) {
+        const float cells = wider && (g_far_areas || g_near_meshes) ? WiderSmallCells : SmallCells;
+        if (Small(system, node, cells)) {
+            return;
+        }
     }
     Core::Recompiled::Call(g_test, system, node);
 }
@@ -85,6 +92,7 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     }
     g_test = reinterpret_cast<TestFunction>(const_cast<void*>(original));
     g_far_areas = Settings::Get().graphics.far_environment_detail > 100;
+    g_near_meshes = Settings::Get().graphics.near_environment_detail > 100;
     return true;
 }
 
