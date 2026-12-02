@@ -363,6 +363,11 @@
     "Volume Down": "Giảm âm lượng",
     "Reload Bindings": "Tải lại điều khiển",
     "Quit Game": "Thoát trò chơi",
-    "{0} is already used by {1}; {2} keeps its key.": "{0} đã được dùng cho {1}; {2} giữ nguyên phím."
+    "{0} is already used by {1}; {2} keeps its key.": "{0} đã được dùng cho {1}; {2} giữ nguyên phím.",
+    "Controller Sensitivity": "Độ nhạy tay cầm",
+    "Motion Sensitivity": "Độ nhạy điều khiển chuyển động",
+    "Camera Sensitivity": "Độ nhạy camera",
+    "Special Attack Camera Sensitivity": "Độ nhạy camera (tấn công đặc biệt)",
+    "Panther Mode Camera Sensitivity": "Độ nhạy camera (Panther Mode)"
   }
 }

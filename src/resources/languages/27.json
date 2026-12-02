@@ -363,6 +363,11 @@
     "Volume Down": "ลดเสียง",
     "Reload Bindings": "โหลดการควบคุมใหม่",
     "Quit Game": "ออกจากเกม",
-    "{0} is already used by {1}; {2} keeps its key.": "{0} ถูกใช้โดย {1} อยู่แล้ว {2} ยังใช้ปุ่มเดิม"
+    "{0} is already used by {1}; {2} keeps its key.": "{0} ถูกใช้โดย {1} อยู่แล้ว {2} ยังใช้ปุ่มเดิม",
+    "Controller Sensitivity": "ความไวของคอนโทรลเลอร์",
+    "Motion Sensitivity": "ความไวของการควบคุมด้วยการเคลื่อนไหว",
+    "Camera Sensitivity": "ความไวของกล้อง",
+    "Special Attack Camera Sensitivity": "ความไวของกล้อง (โจมตีพิเศษ)",
+    "Panther Mode Camera Sensitivity": "ความไวของกล้อง (Panther Mode)"
   }
 }

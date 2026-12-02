@@ -83,6 +83,7 @@
     "TIP: if the display looks blurry, make sure the monitor resolution setting in System Menu > Graphics matches your monitor resolution": "CONSEJO: si la imagen se ve borrosa, ajusta “Resolución del monitor” en Menú Sistema > Ajustes gráficos a la de tu monitor",
     "Special Attack Camera Sensitivity": "Sensibilidad de la cámara (Ataque especial)",
     "Panther Mode Camera Sensitivity": "Sensibilidad de la cámara (modo Pantera)",
-    "Rotate Camera (Photo Mode)": "Girar cámara (modo Foto)"
+    "Rotate Camera (Photo Mode)": "Girar cámara (modo Foto)",
+    "Controller Sensitivity": "Sensibilidad de control"
   }
 }

@@ -363,6 +363,11 @@
     "Volume Down": "خفض الصوت",
     "Reload Bindings": "إعادة تحميل عناصر التحكم",
     "Quit Game": "الخروج من اللعبة",
-    "{0} is already used by {1}; {2} keeps its key.": "‫{0} مستخدم بالفعل في {1}؛ {2} تحتفظ بمفتاحها.‬"
+    "{0} is already used by {1}; {2} keeps its key.": "‫{0} مستخدم بالفعل في {1}؛ {2} تحتفظ بمفتاحها.‬",
+    "Controller Sensitivity": "‫حساسية يد التحكم‬",
+    "Motion Sensitivity": "‫حساسية التحكم بالحركة‬",
+    "Camera Sensitivity": "‫حساسية الكاميرا‬",
+    "Special Attack Camera Sensitivity": "‫حساسية الكاميرا (هجوم خاص)‬",
+    "Panther Mode Camera Sensitivity": "‫حساسية الكاميرا (Panther Mode)‬"
   }
 }

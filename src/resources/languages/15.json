@@ -363,6 +363,11 @@
     "Volume Down": "Volum ned",
     "Reload Bindings": "Last inn kontroller på nytt",
     "Quit Game": "Avslutt spillet",
-    "{0} is already used by {1}; {2} keeps its key.": "{0} brukes allerede av {1}; {2} beholder tasten sin."
+    "{0} is already used by {1}; {2} keeps its key.": "{0} brukes allerede av {1}; {2} beholder tasten sin.",
+    "Controller Sensitivity": "Kontrollerens følsomhet",
+    "Motion Sensitivity": "Bevegelsesstyringens følsomhet",
+    "Camera Sensitivity": "Kameraets følsomhet",
+    "Special Attack Camera Sensitivity": "Kameraets følsomhet (spesialangrep)",
+    "Panther Mode Camera Sensitivity": "Kameraets følsomhet (Panther Mode)"
   }
 }

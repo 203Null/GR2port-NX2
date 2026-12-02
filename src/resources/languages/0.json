@@ -397,6 +397,9 @@
     "Volume Down": "音量を下げる",
     "Reload Bindings": "操作設定を再読み込み",
     "Quit Game": "ゲームを終了",
-    "{0} is already used by {1}; {2} keeps its key.": "{0}は{1}で使われています。{2}のキーはそのままです。"
+    "{0} is already used by {1}; {2} keeps its key.": "{0}は{1}で使われています。{2}のキーはそのままです。",
+    "Controller Sensitivity": "コントローラー感度",
+    "Motion Sensitivity": "モーションセンサー感度",
+    "Camera Sensitivity": "カメラ操作感度"
   }
 }

@@ -363,6 +363,11 @@
     "Volume Down": "Ztlumit",
     "Reload Bindings": "Znovu načíst ovládání",
     "Quit Game": "Ukončit hru",
-    "{0} is already used by {1}; {2} keeps its key.": "{0} už používá funkce „{1}“; funkce „{2}“ si ponechává svou klávesu."
+    "{0} is already used by {1}; {2} keeps its key.": "{0} už používá funkce „{1}“; funkce „{2}“ si ponechává svou klávesu.",
+    "Controller Sensitivity": "Citlivost ovladače",
+    "Motion Sensitivity": "Citlivost pohybového ovládání",
+    "Camera Sensitivity": "Citlivost kamery",
+    "Special Attack Camera Sensitivity": "Citlivost kamery (speciální útok)",
+    "Panther Mode Camera Sensitivity": "Citlivost kamery (Panther Mode)"
   }
 }

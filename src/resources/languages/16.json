@@ -397,6 +397,9 @@
     "Volume Down": "Ciszej",
     "Reload Bindings": "Wczytaj ponownie sterowanie",
     "Quit Game": "Zakończ grę",
-    "{0} is already used by {1}; {2} keeps its key.": "{0} jest już używany przez funkcję „{1}”; funkcja „{2}” zachowuje swój klawisz."
+    "{0} is already used by {1}; {2} keeps its key.": "{0} jest już używany przez funkcję „{1}”; funkcja „{2}” zachowuje swój klawisz.",
+    "Controller Sensitivity": "Czułość kontrolera",
+    "Motion Sensitivity": "Czułość ruchu",
+    "Camera Sensitivity": "Czułość kamery"
   }
 }

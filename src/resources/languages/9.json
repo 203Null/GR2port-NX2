@@ -397,6 +397,9 @@
     "Volume Down": "음량 내리기",
     "Reload Bindings": "조작 설정 다시 불러오기",
     "Quit Game": "게임 종료",
-    "{0} is already used by {1}; {2} keeps its key.": "{0}은(는) 이미 {1}에 사용 중입니다. {2}의 키는 그대로 유지됩니다."
+    "{0} is already used by {1}; {2} keeps its key.": "{0}은(는) 이미 {1}에 사용 중입니다. {2}의 키는 그대로 유지됩니다.",
+    "Controller Sensitivity": "컨트롤러 감도",
+    "Motion Sensitivity": "모션 감도",
+    "Camera Sensitivity": "카메라 감도"
   }
 }

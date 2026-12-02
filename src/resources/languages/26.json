@@ -363,6 +363,11 @@
     "Volume Down": "Volum mai încet",
     "Reload Bindings": "Reîncarcă controalele",
     "Quit Game": "Ieși din joc",
-    "{0} is already used by {1}; {2} keeps its key.": "{0} este deja folosit de {1}; {2} își păstrează tasta."
+    "{0} is already used by {1}; {2} keeps its key.": "{0} este deja folosit de {1}; {2} își păstrează tasta.",
+    "Controller Sensitivity": "Sensibilitatea controlerului",
+    "Motion Sensitivity": "Sensibilitatea comenzilor de mișcare",
+    "Camera Sensitivity": "Sensibilitatea camerei",
+    "Special Attack Camera Sensitivity": "Sensibilitatea camerei (atac special)",
+    "Panther Mode Camera Sensitivity": "Sensibilitatea camerei (Panther Mode)"
   }
 }

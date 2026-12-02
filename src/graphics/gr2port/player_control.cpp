@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <algorithm>
 #include <atomic>
+#include <cmath>
 
 #include "common/logging/log.h"
 #include "input/game_functions.h"
@@ -23,10 +25,34 @@ constexpr VAddr ControlType = 0x1f2cab8;
 // The player's gravity style in the controls, a u32: 0 Normal, 1 Lunar, 2 Jupiter.
 constexpr u64 StyleOffset = 0x5548;
 
+// The Controller Sensitivity sliders' values, floats from 0 to 2 with 1 by default: the sliders'
+// places, 0 to 100, times 0.02.
+constexpr VAddr CameraSensitivity = 0x1f2cac8;
+constexpr VAddr MotionSensitivity = 0x1f2cacc;
+
+// void FUN_0130ddb0(system): hands the game the values of the System pages' rows as a page
+// closes. Each page fills its rows from the game's values as it opens (FUN_0130ebd0).
+constexpr Hooks::Entry KeepValues{0x130ddb0, 6, Hooks::FramePrologueR14};
+
 VAddr g_base = 0;
 std::atomic<u32> g_kept_type{0};
+// The sensitivities of the settings, in percent of the game's default.
+std::atomic<u32> g_camera{100};
+std::atomic<u32> g_motion{100};
+
+float& GameValue(VAddr address) {
+    return *reinterpret_cast<float*>(g_base + address - Hooks::CodeBase);
+}
+
+u32 Percent(float value) {
+    return static_cast<u32>(std::lround(std::clamp(value, 0.0f, 2.0f) * 50.0f)) * 2;
+}
 
 void PS4_SYSV_ABI OnControls(u32, const Hooks::Registers* registers, u64) {
+    // A save's options and the game's defaults replace the sensitivities as they load: the
+    // settings' come back each frame.
+    GameValue(CameraSensitivity) = static_cast<float>(g_camera.load()) / 100.0f;
+    GameValue(MotionSensitivity) = static_cast<float>(g_motion.load()) / 100.0f;
     const u32 type = *reinterpret_cast<const u32*>(g_base + ControlType - Hooks::CodeBase);
     const u32 style = *reinterpret_cast<const u32*>(registers->rdi + StyleOffset);
     if (type >= Input::GameFunctions::TypeCount || style > 2) {
@@ -40,17 +66,38 @@ void PS4_SYSV_ABI OnControls(u32, const Hooks::Registers* registers, u64) {
     }
 }
 
+// The sensitivities the player picked on the System pages become the settings'.
+void PS4_SYSV_ABI OnKeepValues(u32, const Hooks::Arguments*, u64) {
+    const u32 camera = Percent(GameValue(CameraSensitivity));
+    const u32 motion = Percent(GameValue(MotionSensitivity));
+    const bool camera_changed = g_camera.exchange(camera) != camera;
+    const bool motion_changed = g_motion.exchange(motion) != motion;
+    if (camera_changed || motion_changed) {
+        Settings::Update([camera, motion](Settings::Values& values) {
+            values.mouse.camera_sensitivity = camera;
+            values.mouse.motion_sensitivity = motion;
+        });
+    }
+}
+
 } // namespace
 
 bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     g_base = module_base;
-    const u32 type = Settings::Get().mouse.control_type;
-    g_kept_type.store(type);
-    Input::GameFunctions::SetControlType(type);
+    const Settings::Mouse mouse = Settings::Get().mouse;
+    g_kept_type.store(mouse.control_type);
+    g_camera.store(mouse.camera_sensitivity);
+    g_motion.store(mouse.motion_sensitivity);
+    Input::GameFunctions::SetControlType(mouse.control_type);
     const Hooks::Result result =
         Hooks::ObserveEntry(module_base, Controls, c, capacity, &OnControls, 0);
     if (!Hooks::Hooked(result)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the player's controls are not the expected code");
+        return false;
+    }
+    if (!Hooks::Hooked(
+            Hooks::ObserveReturn(module_base, KeepValues, c, capacity, &OnKeepValues, 0))) {
+        LOG_ERROR(Render_Vulkan, "GR2port: the System pages' values are not the expected code");
         return false;
     }
     return true;

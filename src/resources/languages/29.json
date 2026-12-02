@@ -363,6 +363,11 @@
     "Volume Down": "Turunkan volume",
     "Reload Bindings": "Muat ulang kontrol",
     "Quit Game": "Keluar dari permainan",
-    "{0} is already used by {1}; {2} keeps its key.": "{0} sudah dipakai oleh {1}; {2} tetap memakai tombolnya."
+    "{0} is already used by {1}; {2} keeps its key.": "{0} sudah dipakai oleh {1}; {2} tetap memakai tombolnya.",
+    "Controller Sensitivity": "Sensitivitas Kontroler",
+    "Motion Sensitivity": "Sensitivitas Kontrol Gerak",
+    "Camera Sensitivity": "Sensitivitas Kamera",
+    "Special Attack Camera Sensitivity": "Sensitivitas Kamera (Serangan Spesial)",
+    "Panther Mode Camera Sensitivity": "Sensitivitas Kamera (Panther Mode)"
   }
 }

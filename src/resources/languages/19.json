@@ -363,6 +363,11 @@
     "Volume Down": "Sesi kıs",
     "Reload Bindings": "Kontrolleri yeniden yükle",
     "Quit Game": "Oyundan çık",
-    "{0} is already used by {1}; {2} keeps its key.": "{0} zaten {1} tarafından kullanılıyor; {2} tuşunu koruyor."
+    "{0} is already used by {1}; {2} keeps its key.": "{0} zaten {1} tarafından kullanılıyor; {2} tuşunu koruyor.",
+    "Controller Sensitivity": "Kumanda Hassasiyeti",
+    "Motion Sensitivity": "Hareket Hassasiyeti",
+    "Camera Sensitivity": "Kamera Hassasiyeti",
+    "Special Attack Camera Sensitivity": "Kamera Hassasiyeti (Özel Saldırı)",
+    "Panther Mode Camera Sensitivity": "Kamera Hassasiyeti (Panther Mode)"
   }
 }

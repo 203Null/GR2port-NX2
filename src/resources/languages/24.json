@@ -363,6 +363,11 @@
     "Volume Down": "Halkítás",
     "Reload Bindings": "Irányítás újratöltése",
     "Quit Game": "Kilépés a játékból",
-    "{0} is already used by {1}; {2} keeps its key.": "A(z) {0} már a(z) {1} funkcióé; {2} megtartja a billentyűjét."
+    "{0} is already used by {1}; {2} keeps its key.": "A(z) {0} már a(z) {1} funkcióé; {2} megtartja a billentyűjét.",
+    "Controller Sensitivity": "Kontroller érzékenysége",
+    "Motion Sensitivity": "Mozgásvezérlés érzékenysége",
+    "Camera Sensitivity": "Kamera érzékenysége",
+    "Special Attack Camera Sensitivity": "Kamera érzékenysége (különleges támadás)",
+    "Panther Mode Camera Sensitivity": "Kamera érzékenysége (Panther Mode)"
   }
 }

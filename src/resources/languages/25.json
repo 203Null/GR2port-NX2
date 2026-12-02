@@ -363,6 +363,11 @@
     "Volume Down": "Μείωση έντασης",
     "Reload Bindings": "Επαναφόρτωση χειρισμών",
     "Quit Game": "Έξοδος από το παιχνίδι",
-    "{0} is already used by {1}; {2} keeps its key.": "Το {0} χρησιμοποιείται ήδη από το {1}· το {2} κρατά το πλήκτρο του."
+    "{0} is already used by {1}; {2} keeps its key.": "Το {0} χρησιμοποιείται ήδη από το {1}· το {2} κρατά το πλήκτρο του.",
+    "Controller Sensitivity": "Ευαισθησία χειριστηρίου",
+    "Motion Sensitivity": "Ευαισθησία ελέγχου κίνησης",
+    "Camera Sensitivity": "Ευαισθησία κάμερας",
+    "Special Attack Camera Sensitivity": "Ευαισθησία κάμερας (ειδική επίθεση)",
+    "Panther Mode Camera Sensitivity": "Ευαισθησία κάμερας (Panther Mode)"
   }
 }

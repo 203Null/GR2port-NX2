@@ -363,6 +363,11 @@
     "Volume Down": "Äänenvoimakkuus alas",
     "Reload Bindings": "Lataa ohjaimet uudelleen",
     "Quit Game": "Lopeta peli",
-    "{0} is already used by {1}; {2} keeps its key.": "{0} on jo toiminnon {1} käytössä; {2} säilyttää näppäimensä."
+    "{0} is already used by {1}; {2} keeps its key.": "{0} on jo toiminnon {1} käytössä; {2} säilyttää näppäimensä.",
+    "Controller Sensitivity": "Ohjaimen herkkyys",
+    "Motion Sensitivity": "Liikeohjauksen herkkyys",
+    "Camera Sensitivity": "Kameran herkkyys",
+    "Special Attack Camera Sensitivity": "Kameran herkkyys (erikoishyökkäys)",
+    "Panther Mode Camera Sensitivity": "Kameran herkkyys (Panther Mode)"
   }
 }

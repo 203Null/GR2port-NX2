@@ -397,6 +397,9 @@
     "Volume Down": "Volume omlaag",
     "Reload Bindings": "Besturing herladen",
     "Quit Game": "Spel afsluiten",
-    "{0} is already used by {1}; {2} keeps its key.": "{0} wordt al gebruikt door ‘{1}’; ‘{2}’ behoudt de huidige toets."
+    "{0} is already used by {1}; {2} keeps its key.": "{0} wordt al gebruikt door ‘{1}’; ‘{2}’ behoudt de huidige toets.",
+    "Controller Sensitivity": "Gevoeligheid controller",
+    "Motion Sensitivity": "Gevoeligheid bewegingssensor",
+    "Camera Sensitivity": "Gevoeligheid camera"
   }
 }

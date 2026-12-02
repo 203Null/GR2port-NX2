@@ -232,21 +232,42 @@ constexpr std::array Triggers{
              Slider{"Max Deadzone (def:127 max:127)", 127, 462}}},
 };
 
+// The sensitivity sliders of the System Menu's Camera Configuration page, below the triggers in the
+// page's order: the game's own two, then those of the Special Attack's flight and Panther Mode.
+// Each shows the page's place, 0 to 100 with 50 for the game's default; its setting holds twice
+// that, in percent of the default.
+constexpr Area SensitivityGroup{18, 518, 577, 704};
+constexpr int SensitivityPlaces = 100;
+constexpr int SensitivityStep = 2;
+
+struct Sensitivity {
+    std::string_view text;
+    int top;
+    u32 Settings::Mouse::* setting;
+};
+
+constexpr std::array Sensitivities{
+    Sensitivity{"Motion Sensitivity", 536, &Settings::Mouse::motion_sensitivity},
+    Sensitivity{"Camera Sensitivity", 578, &Settings::Mouse::camera_sensitivity},
+    Sensitivity{"Special Attack Camera Sensitivity", 620, &Settings::Mouse::special_attack_camera},
+    Sensitivity{"Panther Mode Camera Sensitivity", 662, &Settings::Mouse::panther_camera},
+};
+
 // The Mouse && Keyboard tab: each camera's mouse look speeds, in percent of the base speed, then
 // the mouse's DPI scale below them. The page scrolls down to MousePageBottom.
 constexpr int SpeedLow = 10;
 constexpr int SpeedHigh = 300;
 constexpr int MouseDpiTop = 226;
 constexpr int PromptsTop = 274;
-// The Controller tab shows the same setting below the triggers. The page scrolls down to
-// ControllerPageBottom.
-constexpr int PadPromptsTop = 518;
+// The Controller tab shows the same setting below the Controller Sensitivity sliders. The page
+// scrolls down to ControllerPageBottom.
+constexpr int PadPromptsTop = 712;
 constexpr int MouseNoteTop = 328;
 constexpr int TouchSwipeTop = 384;
 constexpr int TouchSwipeNoteTop = 404;
 constexpr Area KeyBindingsButton{18, 444, 178, 467};
-constexpr Area PadBindingsButton{433, 518, 577, 540};
-constexpr int ControllerPageBottom = 548;
+constexpr Area PadBindingsButton{433, 712, 577, 734};
+constexpr int ControllerPageBottom = 742;
 constexpr int MousePageBottom = 475;
 constexpr int TrophyPopupsTop = 118;
 constexpr Area TrophyViewerButton{18, 146, 178, 169};
@@ -562,6 +583,7 @@ struct Dialog {
     QPushButton* set_default_pad = nullptr;
     std::array<std::array<QSlider*, 2>, Sticks.size()> deadzone_bars{};
     std::array<std::array<QSlider*, 2>, Triggers.size()> trigger_bars{};
+    std::array<QSlider*, Sensitivities.size()> sensitivity_bars{};
     std::array<std::array<QSlider*, 2>, Cameras.size()> speed_bars{};
     QSlider* mouse_dpi = nullptr;
     QComboBox* prompts = nullptr;
@@ -737,6 +759,11 @@ void ShowMouse(const Dialog& dialog, const Settings::Mouse& mouse) {
                 static_cast<int>(mouse.*Cameras[i].speeds[j].setting), SpeedLow, SpeedHigh));
         }
     }
+    for (size_t i = 0; i < Sensitivities.size(); ++i) {
+        dialog.sensitivity_bars[i]->setValue(
+            std::clamp(static_cast<int>(mouse.*Sensitivities[i].setting) / SensitivityStep, 0,
+                       SensitivityPlaces));
+    }
     dialog.mouse_dpi->setValue(
         static_cast<int>(std::clamp(mouse.dpi, Settings::MouseDpiLow, Settings::MouseDpiHigh)));
 }
@@ -787,6 +814,10 @@ Settings::Mouse ReadMouse(const Dialog& dialog) {
             mouse.*Cameras[i].speeds[j].setting =
                 static_cast<u32>(dialog.speed_bars[i][j]->value());
         }
+    }
+    for (size_t i = 0; i < Sensitivities.size(); ++i) {
+        mouse.*Sensitivities[i].setting =
+            static_cast<u32>(dialog.sensitivity_bars[i]->value() * SensitivityStep);
     }
     mouse.dpi = static_cast<u32>(dialog.mouse_dpi->value());
     return mouse;
@@ -1657,6 +1688,12 @@ void BuildController(Dialog& dialog, QWidget* page) {
                 low->setValue(value - 1);
             }
         });
+    }
+    MakeGroup(dialog, page, "Controller Sensitivity", SensitivityGroup);
+    for (size_t i = 0; i < Sensitivities.size(); ++i) {
+        dialog.sensitivity_bars[i] = MakeSlider(
+            dialog, page, Sensitivities[i].text, SensitivityGroup.left + GroupInset,
+            SensitivityGroup.right - GroupInset, Sensitivities[i].top, 0, SensitivityPlaces, {});
     }
     dialog.pad_prompts = MakeRow(dialog, page, "Button Prompts", PadPromptsTop);
     QPushButton* const pad_bindings =

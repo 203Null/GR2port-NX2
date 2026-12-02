@@ -99,6 +99,22 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 7> PromptCho
     {"Keyboard and Mouse", "keyboard"},
 }};
 
+// The sensitivity sliders of the System Menu's Camera Configuration page, in its order: the game's
+// own two, then those of the Special Attack's flight and Panther Mode. Each shows the page's place,
+// 0 to 100 with 50 for the game's default; its setting holds twice that, in percent of the default.
+struct Sensitivity {
+    std::string_view text;
+    u32 Settings::Mouse::* setting;
+};
+constexpr std::array Sensitivities{
+    Sensitivity{"Motion Sensitivity", &Settings::Mouse::motion_sensitivity},
+    Sensitivity{"Camera Sensitivity", &Settings::Mouse::camera_sensitivity},
+    Sensitivity{"Special Attack Camera Sensitivity", &Settings::Mouse::special_attack_camera},
+    Sensitivity{"Panther Mode Camera Sensitivity", &Settings::Mouse::panther_camera},
+};
+constexpr int SensitivityPlaces = 100;
+constexpr int SensitivityStep = 2;
+
 // What the screen shows and changes. The emulator's settings change in place; Save writes them.
 struct Model {
     bool open = false;
@@ -282,6 +298,19 @@ Page ControllerPage() {
                      }});
             }
         }
+    }
+    page.rows.push_back({Heading("Controller Sensitivity"), nullptr});
+    for (const Sensitivity& sensitivity : Sensitivities) {
+        page.rows.push_back(
+            {Slider(
+                 sensitivity.text, 0, SensitivityPlaces,
+                 std::min(static_cast<int>(m.values.mouse.*sensitivity.setting) / SensitivityStep,
+                          SensitivityPlaces),
+                 static_cast<int>(Settings::Mouse{}.*sensitivity.setting) / SensitivityStep, ""),
+             [setting = sensitivity.setting](const std::string& value) {
+                 g_model.values.mouse.*setting = static_cast<u32>(
+                     std::clamp(Number(value), 0, SensitivityPlaces) * SensitivityStep);
+             }});
     }
     page.rows.push_back({Heading("Buttons"), nullptr});
     std::vector<std::string> prompts;

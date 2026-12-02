@@ -198,6 +198,19 @@ enum Control : int {
     IdRightTriggerMaxLabel,
     IdRightTriggerMax,
     IdRightTriggerMaxValue,
+    IdSensitivityGroup,
+    IdMotionSensitivityLabel,
+    IdMotionSensitivity,
+    IdMotionSensitivityValue,
+    IdCameraSensitivityLabel,
+    IdCameraSensitivity,
+    IdCameraSensitivityValue,
+    IdSpecialAttackCameraLabel,
+    IdSpecialAttackCamera,
+    IdSpecialAttackCameraValue,
+    IdPantherCameraLabel,
+    IdPantherCamera,
+    IdPantherCameraValue,
     IdFootGroup,
     IdFootHorizontalLabel,
     IdFootHorizontal,
@@ -453,21 +466,49 @@ constexpr std::array Triggers{
                     L"Max Deadzone (def:127 max:127)", 127, 462}}},
 };
 
+// The sensitivity sliders of the System Menu's Camera Configuration page, below the triggers in the
+// page's order: the game's own two, then those of the Special Attack's flight and Panther Mode.
+// Each shows the page's place, 0 to 100 with 50 for the game's default; its setting holds twice
+// that, in percent of the default.
+constexpr RECT SensitivityGroup{18, 518, 577, 704};
+constexpr int SensitivityPlaces = 100;
+constexpr int SensitivityStep = 2;
+
+struct Sensitivity {
+    Slider slider;
+    u32 Settings::Mouse::* setting;
+};
+
+constexpr std::array Sensitivities{
+    Sensitivity{{IdMotionSensitivityLabel, IdMotionSensitivity, IdMotionSensitivityValue,
+                 L"Motion Sensitivity", 50, 536},
+                &Settings::Mouse::motion_sensitivity},
+    Sensitivity{{IdCameraSensitivityLabel, IdCameraSensitivity, IdCameraSensitivityValue,
+                 L"Camera Sensitivity", 50, 578},
+                &Settings::Mouse::camera_sensitivity},
+    Sensitivity{{IdSpecialAttackCameraLabel, IdSpecialAttackCamera, IdSpecialAttackCameraValue,
+                 L"Special Attack Camera Sensitivity", 50, 620},
+                &Settings::Mouse::special_attack_camera},
+    Sensitivity{{IdPantherCameraLabel, IdPantherCamera, IdPantherCameraValue,
+                 L"Panther Mode Camera Sensitivity", 50, 662},
+                &Settings::Mouse::panther_camera},
+};
+
 // The Mouse && Keyboard tab: each camera's mouse look speeds, in percent of the base speed, then
 // the mouse's DPI scale below them. The page scrolls down to MousePageBottom.
 constexpr int SpeedLow = 10;
 constexpr int SpeedHigh = 300;
 constexpr int MouseDpiTop = 226;
 constexpr int PromptsTop = 274;
-// The Controller tab shows the same setting below the triggers. The page scrolls down to
-// ControllerPageBottom.
-constexpr int PadPromptsTop = 518;
+// The Controller tab shows the same setting below the Controller Sensitivity sliders. The page
+// scrolls down to ControllerPageBottom.
+constexpr int PadPromptsTop = 712;
 constexpr int MouseNoteTop = 328;
 constexpr int TouchSwipeTop = 384;
 constexpr int TouchSwipeNoteTop = 404;
 constexpr RECT KeyBindingsButton{18, 444, 178, 467};
-constexpr RECT PadBindingsButton{433, 518, 577, 540};
-constexpr int ControllerPageBottom = 548;
+constexpr RECT PadBindingsButton{433, 712, 577, 734};
+constexpr int ControllerPageBottom = 742;
 constexpr int MousePageBottom = 475;
 constexpr int TrophyPopupsTop = 118;
 constexpr RECT TrophyViewerButton{18, 146, 178, 169};
@@ -1265,6 +1306,11 @@ void ShowSliderValue(const Dialog& dialog, HWND bar) {
             }
         }
     }
+    for (const Sensitivity& sensitivity : Sensitivities) {
+        if (sensitivity.slider.bar == GetDlgCtrlID(bar)) {
+            SetWindowTextW(Item(dialog, sensitivity.slider.value), std::to_wstring(value).c_str());
+        }
+    }
 }
 
 void ShowMouse(const Dialog& dialog, const Settings::Mouse& mouse) {
@@ -1285,6 +1331,12 @@ void ShowMouse(const Dialog& dialog, const Settings::Mouse& mouse) {
             SendMessageW(Item(dialog, speed.bar), TBM_SETPOS, TRUE, value);
             SetWindowTextW(Item(dialog, speed.value), Percent(value).c_str());
         }
+    }
+    for (const Sensitivity& sensitivity : Sensitivities) {
+        const int place = std::clamp(static_cast<int>(mouse.*sensitivity.setting) / SensitivityStep,
+                                     0, SensitivityPlaces);
+        SendMessageW(Item(dialog, sensitivity.slider.bar), TBM_SETPOS, TRUE, place);
+        SetWindowTextW(Item(dialog, sensitivity.slider.value), std::to_wstring(place).c_str());
     }
 }
 
@@ -1341,6 +1393,11 @@ Settings::Mouse ReadMouse(const Dialog& dialog) {
             mouse.*speed.setting =
                 static_cast<u32>(SendMessageW(Item(dialog, speed.bar), TBM_GETPOS, 0, 0));
         }
+    }
+    for (const Sensitivity& sensitivity : Sensitivities) {
+        mouse.*sensitivity.setting =
+            static_cast<u32>(SendMessageW(Item(dialog, sensitivity.slider.bar), TBM_GETPOS, 0, 0)) *
+            SensitivityStep;
     }
     mouse.dpi = static_cast<u32>(SendMessageW(Item(dialog, IdMouseDpi), TBM_GETPOS, 0, 0));
     return mouse;
@@ -2249,8 +2306,8 @@ void Build(HWND window, Dialog& dialog) {
     controller_order.push_back(add(WC_BUTTONW, L"Remove Default Gamepad",
                                    BS_PUSHBUTTON | WS_TABSTOP, IdRemoveDefaultPad,
                                    RemoveDefaultPadButton));
-    // A deadzone slider in its group box: its label, its value and its bar from low to high.
-    const auto add_deadzone = [&](const Slider& slider, const RECT& group, int low, int high) {
+    // A slider in its group box: its label, its value and its bar from low to high.
+    const auto add_group_slider = [&](const Slider& slider, const RECT& group, int low, int high) {
         const int left = group.left + GroupInset;
         const int right = group.right - GroupInset;
         controller_order.push_back(
@@ -2270,14 +2327,19 @@ void Build(HWND window, Dialog& dialog) {
         controller_order.push_back(
             add(WC_BUTTONW, stick.text, BS_GROUPBOX, stick.group, stick.area));
         for (const Slider& slider : stick.sliders) {
-            add_deadzone(slider, stick.area, DeadzoneLow, DeadzoneHigh);
+            add_group_slider(slider, stick.area, DeadzoneLow, DeadzoneHigh);
         }
     }
     for (const Trigger& trigger : Triggers) {
         controller_order.push_back(
             add(WC_BUTTONW, trigger.text, BS_GROUPBOX, trigger.group, trigger.area));
-        add_deadzone(trigger.sliders[0], trigger.area, DeadzoneLow, TriggerDeadzoneHigh);
-        add_deadzone(trigger.sliders[1], trigger.area, DeadzoneLow + 1, DeadzoneHigh);
+        add_group_slider(trigger.sliders[0], trigger.area, DeadzoneLow, TriggerDeadzoneHigh);
+        add_group_slider(trigger.sliders[1], trigger.area, DeadzoneLow + 1, DeadzoneHigh);
+    }
+    controller_order.push_back(add(WC_BUTTONW, L"Controller Sensitivity", BS_GROUPBOX,
+                                   IdSensitivityGroup, SensitivityGroup));
+    for (const Sensitivity& sensitivity : Sensitivities) {
+        add_group_slider(sensitivity.slider, SensitivityGroup, 0, SensitivityPlaces);
     }
     controller_order.push_back(
         add(WC_STATICW, L"Button Prompts", SS_LEFT | SS_CENTERIMAGE, IdPadPromptsLabel,

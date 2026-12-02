@@ -363,6 +363,11 @@
     "Volume Down": "Тихіше",
     "Reload Bindings": "Перезавантажити керування",
     "Quit Game": "Вийти з гри",
-    "{0} is already used by {1}; {2} keeps its key.": "{0} уже використовує дія «{1}»: клавішу дії «{2}» не змінено."
+    "{0} is already used by {1}; {2} keeps its key.": "{0} уже використовує дія «{1}»: клавішу дії «{2}» не змінено.",
+    "Controller Sensitivity": "Чутливість контролера",
+    "Motion Sensitivity": "Чутливість керування рухом",
+    "Camera Sensitivity": "Чутливість камери",
+    "Special Attack Camera Sensitivity": "Чутливість камери (особлива атака)",
+    "Panther Mode Camera Sensitivity": "Чутливість камери (Panther Mode)"
   }
 }

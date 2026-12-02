@@ -397,6 +397,9 @@
     "Volume Down": "降低音量",
     "Reload Bindings": "重新载入操作设置",
     "Quit Game": "退出游戏",
-    "{0} is already used by {1}; {2} keeps its key.": "{0} 已被“{1}”使用；“{2}”的按键保持不变。"
+    "{0} is already used by {1}; {2} keeps its key.": "{0} 已被“{1}”使用；“{2}”的按键保持不变。",
+    "Controller Sensitivity": "控制器灵敏度",
+    "Motion Sensitivity": "动作灵敏度",
+    "Camera Sensitivity": "镜头灵敏度"
   }
 }

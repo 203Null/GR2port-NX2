@@ -397,6 +397,9 @@
     "Volume Down": "Volume -",
     "Reload Bindings": "Recharger les commandes",
     "Quit Game": "Quitter le jeu",
-    "{0} is already used by {1}; {2} keeps its key.": "{0} est déjà utilisé par {1} ; {2} garde sa touche."
+    "{0} is already used by {1}; {2} keeps its key.": "{0} est déjà utilisé par {1} ; {2} garde sa touche.",
+    "Controller Sensitivity": "Sensibilité de la manette",
+    "Motion Sensitivity": "Sensibilité des mouvements",
+    "Camera Sensitivity": "Sensibilité caméra"
   }
 }

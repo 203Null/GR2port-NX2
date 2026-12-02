@@ -104,6 +104,11 @@ struct Mouse {
     /// percent of the game's own, at most 200. The game's Camera Sensitivity leaves both alone.
     u32 special_attack_camera{100};
     u32 panther_camera{100};
+    /// The game's Camera Sensitivity, which scales the right stick's and the mouse's turn, and its
+    /// Motion Sensitivity, which scales the motion sensor's: in percent of the game's default, 0
+    /// to 200 in steps of 2 for the 101 places of the game's sliders.
+    u32 camera_sensitivity{100};
+    u32 motion_sensitivity{100};
     /// The scale of the mouse's movement, in percent, MouseDpiLow to MouseDpiHigh, as the mouse's
     /// own DPI setting changes it: before the camera sensitivities, and for the stick and the gyro
     /// that the mouse drives.
