@@ -23,6 +23,7 @@
 #include "graphics/gr2port/crow_circle.h"
 #include "graphics/gr2port/crowd_reach.h"
 #include "graphics/gr2port/effect_emitter.h"
+#include "graphics/gr2port/episode_menu.h"
 #include "graphics/gr2port/exit_rows.h"
 #include "graphics/gr2port/field_of_view.h"
 #include "graphics/gr2port/float_spin.h"
@@ -188,6 +189,7 @@ void Install(VAddr module_base) {
     CameraReach::Install(module_base, c, StubAreaSize);
     Timeline::Install(module_base, c, StubAreaSize);
     PlayerControl::Install(module_base, c, StubAreaSize);
+    EpisodeMenu::Install(module_base, c, StubAreaSize);
     if (ExitRows::Install(module_base, c, StubAreaSize)) {
         GraphicsMenu::Install(module_base, c, StubAreaSize);
         PhotoUi::AddRow(module_base, c, StubAreaSize);

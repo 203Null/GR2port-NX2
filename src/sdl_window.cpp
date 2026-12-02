@@ -31,6 +31,7 @@
 #include "input/input_mouse.h"
 #include "sdl_window.h"
 
+#include "graphics/gr2port/episode_menu.h"
 #include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/window.h"
 
@@ -406,6 +407,10 @@ Uint32 wheelOffCallback(void* og_event, Uint32 timer_id, Uint32 interval) {
 
 void WindowSDL::OnKeyboardMouseInput(const SDL_Event* event) {
     using Libraries::Pad::OrbisPadButtonDataOffset;
+
+    if (Gr2Port::EpisodeMenu::OnInput(*event, controllers[0])) {
+        return;
+    }
 
     // Touchpad swipe emulation intercepts left-button (touchscreen) presses on the first pad,
     // independent of the mouse mode. Everything else passes through.

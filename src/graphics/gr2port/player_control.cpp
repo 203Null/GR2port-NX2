@@ -8,6 +8,7 @@
 #include "common/logging/log.h"
 #include "input/game_functions.h"
 
+#include "graphics/gr2port/episode_menu.h"
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/player_control.h"
 #include "graphics/gr2port/settings.h"
@@ -49,6 +50,7 @@ u32 Percent(float value) {
 }
 
 void PS4_SYSV_ABI OnControls(u32, const Hooks::Registers* registers, u64) {
+    EpisodeMenu::OnPlayerControls();
     // A save's options and the game's defaults replace the sensitivities as they load: the
     // settings' come back each frame.
     GameValue(CameraSensitivity) = static_cast<float>(g_camera.load()) / 100.0f;
