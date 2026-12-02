@@ -156,12 +156,14 @@ void PS4_SYSV_ABI OnAfterScripts() {
         if (move.object == 0) {
             continue;
         }
-        move.waited += frame;
+        // A move ends after the frame that shows the script's position, where a script's checks
+        // expect the object.
         if (move.waited >= HeldFrames || IsGone(move)) {
             move.object = 0;
             g_moving--;
             continue;
         }
+        move.waited += frame;
         if (!move.pulled) {
             const Position position = ReadPosition(move.object + WorldPosition);
             const u32 moves = *reinterpret_cast<const u32*>(move.object + MoveCount);
