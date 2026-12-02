@@ -30,7 +30,7 @@ constexpr u64 NodeHalf = 0x1e0;
 // A box at most this many cells across and down skips the test; with a wider view than the
 // game's and Far or Near Environment detail above its own, at most WiderSmallCells.
 constexpr float SmallCells = 2.0f;
-constexpr float WiderSmallCells = 3.0f;
+constexpr float WiderSmallCells = 4.0f;
 
 using TestFunction = void PS4_SYSV_ABI (*)(VAddr system, VAddr node);
 TestFunction g_test = nullptr;
