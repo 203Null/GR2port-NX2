@@ -164,6 +164,15 @@ bool Swapchain::Create(u32 width, u32 height) {
     return true;
 }
 
+void Swapchain::Release() {
+    Destroy();
+    if (swapchain) {
+        LowLatency::SwapchainGone();
+        d.device.destroySwapchainKHR(swapchain, nullptr, d.dispatch);
+        swapchain = nullptr;
+    }
+}
+
 void Swapchain::Destroy() {
     const auto& dl = d.dispatch;
     for (const vk::ImageView view : views) {

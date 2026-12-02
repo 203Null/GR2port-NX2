@@ -445,6 +445,7 @@ private:
     bool needs_swapchain = false;
     // The window's pixel size the swapchain was made for: the surface does not report every resize.
     Window::Size swapchain_size{};
+    SDL_Window* window = nullptr;
     // With an HDR window, the display's peak in paper whites, at least 1; else 0.
     float hdr_peak = 0.0f;
     Stats stats;
@@ -461,7 +462,7 @@ std::atomic<bool> g_settings_changed{false};
 
 bool Thread::Init() {
     start_step = "showing the window";
-    SDL_Window* const window = Window::Show();
+    window = Window::Show();
     start_step = "starting Vulkan and picking the GPU";
     if (window == nullptr || !CreateDevice(window, d)) {
         return false;
@@ -708,6 +709,16 @@ bool Thread::Recreate() {
     if (d.device.waitIdle(d.dispatch) != vk::Result::eSuccess) {
         return false;
     }
+#ifdef __ANDROID__
+    // The app came back from the background to a new native window: the swapchain goes to a
+    // surface made for it.
+    if (SurfaceReplaced(window, d)) {
+        swapchain->Release();
+        if (!RemakeSurface(window, d)) {
+            return false;
+        }
+    }
+#endif
     // The splash's swapchain stays SDR; the game's takes HDR10 where the settings ask for it.
     const Settings::Display display = Settings::Get().display;
     swapchain->SetHdr(display.hdr);
@@ -1954,6 +1965,13 @@ void Thread::Frame(const SceneRing::Packet& packet) {
         (size.width != swapchain_size.width || size.height != swapchain_size.height)) {
         needs_swapchain = true;
     }
+#ifdef __ANDROID__
+    // Presents to the native window from before the background still succeed, so only the
+    // window tells that the app came back.
+    if (SurfaceReplaced(window, d)) {
+        needs_swapchain = true;
+    }
+#endif
     if ((needs_swapchain && !Recreate()) || !SizeScene(header, packet.data)) {
         SceneRing::Release(packet.slot);
         return;

@@ -21,6 +21,10 @@ public:
     /// be idle.
     bool Create(u32 width, u32 height);
 
+    /// With the device idle: frees the swapchain, before its surface is made again. Create makes
+    /// the next one.
+    void Release();
+
     /// Acquires the next image, signalling acquired; false when the swapchain needs creating.
     bool Acquire(vk::Semaphore acquired, u32& index);
 

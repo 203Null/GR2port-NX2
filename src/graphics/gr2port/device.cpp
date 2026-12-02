@@ -352,6 +352,50 @@ void SDLCALL CreateSurfaceOnMainThread(void* data) {
 } // namespace
 #endif
 
+#ifdef __ANDROID__
+namespace {
+
+ANativeWindow* NativeWindow(SDL_Window* window) {
+    return static_cast<ANativeWindow*>(SDL_GetPointerProperty(
+        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr));
+}
+
+// The surface of SDL's native window, made through the renderer's own loader.
+bool MakeAndroidSurface(SDL_Window* window, Device& d, VkSurfaceKHR& surface) {
+    const VkAndroidSurfaceCreateInfoKHR surface_info{
+        .sType = VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR,
+        .window = NativeWindow(window),
+    };
+    const auto create_surface = reinterpret_cast<PFN_vkCreateAndroidSurfaceKHR>(
+        d.dispatch.vkGetInstanceProcAddr(d.instance, "vkCreateAndroidSurfaceKHR"));
+    if (surface_info.window == nullptr || create_surface == nullptr ||
+        create_surface(d.instance, &surface_info, nullptr, &surface) != VK_SUCCESS) {
+        return false;
+    }
+    d.surface_window = surface_info.window;
+    return true;
+}
+
+} // namespace
+
+bool SurfaceReplaced(SDL_Window* window, const Device& d) {
+    const ANativeWindow* const now = NativeWindow(window);
+    return now != nullptr && now != d.surface_window;
+}
+
+bool RemakeSurface(SDL_Window* window, Device& d) {
+    VkSurfaceKHR surface = VK_NULL_HANDLE;
+    if (!MakeAndroidSurface(window, d, surface)) {
+        LOG_ERROR(Render_Vulkan, "GR2port: no surface for the window the app came back to");
+        return false;
+    }
+    d.instance.destroySurfaceKHR(d.surface, nullptr, d.dispatch);
+    d.surface = surface;
+    LOG_INFO(Render_Vulkan, "GR2port: a new surface for the window the app came back to");
+    return true;
+}
+#endif
+
 bool CreateDevice(SDL_Window* window, Device& d) {
     if (!CreateInstance(d)) {
         return false;
@@ -366,16 +410,7 @@ bool CreateDevice(SDL_Window* window, Device& d) {
         SDL_RunOnMainThread(&CreateSurfaceOnMainThread, &request, true) && request.made;
     surface = request.surface;
 #elif defined(__ANDROID__)
-    // The surface of SDL's native window, made through the renderer's own loader.
-    const VkAndroidSurfaceCreateInfoKHR surface_info{
-        .sType = VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR,
-        .window = static_cast<ANativeWindow*>(SDL_GetPointerProperty(
-            SDL_GetWindowProperties(window), SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr)),
-    };
-    const auto create_surface = reinterpret_cast<PFN_vkCreateAndroidSurfaceKHR>(
-        d.dispatch.vkGetInstanceProcAddr(d.instance, "vkCreateAndroidSurfaceKHR"));
-    const bool made = surface_info.window != nullptr && create_surface != nullptr &&
-                      create_surface(d.instance, &surface_info, nullptr, &surface) == VK_SUCCESS;
+    const bool made = MakeAndroidSurface(window, d, surface);
 #else
     const bool made = SDL_Vulkan_CreateSurface(window, d.instance, nullptr, &surface);
 #endif

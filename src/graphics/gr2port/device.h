@@ -15,6 +15,8 @@ struct Device {
     vk::detail::DispatchLoaderDynamic dispatch;
     vk::Instance instance;
     vk::SurfaceKHR surface;
+    /// Android: the native window the surface was made for.
+    void* surface_window = nullptr;
     vk::PhysicalDevice gpu;
     vk::Device device;
     vk::Queue queue;
@@ -75,5 +77,16 @@ void ImageBarrier(const Device& device, vk::CommandBuffer cmd, vk::Image image,
 /// first GPU) that has the features the renderer needs and a queue family that draws and presents
 /// to the surface.
 bool CreateDevice(SDL_Window* window, Device& device);
+
+#ifdef __ANDROID__
+/// Whether window has another native window than the one the surface was made for. Android takes
+/// the native window away while the app is in the background and makes another when it returns;
+/// frames presented to the old one never reach the screen.
+bool SurfaceReplaced(SDL_Window* window, const Device& device);
+
+/// With the GPU idle and no swapchain on the surface: makes the surface again, for window's
+/// native window now. False when it could not.
+bool RemakeSurface(SDL_Window* window, Device& device);
+#endif
 
 } // namespace Gr2Port
