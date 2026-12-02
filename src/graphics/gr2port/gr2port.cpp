@@ -20,6 +20,7 @@
 #include "graphics/gr2port/catcher_stacks.h"
 #include "graphics/gr2port/comic_camera.h"
 #include "graphics/gr2port/cord_bend.h"
+#include "graphics/gr2port/crow_circle.h"
 #include "graphics/gr2port/crowd_reach.h"
 #include "graphics/gr2port/effect_emitter.h"
 #include "graphics/gr2port/exit_rows.h"
@@ -207,6 +208,7 @@ void Install(VAddr module_base) {
     CrowdReach::Install(module_base, c, StubAreaSize);
     EffectEmitter::Install(module_base, c, StubAreaSize);
     FloatSpin::Install(module_base, c, StubAreaSize);
+    CrowCircle::Install(module_base, c, StubAreaSize);
     // At the game's own 30 fps the motions, the hits and the comics keep the stock code.
     if (Settings::Get().game.frame_rate > 30) {
         MotionEnds::Install(module_base, c, StubAreaSize);

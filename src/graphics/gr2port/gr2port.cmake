@@ -140,6 +140,8 @@ target_sources(gr2port PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/field_of_view.h
     ${CMAKE_CURRENT_LIST_DIR}/float_spin.cpp
     ${CMAKE_CURRENT_LIST_DIR}/float_spin.h
+    ${CMAKE_CURRENT_LIST_DIR}/crow_circle.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/crow_circle.h
     ${CMAKE_CURRENT_LIST_DIR}/pass_times.cpp
     ${CMAKE_CURRENT_LIST_DIR}/pass_times.h
     ${CMAKE_CURRENT_LIST_DIR}/pipeline.cpp
