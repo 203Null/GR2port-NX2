@@ -104,7 +104,14 @@ struct Mouse {
     /// percent of the game's own, at most 200. The game's Camera Sensitivity leaves both alone.
     u32 special_attack_camera{100};
     u32 panther_camera{100};
+    /// The scale of the mouse's movement, in percent, MouseDpiLow to MouseDpiHigh, as the mouse's
+    /// own DPI setting changes it: before the camera sensitivities, and for the stick and the gyro
+    /// that the mouse drives.
+    u32 dpi{100};
 };
+
+inline constexpr u32 MouseDpiLow = 25;
+inline constexpr u32 MouseDpiHigh = 400;
 
 /// A pass's quality: Original draws it as the game does, the lower ones cost less and show less.
 /// High and Max, which only the shadows offer, draw finer than the game.

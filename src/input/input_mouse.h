@@ -34,6 +34,9 @@ void SetMouseGyroRollMode(bool mode);
 void SetMouseGyroHold(bool held);
 // Global and per-axis (horizontal, vertical) mouse-to-joystick sensitivity multipliers.
 void SetMouseSensitivity(float global, float horizontal, float vertical);
+// The mouse's DPI scale: multiplies every relative movement, for the camera, the stick and the
+// gyro the mouse drives.
+void SetMouseDpi(float scale);
 // Touchscreen/mouse swipes played back as PS4 touchpad swipes; independent of the mouse mode.
 void SetTouchpadSwipeSpeed(float speed);
 void SetTouchpadSwipeThreshold(float threshold);

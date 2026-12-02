@@ -36,6 +36,8 @@ MouseMode mouse_mode = MouseMode::Off;
 // Mouse-to-joystick sensitivity: global multiplies both axes, the pair scales each axis; applied
 // to the raw deltas before the magnitude/angle split.
 float mouse_sensitivity = 1.0f, mouse_sensitivity_x = 1.0f, mouse_sensitivity_y = 1.0f;
+// The mouse's DPI scale, on every relative movement before any other.
+float mouse_dpi = 1.0f;
 
 // Touchpad swipe emulation state, independent of mouse_mode.
 float touchpad_swipe_speed = 0.005f;
@@ -169,6 +171,10 @@ void SetMouseSensitivity(float global, float horizontal, float vertical) {
     mouse_sensitivity_y = vertical;
 }
 
+void SetMouseDpi(float scale) {
+    mouse_dpi = scale;
+}
+
 void SetTouchpadSwipeSpeed(float speed) {
     touchpad_swipe_speed = speed;
 }
@@ -221,8 +227,8 @@ void EmulateJoystick(GameController* controller, u32 interval) {
 
     float d_x = 0, d_y = 0;
     SDL_GetRelativeMouseState(&d_x, &d_y);
-    d_x *= mouse_sensitivity * mouse_sensitivity_x;
-    d_y *= mouse_sensitivity * mouse_sensitivity_y;
+    d_x *= mouse_dpi * mouse_sensitivity * mouse_sensitivity_x;
+    d_y *= mouse_dpi * mouse_sensitivity * mouse_sensitivity_y;
 
     float output_speed =
         SDL_clamp(sqrt(d_x * d_x + d_y * d_y) * mouse_speed + mouse_speed_offset * 128,
@@ -253,6 +259,8 @@ constexpr float constant_down_accel[3] = {0.0f, 9.81f, 0.0f};
 void EmulateGyro(GameController* controller, u32 interval) {
     float d_x = 0, d_y = 0;
     SDL_GetRelativeMouseState(&d_x, &d_y);
+    d_x *= mouse_dpi;
+    d_y *= mouse_dpi;
     controller->UpdateAcceleration(constant_down_accel);
     float gyro_from_mouse[3] = {-d_y / 100, -d_x / 100, 0.0f};
     if (mouse_gyro_roll_mode) {
@@ -363,8 +371,8 @@ void OnMouseMotion(float dx, float dy) {
         !GetMouseJoystickAxes(axis_x, axis_y)) {
         return;
     }
-    MouseLook::Add(dx * mouse_sensitivity * mouse_sensitivity_x,
-                   dy * mouse_sensitivity * mouse_sensitivity_y);
+    MouseLook::Add(dx * mouse_dpi * mouse_sensitivity * mouse_sensitivity_x,
+                   dy * mouse_dpi * mouse_sensitivity * mouse_sensitivity_y);
 }
 
 Uint32 MousePolling(void* param, Uint32 id, Uint32 interval) {

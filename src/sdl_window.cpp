@@ -31,6 +31,7 @@
 #include "input/input_mouse.h"
 #include "sdl_window.h"
 
+#include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/window.h"
 
 #include <core/emulator_settings.h>
@@ -135,6 +136,7 @@ WindowSDL::WindowSDL(Input::GameControllers* controllers_) : controllers{*contro
     // input handler init-s
     Input::ControllerOutput::LinkJoystickAxes();
     Input::ParseInputConfig(std::string(Common::ElfInfo::Instance().GameSerial()));
+    Input::SetMouseDpi(static_cast<float>(Gr2Port::Settings::Get().mouse.dpi) / 100.0f);
 
     // Apply the mouse mode requested by mouse_default_mode in the input config.
     const auto default_mouse_mode = Input::GetMouseMode();

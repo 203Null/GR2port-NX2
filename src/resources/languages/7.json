@@ -2,6 +2,7 @@
   "name": "Português (Portugal)",
   "base": 17,
   "strings": {
+    "Mouse DPI": "DPI do rato",
     "Display": "Ecrã",
     "Controller": "Comando",
     "Mouse && Keyboard": "Rato && teclado",

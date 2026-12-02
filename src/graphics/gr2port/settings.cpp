@@ -258,6 +258,7 @@ Values FromJson(const json& root) {
         ReadU32(section, "special_attack_camera_sensitivity", mouse.special_attack_camera), 200);
     mouse.panther_camera =
         std::min<u32>(ReadU32(section, "panther_camera_sensitivity", mouse.panther_camera), 200);
+    mouse.dpi = std::clamp(ReadU32(section, "mouse_dpi", mouse.dpi), MouseDpiLow, MouseDpiHigh);
     Display& display = values.display;
     display.fullscreen = ReadBool(section, "fullscreen", display.fullscreen);
     display.exclusive = ReadBool(section, "exclusive_fullscreen", display.exclusive);
@@ -335,6 +336,7 @@ json ToJson(const Values& values) {
         {"control_type", values.mouse.control_type},
         {"special_attack_camera_sensitivity", values.mouse.special_attack_camera},
         {"panther_camera_sensitivity", values.mouse.panther_camera},
+        {"mouse_dpi", values.mouse.dpi},
         {"graphics_preset", values.graphics.preset},
         {"shadow_quality", NameOf(values.graphics.shadows, ShadowQualityNames)},
         {"fog_quality", NameOf(values.graphics.fog, QualityNames)},

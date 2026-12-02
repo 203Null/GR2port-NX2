@@ -212,6 +212,9 @@ enum Control : int {
     IdShiftVerticalLabel,
     IdShiftVertical,
     IdShiftVerticalValue,
+    IdMouseDpiLabel,
+    IdMouseDpi,
+    IdMouseDpiValue,
     IdPromptsLabel,
     IdPrompts,
     IdPadPromptsLabel,
@@ -450,19 +453,22 @@ constexpr std::array Triggers{
                     L"Max Deadzone (def:127 max:127)", 127, 462}}},
 };
 
-// The Mouse && Keyboard tab: each camera's mouse look speeds, in percent of the base speed.
+// The Mouse && Keyboard tab: each camera's mouse look speeds, in percent of the base speed, then
+// the mouse's DPI scale below them. The page scrolls down to MousePageBottom.
 constexpr int SpeedLow = 10;
 constexpr int SpeedHigh = 300;
-constexpr int PromptsTop = 226;
+constexpr int MouseDpiTop = 226;
+constexpr int PromptsTop = 274;
 // The Controller tab shows the same setting below the triggers. The page scrolls down to
 // ControllerPageBottom.
 constexpr int PadPromptsTop = 518;
-constexpr int MouseNoteTop = 280;
-constexpr int TouchSwipeTop = 336;
-constexpr int TouchSwipeNoteTop = 356;
-constexpr RECT KeyBindingsButton{18, 396, 178, 419};
+constexpr int MouseNoteTop = 328;
+constexpr int TouchSwipeTop = 384;
+constexpr int TouchSwipeNoteTop = 404;
+constexpr RECT KeyBindingsButton{18, 444, 178, 467};
 constexpr RECT PadBindingsButton{433, 518, 577, 540};
 constexpr int ControllerPageBottom = 548;
+constexpr int MousePageBottom = 475;
 constexpr int TrophyPopupsTop = 118;
 constexpr RECT TrophyViewerButton{18, 146, 178, 169};
 // The inputs that open the trophy list in the game: a heading, then the keys' row and the pad
@@ -1221,6 +1227,9 @@ void ShowSliderValue(const Dialog& dialog, HWND bar) {
     if (GetDlgCtrlID(bar) == IdVolume) {
         SetWindowTextW(Item(dialog, IdVolumeValue), Percent(value).c_str());
     }
+    if (GetDlgCtrlID(bar) == IdMouseDpi) {
+        SetWindowTextW(Item(dialog, IdMouseDpiValue), Percent(value).c_str());
+    }
     if (GetDlgCtrlID(bar) == IdUpscaleSharpening) {
         SetWindowTextW(Item(dialog, IdUpscaleSharpeningValue),
                        Percent(value * Settings::UpscaleSharpeningStep).c_str());
@@ -1266,6 +1275,9 @@ void ShowMouse(const Dialog& dialog, const Settings::Mouse& mouse) {
                                         ? static_cast<int>(prompts - PromptChoices.begin())
                                         : 0);
     }
+    const u32 dpi = std::clamp(mouse.dpi, Settings::MouseDpiLow, Settings::MouseDpiHigh);
+    SendMessageW(Item(dialog, IdMouseDpi), TBM_SETPOS, TRUE, dpi);
+    SetWindowTextW(Item(dialog, IdMouseDpiValue), Percent(dpi).c_str());
     for (const Camera& camera : Cameras) {
         for (const Speed& speed : camera.speeds) {
             const int value =
@@ -1330,6 +1342,7 @@ Settings::Mouse ReadMouse(const Dialog& dialog) {
                 static_cast<u32>(SendMessageW(Item(dialog, speed.bar), TBM_GETPOS, 0, 0));
         }
     }
+    mouse.dpi = static_cast<u32>(SendMessageW(Item(dialog, IdMouseDpi), TBM_GETPOS, 0, 0));
     return mouse;
 }
 
@@ -2055,7 +2068,9 @@ void Build(HWND window, Dialog& dialog) {
         dialog.pages[i] = CreateWindowExW(
             WS_EX_CONTROLPARENT, PageClass, L"",
             WS_CHILD | (i == DisplayPage ? WS_VISIBLE : 0) |
-                (i == DisplayPage || i == GraphicsPage || i == ControllerPage ? WS_VSCROLL : 0),
+                (i == DisplayPage || i == GraphicsPage || i == ControllerPage || i == MousePage
+                     ? WS_VSCROLL
+                     : 0),
             page_area.left, page_area.top, page_area.right - page_area.left,
             page_area.bottom - page_area.top, tab, nullptr, instance, nullptr);
     }
@@ -2303,6 +2318,24 @@ void Build(HWND window, Dialog& dialog) {
             mouse_order.push_back(bar);
         }
     }
+    // In line with the camera groups' sliders above it.
+    const int dpi_left = LabelLeft + GroupInset;
+    const int dpi_right = ExtrasList.right - GroupInset;
+    mouse_order.push_back(
+        add_mouse(WC_STATICW, L"Mouse DPI", SS_LEFT, IdMouseDpiLabel,
+                  {dpi_left, MouseDpiTop, dpi_right - SliderValueWidth, MouseDpiTop + InfoHeight}));
+    mouse_order.push_back(add_mouse(
+        WC_STATICW, L"", SS_RIGHT, IdMouseDpiValue,
+        {dpi_right - SliderValueWidth, MouseDpiTop, dpi_right, MouseDpiTop + InfoHeight}));
+    const int dpi_bar_top = MouseDpiTop + SliderTop;
+    const HWND dpi_bar =
+        add_mouse(TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, IdMouseDpi,
+                  {dpi_left - SliderOverhang, dpi_bar_top, dpi_right + SliderOverhang,
+                   dpi_bar_top + SliderHeight});
+    SendMessageW(dpi_bar, TBM_SETRANGE, FALSE,
+                 MAKELPARAM(Settings::MouseDpiLow, Settings::MouseDpiHigh));
+    SendMessageW(dpi_bar, TBM_SETPAGESIZE, 0, 25);
+    mouse_order.push_back(dpi_bar);
     mouse_order.push_back(
         add_mouse(WC_STATICW, L"Button Prompts", SS_LEFT | SS_CENTERIMAGE, IdPromptsLabel,
                   {LabelLeft, PromptsTop, LabelLeft + LabelWidth, PromptsTop + ComboHeight}));
@@ -2332,6 +2365,7 @@ void Build(HWND window, Dialog& dialog) {
     mouse_order.push_back(add_mouse(WC_BUTTONW, L"Key Bindings...", BS_PUSHBUTTON | WS_TABSTOP,
                                     IdKeyBindings, KeyBindingsButton));
     KeepTabOrder(mouse_order);
+    set_scroll(mouse_page, MousePageBottom);
 
     const HWND dlc_page = dialog.pages[DlcPage];
     KeepTabOrder({

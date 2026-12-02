@@ -232,19 +232,22 @@ constexpr std::array Triggers{
              Slider{"Max Deadzone (def:127 max:127)", 127, 462}}},
 };
 
-// The Mouse && Keyboard tab: each camera's mouse look speeds, in percent of the base speed.
+// The Mouse && Keyboard tab: each camera's mouse look speeds, in percent of the base speed, then
+// the mouse's DPI scale below them. The page scrolls down to MousePageBottom.
 constexpr int SpeedLow = 10;
 constexpr int SpeedHigh = 300;
-constexpr int PromptsTop = 226;
+constexpr int MouseDpiTop = 226;
+constexpr int PromptsTop = 274;
 // The Controller tab shows the same setting below the triggers. The page scrolls down to
 // ControllerPageBottom.
 constexpr int PadPromptsTop = 518;
-constexpr int MouseNoteTop = 280;
-constexpr int TouchSwipeTop = 336;
-constexpr int TouchSwipeNoteTop = 356;
-constexpr Area KeyBindingsButton{18, 396, 178, 419};
+constexpr int MouseNoteTop = 328;
+constexpr int TouchSwipeTop = 384;
+constexpr int TouchSwipeNoteTop = 404;
+constexpr Area KeyBindingsButton{18, 444, 178, 467};
 constexpr Area PadBindingsButton{433, 518, 577, 540};
 constexpr int ControllerPageBottom = 548;
+constexpr int MousePageBottom = 475;
 constexpr int TrophyPopupsTop = 118;
 constexpr Area TrophyViewerButton{18, 146, 178, 169};
 // The inputs that open the trophy list in the game: a heading, then the keys' row and the pad
@@ -560,6 +563,7 @@ struct Dialog {
     std::array<std::array<QSlider*, 2>, Sticks.size()> deadzone_bars{};
     std::array<std::array<QSlider*, 2>, Triggers.size()> trigger_bars{};
     std::array<std::array<QSlider*, 2>, Cameras.size()> speed_bars{};
+    QSlider* mouse_dpi = nullptr;
     QComboBox* prompts = nullptr;
     QComboBox* pad_prompts = nullptr;
     QCheckBox* touch_swipe_box = nullptr;
@@ -733,6 +737,8 @@ void ShowMouse(const Dialog& dialog, const Settings::Mouse& mouse) {
                 static_cast<int>(mouse.*Cameras[i].speeds[j].setting), SpeedLow, SpeedHigh));
         }
     }
+    dialog.mouse_dpi->setValue(
+        static_cast<int>(std::clamp(mouse.dpi, Settings::MouseDpiLow, Settings::MouseDpiHigh)));
 }
 
 // The Automatic choice names the prompts it starts the game with, from the pads connected now.
@@ -782,6 +788,7 @@ Settings::Mouse ReadMouse(const Dialog& dialog) {
                 static_cast<u32>(dialog.speed_bars[i][j]->value());
         }
     }
+    mouse.dpi = static_cast<u32>(dialog.mouse_dpi->value());
     return mouse;
 }
 
@@ -1693,6 +1700,12 @@ void BuildMouse(Dialog& dialog, QWidget* page) {
             dialog.speed_bars[i][j] = bar;
         }
     }
+    // In line with the camera groups' sliders above it.
+    dialog.mouse_dpi =
+        MakeSlider(dialog, page, "Mouse DPI", LabelLeft + GroupInset, ExtrasList.right - GroupInset,
+                   MouseDpiTop, static_cast<int>(Settings::MouseDpiLow),
+                   static_cast<int>(Settings::MouseDpiHigh), QStringLiteral("%"));
+    dialog.mouse_dpi->setPageStep(25);
     dialog.prompts = MakeRow(dialog, page, "Button Prompts", PromptsTop);
     for (QComboBox* const combo : {dialog.prompts, dialog.pad_prompts}) {
         for (const auto& [name, value] : PromptChoices) {
@@ -2143,6 +2156,7 @@ void Build(Dialog& dialog) {
     BuildController(dialog, dialog.pages[ControllerPage]);
     scroll(ControllerPage, ControllerPageBottom);
     BuildMouse(dialog, dialog.pages[MousePage]);
+    scroll(MousePage, MousePageBottom);
     BuildDlc(dialog, dialog.pages[DlcPage]);
     BuildOnline(dialog, dialog.pages[OnlinePage]);
     BuildTrophies(dialog, dialog.pages[TrophiesPage]);

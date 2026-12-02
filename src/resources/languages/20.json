@@ -2,6 +2,7 @@
   "name": "Español (Latinoamérica)",
   "base": 3,
   "strings": {
+    "Mouse DPI": "DPI del mouse",
     "Controller": "Control",
     "Mouse && Keyboard": "Mouse && teclado",
     "Online": "En línea",
