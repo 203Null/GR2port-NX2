@@ -390,6 +390,12 @@ static void run_translated(GuestCpu *cpu, uint64_t slot) {
     if (_setjmp(frames[depth].jump) == 0) guest_cpu_run(cpu, stop);
     frame_depth = depth;
     resume_depth = frames[depth].resumes;
+    /* The slot gets its return address back, as a return leaves it: an entry function (f_) of
+     * compiled code reads its return address from there once the function is done, also when the
+     * function went on in the translator (a bail or a tail call). The frame's own address left
+     * there is one no live frame has once the frame is gone: Episode 7 ran a self tail call twice
+     * on one slot, and the outer run then returned to the inner run's address. */
+    guest_store(slot, 8, frames[depth].back);
 }
 
 /* RcApi.resume: the call of setjmp at r goes on the stack of live ones (again, when it runs again),
