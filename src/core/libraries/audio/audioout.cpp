@@ -19,6 +19,7 @@
 #include "core/libraries/audio/audioout_error.h"
 #include "core/libraries/kernel/time.h"
 #include "core/libraries/libs.h"
+#include "input/pad_speaker.h"
 
 namespace Libraries::AudioOut {
 
@@ -182,7 +183,9 @@ static void AudioOutputThread(std::shared_ptr<PortOut> port, const std::stop_tok
             }
 
             if (port->output_ready) {
-                port->impl->Output(port->output_buffer);
+                if (!Input::PadSpeaker::Output(*port)) {
+                    port->impl->Output(port->output_buffer);
+                }
                 port->output_ready = false;
                 port->last_output_time =
                     Kernel::sceKernelGetProcessTime(); // moved from sceAudioOutOutput TOOD recheck

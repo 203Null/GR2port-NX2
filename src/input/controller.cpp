@@ -20,6 +20,7 @@
 #include "core/prompt_packs/prompt_packs.h"
 #include "core/user_settings.h"
 #include "input/controller.h"
+#include "input/pad_speaker.h"
 #include "input/selected_pad.h"
 
 namespace Input {
@@ -377,14 +378,14 @@ void GameController::PushStateLocked(u64 timestamp) {
 void GameController::SetLightBarRGB(u8 const r, u8 const g, u8 const b) {
     if (override_colour.has_value()) {
         if (m_sdl_gamepad) {
-            SDL_SetGamepadLED(m_sdl_gamepad, override_colour->r, override_colour->g,
-                              override_colour->b);
+            PadSpeaker::SetLed(m_sdl_gamepad, override_colour->r, override_colour->g,
+                               override_colour->b);
         }
         return;
     }
     colour = {r, g, b};
     if (m_sdl_gamepad != nullptr) {
-        SDL_SetGamepadLED(m_sdl_gamepad, r, g, b);
+        PadSpeaker::SetLed(m_sdl_gamepad, r, g, b);
     }
 }
 
@@ -398,7 +399,7 @@ Colour GameController::GetLightBarRGB() {
 
 void GameController::PollLightColour() {
     if (m_sdl_gamepad != nullptr) {
-        SDL_SetGamepadLED(m_sdl_gamepad, colour.r, colour.g, colour.b);
+        PadSpeaker::SetLed(m_sdl_gamepad, colour.r, colour.g, colour.b);
     }
 }
 
@@ -420,8 +421,8 @@ void GameControllers::ResetLightbarColors() {
 
 bool GameController::SetVibration(u8 smallMotor, u8 largeMotor) {
     if (m_sdl_gamepad != nullptr && EmulatorSettings.IsVibrationEnabled()) {
-        return SDL_RumbleGamepad(m_sdl_gamepad, (smallMotor / 255.0f) * 0xFFFF,
-                                 (largeMotor / 255.0f) * 0xFFFF, -1);
+        return PadSpeaker::Rumble(m_sdl_gamepad, (smallMotor / 255.0f) * 0xFFFF,
+                                  (largeMotor / 255.0f) * 0xFFFF, -1);
     }
     return true;
 }
@@ -451,6 +452,7 @@ void GameControllers::TryOpenSDLControllers() {
                 }
             }
             if (!still_connected) {
+                PadSpeaker::Detach(pad);
                 SDL_CloseGamepad(pad);
                 controllers[i]->DisconnectController();
                 controllers[i]->user_id = -1;
@@ -494,6 +496,7 @@ void GameControllers::TryOpenSDLControllers() {
                 c->user_id = u->user_id;
                 UserManagement.LoginUser(u, i + 1);
                 c->ConnectController(pad);
+                PadSpeaker::Attach(pad);
                 if (EmulatorSettings.IsMotionControlsEnabled() && PromptPacks::MotionAllowed()) {
                     if (SDL_SetGamepadSensorEnabled(c->m_sdl_gamepad, SDL_SENSOR_GYRO, true)) {
                         c->m_gyro = true;

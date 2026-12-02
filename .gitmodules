@@ -167,3 +167,7 @@
 	path = externals/zydis-4.1
 	url = https://github.com/zyantific/zydis.git
 	shallow = true
+[submodule "externals/opus"]
+	path = externals/opus
+	url = https://github.com/xiph/opus.git
+	shallow = true

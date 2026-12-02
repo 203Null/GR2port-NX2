@@ -426,3 +426,12 @@ if (NOT TARGET ZArchive::zarchive)
     target_compile_features(zarchive PRIVATE cxx_std_20)
     add_library(ZArchive::zarchive ALIAS zarchive)
 endif()
+
+# Opus: a DualSense on Bluetooth plays Opus frames
+if (NOT TARGET Opus::opus)
+    set(OPUS_INSTALL_PKG_CONFIG_MODULE OFF CACHE BOOL "" FORCE)
+    set(OPUS_INSTALL_CMAKE_CONFIG_MODULE OFF CACHE BOOL "" FORCE)
+    # Its AVX2 files need FMA, which clang-cl's /arch:AVX2 leaves off under the tree's -march.
+    set(OPUS_X86_MAY_HAVE_AVX2 OFF CACHE BOOL "" FORCE)
+    add_subdirectory(opus EXCLUDE_FROM_ALL)
+endif()

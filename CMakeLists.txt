@@ -274,6 +274,7 @@ if (ENABLE_SYSTEM_LIBRARIES)
     find_package(nlohmann_json 3.12 CONFIG)
     find_package(PNG 1.6 MODULE)
     find_package(OpenAL CONFIG)
+    find_package(Opus 1.1 CONFIG)
     find_package(LibreSSL 4.3.1 MODULE)
     find_package(SDL3 3.1.2 CONFIG)
     find_package(stb MODULE)
@@ -1098,6 +1099,10 @@ set(INPUT src/input/controller.cpp
           src/input/input_handler.h
           src/input/input_mouse.cpp
           src/input/input_mouse.h
+          src/input/pad_speaker.cpp
+          src/input/pad_speaker.h
+          src/input/sbc_encoder.cpp
+          src/input/sbc_encoder.h
 )
 
 set(EMULATOR src/GR2port.cpp
@@ -1169,6 +1174,7 @@ target_link_libraries(gr2port PRIVATE Freetype::Freetype)
 target_link_libraries(gr2port PRIVATE libprotobuf)
 target_link_libraries(gr2port PRIVATE ZArchive::zarchive)
 target_link_libraries(gr2port PRIVATE zstd::libzstd)
+target_link_libraries(gr2port PRIVATE Opus::opus)
 target_include_directories(gr2port PRIVATE "${SHADNET_PROTO_OUT}")
 
 if (ANDROID)
