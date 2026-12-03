@@ -35262,4 +35262,35 @@
             <Line Type="bytes" Address="0x014209d6" Value="3ddf030000"/>
         </PatchList>
     </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="GR2port save slots" Category="GR2port" AppVer="01.11" AppElf="eboot.bin">
+        <PatchList>
+            <Line Type="bytes" Address="0x00868910" Value="b9c00c0000"/>
+            <Line Type="bytes" Address="0x0086894b" Value="be66000000"/>
+            <Line Type="bytes" Address="0x0086979f" Value="65"/>
+            <Line Type="bytes" Address="0x0086a811" Value="448b742434"/>
+            <Line Type="bytes" Address="0x0086a85c" Value="ff4c2434"/>
+            <Line Type="bytes" Address="0x0086a869" Value="8b4c2434"/>
+            <Line Type="bytes" Address="0x0086ae52" Value="4183f814"/>
+            <Line Type="bytes" Address="0x0086ae5d" Value="480f44c8"/>
+            <Line Type="bytes" Address="0x0086b075" Value="4183f814"/>
+            <Line Type="bytes" Address="0x0086b089" Value="480f44c8"/>
+            <Line Type="bytes" Address="0x0086b0a3" Value="480f44c8"/>
+            <Line Type="bytes" Address="0x0086b1bf" Value="4183f814"/>
+            <Line Type="bytes" Address="0x0086b1c3" Value="480f44c8"/>
+            <Line Type="bytes" Address="0x0086bb3a" Value="4183f814"/>
+            <Line Type="bytes" Address="0x0086bb5c" Value="480f44c8"/>
+            <Line Type="bytes" Address="0x0086bb79" Value="833d5049470114"/>
+            <Line Type="bytes" Address="0x0086bbaa" Value="7405"/>
+            <Line Type="bytes" Address="0x0086c045" Value="4183f814"/>
+            <Line Type="bytes" Address="0x0086c049" Value="480f44c8"/>
+            <Line Type="bytes" Address="0x0086c05a" Value="833d6f44470114"/>
+            <Line Type="bytes" Address="0x0086c08b" Value="7405"/>
+            <Line Type="bytes" Address="0x0086c3df" Value="4183f814"/>
+            <Line Type="bytes" Address="0x0086c3e3" Value="480f44c8"/>
+            <Line Type="bytes" Address="0x0086c3f6" Value="833dd340470114"/>
+            <Line Type="bytes" Address="0x0086c427" Value="7405"/>
+            <Line Type="bytes" Address="0x0095d172" Value="83fb14"/>
+            <Line Type="bytes" Address="0x0095d17e" Value="7406"/>
+        </PatchList>
+    </Metadata>
 </Patch>

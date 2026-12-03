@@ -66,8 +66,8 @@ struct Expected {
 };
 
 // The v1.11 eboot.bin's bytes where some of the built-in patches, the detail settings, the menus'
-// bone pool, the photo's square and the photo album patches write, at their addresses, read from a
-// good dump. The patches fit only an eboot.bin that holds them.
+// bone pool, the photo's square, the photo album and the save slots' patches write, at their
+// addresses, read from a good dump. The patches fit only an eboot.bin that holds them.
 constexpr std::array ExpectedBytes{
     Expected{0x0137a6d8, "75"},
     Expected{0x0137a738, "488b3d31529600"},
@@ -137,6 +137,29 @@ constexpr std::array ExpectedBytes{
     Expected{0x01782c89, "81fae7030000"},
     Expected{0x01783a90, "81fae7030000"},
     Expected{0x011aea74, "813d2630ad00e8030000"},
+    Expected{0x00868910, "b980020000"},
+    Expected{0x0086894b, "be14000000"},
+    Expected{0x0086979d, "83fe13"},
+    Expected{0x0086a811, "448b742420"},
+    Expected{0x0086a85c, "ff4c2420"},
+    Expected{0x0086a869, "8b4c2420"},
+    Expected{0x0086ae52, "4183f813488d0502b8f900480f47c8"},
+    Expected{0x0086b075, "4183f813"},
+    Expected{0x0086b089, "480f4fc8"},
+    Expected{0x0086b0a3, "480f47c8"},
+    Expected{0x0086b1bf, "4183f813480f47c8"},
+    Expected{0x0086bb3a, "4183f813"},
+    Expected{0x0086bb5c, "480f47c8"},
+    Expected{0x0086bb79, "833d5049470113"},
+    Expected{0x0086bbaa, "7f05"},
+    Expected{0x0086c045, "4183f813480f47c8"},
+    Expected{0x0086c05a, "833d6f44470113"},
+    Expected{0x0086c08b, "7f05"},
+    Expected{0x0086c3df, "4183f813480f47c8"},
+    Expected{0x0086c3f6, "833dd340470113"},
+    Expected{0x0086c427, "7f05"},
+    Expected{0x0095d172, "83fb13"},
+    Expected{0x0095d17e, "7706"},
 };
 
 struct Segment {

@@ -520,6 +520,61 @@ void QueuePhotoAlbum() {
     }
 }
 
+// The game's save code gives every slot past 19 the folder name "system" and the size of slot 20,
+// its settings save. With these compares and the moves and jumps after them, slot 20 alone takes
+// them, in the five makers of a slot's folder name and size (FUN_0086ada0 to FUN_0086c350). The
+// maker of a save's title then keeps any slot but 20 as the one the game's extra data follows.
+struct SaveSlotBytes {
+    u64 address;
+    std::string_view bytes;
+};
+constexpr std::array SaveSlotPatches{
+    SaveSlotBytes{0x0086ae52, "4183f814"},
+    SaveSlotBytes{0x0086ae5d, "480f44c8"},
+    SaveSlotBytes{0x0086b075, "4183f814"},
+    SaveSlotBytes{0x0086b089, "480f44c8"},
+    SaveSlotBytes{0x0086b0a3, "480f44c8"},
+    SaveSlotBytes{0x0086b1bf, "4183f814"},
+    SaveSlotBytes{0x0086b1c3, "480f44c8"},
+    SaveSlotBytes{0x0086bb3a, "4183f814"},
+    SaveSlotBytes{0x0086bb5c, "480f44c8"},
+    SaveSlotBytes{0x0086bb79, "833d5049470114"},
+    SaveSlotBytes{0x0086bbaa, "7405"},
+    SaveSlotBytes{0x0086c045, "4183f814"},
+    SaveSlotBytes{0x0086c049, "480f44c8"},
+    SaveSlotBytes{0x0086c05a, "833d6f44470114"},
+    SaveSlotBytes{0x0086c08b, "7405"},
+    SaveSlotBytes{0x0086c3df, "4183f814"},
+    SaveSlotBytes{0x0086c3e3, "480f44c8"},
+    SaveSlotBytes{0x0086c3f6, "833dd340470114"},
+    SaveSlotBytes{0x0086c427, "7405"},
+    SaveSlotBytes{0x0095d172, "83fb14"},
+    SaveSlotBytes{0x0095d17e, "7406"},
+    // The search behind each list of saves (FUN_0086a750) walks the names it set, not every name
+    // it found, which runs past a list that holds fewer names than there are saves.
+    SaveSlotBytes{0x0086a811, "448b742434"},
+    SaveSlotBytes{0x0086a85c, "ff4c2434"},
+    SaveSlotBytes{0x0086a869, "8b4c2434"},
+};
+// The save list (FUN_008688f0) takes room for a name for each slot below the bound it passes to
+// its search, and the save list's walk to a free slot (FUN_00869490) offers a new save to the
+// slot NewSaveLimit holds, one byte compared as a signed one.
+constexpr u64 SaveListBytes = 0x00868910;
+constexpr u64 SaveListBoundPassed = 0x0086894b;
+constexpr u32 SaveNameBytes = 0x20;
+static_assert(LastSaveSlot <= 0x7f);
+
+// Queues the patches that give the Game Data saves past the 19th their slots. SaveSlots hooks the
+// save list's search to list the held slots, which the walk to a free slot then passes.
+void QueueSaveSlots() {
+    for (const SaveSlotBytes& patch : SaveSlotPatches) {
+        QueueBytes(patch.address, std::string(patch.bytes));
+    }
+    QueueBytes(SaveListBytes, "b9" + WordBytes(SaveListBound * SaveNameBytes));
+    QueueBytes(SaveListBoundPassed, "be" + WordBytes(SaveListBound));
+    QueueBytes(NewSaveLimit, fmt::format("{:02x}", LastSaveSlot));
+}
+
 // Queues the patches that fit the photo to the largest square of the scene the stretched window
 // holds: the window's height at wider aspects, its width at narrower ones. 16:9 keeps the game's.
 void QueuePhotoSquare(float aspect) {
@@ -637,6 +692,7 @@ void ApplySettings() {
     QueueBytes(SlideKickPower, std::string(CallSkipped));
     QueuePhotoSquare(AspectRatio());
     QueuePhotoAlbum();
+    QueueSaveSlots();
 }
 
 float AspectRatio() {

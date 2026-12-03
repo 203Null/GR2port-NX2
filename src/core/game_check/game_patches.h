@@ -90,6 +90,18 @@ inline constexpr std::string_view GnfCheckPatch = "30 fps Crash fix (GNF readine
 inline constexpr std::string_view EpisodeSelectPatch = "Episode Select (All Complete)";
 inline constexpr std::string_view DebugPrintPatch = "Print+DebugPrint Fixes";
 
+/// The game keeps the auto save in slot 0 and its Game Data saves in slots 1 to 19. Slot 20 holds
+/// its settings save and 21 asks for its newest save, so the Game Data saves past the 19th take
+/// slots FirstExtraSaveSlot to LastSaveSlot: 99 Game Data saves in all.
+inline constexpr std::array<u32, 2> HeldSaveSlots{20, 21};
+inline constexpr u32 FirstExtraSaveSlot = 22;
+inline constexpr u32 LastSaveSlot = 101;
+/// The save list's search lists the saves in the slots below this.
+inline constexpr u32 SaveListBound = LastSaveSlot + 1;
+/// The byte that holds the last slot the save list offers a new save in, and the game's own.
+inline constexpr u64 NewSaveLimit = 0x0086979f;
+inline constexpr u8 GameNewSaveLimit = 19;
+
 struct Extra {
     std::string name;
     /// The patch file's own flag.

@@ -55,6 +55,7 @@
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/player_control.h"
 #include "graphics/gr2port/renderer.h"
+#include "graphics/gr2port/save_slots.h"
 #include "graphics/gr2port/screen_shake.h"
 #include "graphics/gr2port/screenshot.h"
 #include "graphics/gr2port/script_timers.h"
@@ -228,6 +229,7 @@ void Install(VAddr module_base) {
     SpecialCameras::Install(module_base, c, StubAreaSize);
     LowEnergyAlert::Install(module_base, c, StubAreaSize);
     PhotoTilt::Install(module_base, c, StubAreaSize);
+    SaveSlots::Install(module_base, c, StubAreaSize);
     if (GamePatches::FitsUi()) {
         MarkerFit::Install(module_base, c, StubAreaSize);
     }
