@@ -327,6 +327,9 @@ constexpr u32 HalfDownsample = 0;
 constexpr u32 HalfComposite = 1;
 Pipeline g_half_downsample;
 Pipeline g_half_composite;
+// As g_half_composite, as the first draw of a rendering of the draws at full size, whose depth it
+// leaves alone.
+Pipeline g_half_composite_in_draws;
 vk::DescriptorSetLayout g_half_layout;
 vk::DescriptorPool g_half_pool;
 // As g_draw_set, with the half depth; and the scene's depth and the half colour for the passes.
@@ -553,6 +556,15 @@ void Build() {
                                         .push_constant_bytes = sizeof(u32),
                                         .set_layouts = half_sets,
                                     });
+        batch.Add(g_half_composite_in_draws, {
+                                                 .vertex = FULLSCREEN_VERT,
+                                                 .fragment = PARTICLE_HALF_FRAG,
+                                                 .color = g_scene_format,
+                                                 .depth = g_depth_format,
+                                                 .blend = &Composite,
+                                                 .push_constant_bytes = sizeof(u32),
+                                                 .set_layouts = half_sets,
+                                             });
     }
     for (u32 program = 0; program < SelfTranslucentPrograms; program++) {
         for (u32 tested = 0; tested < 2; tested++) {
@@ -1366,12 +1378,10 @@ void BeginHalf(vk::CommandBuffer cmd, vk::Extent2D extent) {
     cmd.bindIndexBuffer(Meshes::IndexBuffer(), 0, vk::IndexType::eUint16, dl);
 }
 
-// Outside rendering, after the half target's rendering: blends the target over the scene.
-void CompositeHalf(vk::CommandBuffer cmd, vk::ImageView scene, vk::Extent2D extent) {
-    const auto& dl = g_device->dispatch;
-    constexpr auto Output = vk::PipelineStageFlagBits2::eColorAttachmentOutput;
-    const vk::ImageMemoryBarrier2 to_read{
-        .srcStageMask = Output,
+// The half target, written by its draws, sampled by the composite.
+vk::ImageMemoryBarrier2 HalfColorToRead() {
+    return {
+        .srcStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
         .srcAccessMask = vk::AccessFlagBits2::eColorAttachmentWrite,
         .dstStageMask = vk::PipelineStageFlagBits2::eFragmentShader,
         .dstAccessMask = vk::AccessFlagBits2::eShaderSampledRead,
@@ -1380,6 +1390,13 @@ void CompositeHalf(vk::CommandBuffer cmd, vk::ImageView scene, vk::Extent2D exte
         .image = g_half_color.image,
         .subresourceRange = ColorRange,
     };
+}
+
+// Outside rendering, after the half target's rendering: blends the target over the scene.
+void CompositeHalf(vk::CommandBuffer cmd, vk::ImageView scene, vk::Extent2D extent) {
+    const auto& dl = g_device->dispatch;
+    constexpr auto Output = vk::PipelineStageFlagBits2::eColorAttachmentOutput;
+    const vk::ImageMemoryBarrier2 to_read = HalfColorToRead();
     const vk::MemoryBarrier2 colors{
         .srcStageMask = Output,
         .srcAccessMask = vk::AccessFlagBits2::eColorAttachmentWrite,
@@ -2066,8 +2083,13 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
             BeginHalf(cmd, extent);
             bound = ~0u;
         }
+        // The half target's composite is the first draw of the rendering at full size after it.
+        const bool composite = !to_half && half_begun;
+        if (composite) {
+            cmd.endRendering(dl);
+            half_begun = false;
+        }
         if (!to_half) {
-            composite_half();
             half_depth_stale = half_depth_stale || depth_write;
         }
         if (!to_half && !begun) {
@@ -2079,7 +2101,12 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
                 .dstAccessMask = vk::AccessFlagBits2::eColorAttachmentRead |
                                  vk::AccessFlagBits2::eColorAttachmentWrite,
             };
-            cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &colors}, dl);
+            const vk::ImageMemoryBarrier2 to_read = HalfColorToRead();
+            cmd.pipelineBarrier2({.memoryBarrierCount = 1,
+                                  .pMemoryBarriers = &colors,
+                                  .imageMemoryBarrierCount = composite ? 1u : 0u,
+                                  .pImageMemoryBarriers = &to_read},
+                                 dl);
             const vk::RenderingAttachmentInfo color{
                 .imageView = scene,
                 .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
@@ -2100,6 +2127,11 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
                                 .pColorAttachments = &color,
                                 .pDepthAttachment = &depth_attachment},
                                dl);
+            if (composite) {
+                DrawHalfPass(cmd, g_half_composite_in_draws, g_composite_set, HalfComposite,
+                             extent);
+                bound = ~0u;
+            }
             // A negative height keeps the game's y-up clip space.
             const vk::Viewport viewport = Upscaler::SceneViewport(extent);
             cmd.setViewport(0, viewport, dl);
