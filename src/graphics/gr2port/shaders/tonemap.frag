@@ -8,10 +8,18 @@
 
 layout(set = 0, binding = 0) uniform sampler2D scene;
 layout(set = 0, binding = 1) uniform sampler2D bloom;
+#ifdef COMPOSITE
+// Texel i holds i in each channel, read through sRGB as the composite reads the picture.
+layout(set = 0, binding = 2) uniform sampler2D decode;
+#endif
 
 layout(push_constant) uniform Constants {
     Grade grade;
     Meter meter;
+#if defined(COMPOSITE) && defined(SPEEDUPS)
+    // composite.frag's: each channel's knots with the first and the last repeated.
+    float curve_knots[3][9];
+#endif
 };
 
 layout(location = 0) in vec2 position;
@@ -35,6 +43,17 @@ float Half(float x) {
 }
 #endif
 
+#ifdef COMPOSITE
+#include "composite.glsl"
+
+// A channel of the picture as the composite reads it: its encoding stored in 8 bits, then read
+// through sRGB.
+float Read(float encoded) {
+    const float stored = floor(clamp(encoded, 0.0, 1.0) * 255.0 + 0.5);
+    return texture(decode, vec2((stored + 0.5) / 256.0, 0.5)).r;
+}
+#endif
+
 // The game's Tonemap program: a filmic curve scaled so a white of 11.2 maps to 1, then the bloom.
 // Alpha holds the luma that the antialias program reads.
 void main() {
@@ -45,7 +64,12 @@ void main() {
     if (grade.bloom_strength.w != 0.0) {
         toned += grade.bloom_strength.rgb * texture(bloom, texcoord).rgb;
     }
-#ifdef ENCODE
+#if defined(COMPOSITE)
+    // The composite of the picture that ENCODE writes, at this pixel.
+    const vec3 picture = vec3(Read(Encode(Half(toned.r))), Read(Encode(Half(toned.g))),
+                              Read(Encode(Half(toned.b))));
+    color = vec4(Composite(picture), 1.0);
+#elif defined(ENCODE)
     // The picture as antialias_off.comp encodes it from the toned scene's image.
     color = vec4(Encode(Half(toned.r)), Encode(Half(toned.g)), Encode(Half(toned.b)),
                  Half(dot(toned, vec3(0.299, 0.587, 0.114))));

@@ -26,6 +26,8 @@
 #include "graphics/gr2port/shaders/fullscreen_vert.h"
 #include "graphics/gr2port/shaders/luminance_comp.h"
 #include "graphics/gr2port/shaders/sky_frag.h"
+#include "graphics/gr2port/shaders/tonemap_composite_frag.h"
+#include "graphics/gr2port/shaders/tonemap_composite_speedups_frag.h"
 #include "graphics/gr2port/shaders/tonemap_encode_frag.h"
 #include "graphics/gr2port/shaders/tonemap_frag.h"
 #include "graphics/gr2port/shaders/upscale_sharpen_comp.h"
@@ -171,6 +173,8 @@ std::array<vk::DescriptorSet, AntialiasImages> g_upscaled_sets;
 vk::Extent2D g_picture_extent;
 // Each indexed by the current bloom image.
 std::array<vk::DescriptorSet, BloomImages> g_composite_sets;
+// The scene, the bloom and g_decode, for the composite that tones the scene itself.
+std::array<vk::DescriptorSet, BloomImages> g_fused_sets;
 std::array<vk::DescriptorSet, BloomImages> g_across_sets;
 std::array<vk::DescriptorSet, BloomImages> g_down_sets;
 std::array<Image, BloomImages> g_bloom;
@@ -193,6 +197,16 @@ Pipeline g_composite_hdr;
 Pipeline g_tonemap;
 // The tonemap that encodes the picture itself (tonemap.frag's ENCODE).
 Pipeline g_tonemap_encode;
+// The composite that tones the scene itself (tonemap.frag's COMPOSITE), for a frame whose
+// composite reads each pixel of the picture at its own place; such a frame writes no picture.
+Pipeline g_fused_composite;
+vk::DescriptorSetLayout g_fused_layout;
+bool g_fused = false;
+// Its reads of the picture: texel i of a picture image holds i in each channel.
+Image g_decode;
+vk::ImageView g_decode_read;
+Buffer g_decode_texels;
+bool g_decode_ready = false;
 Pipeline g_antialias;
 Pipeline g_antialias_off;
 // The encode of the upscaler's picture that also sharpens it, and its strength from 0 to 1.
@@ -233,6 +247,12 @@ bool CreateSceneSet(const Device& d) {
         {1, vk::DescriptorType::eCombinedImageSampler, 1, vk::ShaderStageFlagBits::eFragment},
     }};
     g_pair_layout = CreateSetLayout(d, pair);
+    const std::array<vk::DescriptorSetLayoutBinding, 3> fused{{
+        {0, vk::DescriptorType::eCombinedImageSampler, 1, vk::ShaderStageFlagBits::eFragment},
+        {1, vk::DescriptorType::eCombinedImageSampler, 1, vk::ShaderStageFlagBits::eFragment},
+        {2, vk::DescriptorType::eCombinedImageSampler, 1, vk::ShaderStageFlagBits::eFragment},
+    }};
+    g_fused_layout = CreateSetLayout(d, fused);
     // The toned colour, the sampler, the output, the history, the velocity and the scene.
     const std::array<vk::DescriptorSetLayoutBinding, 6> antialias{{
         {0, vk::DescriptorType::eSampledImage, 1, vk::ShaderStageFlagBits::eCompute},
@@ -245,19 +265,19 @@ bool CreateSceneSet(const Device& d) {
     g_antialias_layout = CreateSetLayout(d, antialias);
     // The antialias sets twice: the game's antialiasing's and the upscaler's encode.
     const std::array<vk::DescriptorPoolSize, 4> sizes{{
-        {vk::DescriptorType::eCombinedImageSampler, 2 * Sets},
+        {vk::DescriptorType::eCombinedImageSampler, 2 * Sets + 3 * BloomImages},
         {vk::DescriptorType::eSampledImage, 2 * 4 * AntialiasImages},
         {vk::DescriptorType::eSampler, 2 * AntialiasImages},
         {vk::DescriptorType::eStorageImage, 2 * AntialiasImages},
     }};
     g_pool = d.device
-                 .createDescriptorPool({.maxSets = Sets + 2 * AntialiasImages,
+                 .createDescriptorPool({.maxSets = Sets + BloomImages + 2 * AntialiasImages,
                                         .poolSizeCount = static_cast<u32>(sizes.size()),
                                         .pPoolSizes = sizes.data()},
                                        nullptr, dl)
                  .value;
     if (!g_scene_sampler || !g_depth_sampler || !g_scene_layout || !g_pair_layout ||
-        !g_antialias_layout || !g_pool) {
+        !g_fused_layout || !g_antialias_layout || !g_pool) {
         return false;
     }
     std::array<vk::DescriptorSetLayout, Sets> layouts;
@@ -290,6 +310,17 @@ bool CreateSceneSet(const Device& d) {
         g_antialias_sets[i] = antialias_sets[i];
         g_upscaled_sets[i] = antialias_sets[AntialiasImages + i];
     }
+    std::array<vk::DescriptorSetLayout, BloomImages> fused_layouts;
+    fused_layouts.fill(g_fused_layout);
+    const auto [fused_result, fused_sets] =
+        d.device.allocateDescriptorSets({.descriptorPool = g_pool,
+                                         .descriptorSetCount = BloomImages,
+                                         .pSetLayouts = fused_layouts.data()},
+                                        dl);
+    if (fused_result != vk::Result::eSuccess) {
+        return false;
+    }
+    std::copy(fused_sets.begin(), fused_sets.end(), g_fused_sets.begin());
     return true;
 }
 
@@ -394,6 +425,38 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format) {
         return false;
     }
     std::memset(g_meter_read.mapped, 0, sizeof(MeterState));
+    // Made as the picture images are, so that it reads through sRGB as they do.
+    g_decode = memory.CreateImage(
+        AntialiasFormat, {256, 1},
+        vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferDst,
+        vk::ImageAspectFlagBits::eColor, 1, 1, vk::ImageCreateFlagBits::eMutableFormat,
+        Settings::Speedups() ? std::span<const vk::Format>{AntialiasViewFormats}
+                             : std::span<const vk::Format>{});
+    g_decode_texels = memory.CreateBuffer(256 * sizeof(u32), vk::BufferUsageFlagBits::eTransferSrc,
+                                          Placement::Upload);
+    if (!g_decode.image || g_decode_texels.mapped == nullptr) {
+        return false;
+    }
+    for (u32 i = 0; i < 256; i++) {
+        const u32 texel = i | i << 8 | i << 16 | 0xff000000u;
+        std::memcpy(static_cast<u8*>(g_decode_texels.mapped) + i * sizeof(u32), &texel,
+                    sizeof(texel));
+    }
+    const vk::ImageViewUsageCreateInfo decode_usage{.usage = vk::ImageUsageFlagBits::eSampled};
+    g_decode_read = device.device
+                        .createImageView(
+                            {
+                                .pNext = &decode_usage,
+                                .image = g_decode.image,
+                                .viewType = vk::ImageViewType::e2D,
+                                .format = AntialiasReadFormat,
+                                .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
+                            },
+                            nullptr, device.dispatch)
+                        .value;
+    if (!g_decode_read) {
+        return false;
+    }
     const std::array texture_set{Textures::SetLayout()};
     const std::array scene_set{g_scene_layout};
     g_sky = CreateGraphicsPipeline(device, {
@@ -660,6 +723,18 @@ bool Resize(vk::Extent2D extent, vk::Extent2D output, vk::Format picture_format,
         const vk::ImageView last = g_bloom[(i + 2) % BloomImages].view;
         WritePair(g_composite_sets[i], g_scene.view, g_scene_sampler, Read, current,
                   g_scene_sampler, Read);
+        WritePair(g_fused_sets[i], g_scene.view, g_scene_sampler, Read, current, g_scene_sampler,
+                  Read);
+        const vk::DescriptorImageInfo decode_info{
+            .sampler = g_scene_sampler, .imageView = g_decode_read, .imageLayout = Read};
+        const vk::WriteDescriptorSet decode_write{
+            .dstSet = g_fused_sets[i],
+            .dstBinding = 2,
+            .descriptorCount = 1,
+            .descriptorType = vk::DescriptorType::eCombinedImageSampler,
+            .pImageInfo = &decode_info,
+        };
+        g_device->device.updateDescriptorSets(decode_write, {}, dl);
         WritePair(g_across_sets[i], current, g_scene_sampler, Read, last, g_scene_sampler, Read);
         WritePair(g_down_sets[i], next, g_scene_sampler, Read, last, g_scene_sampler, Read);
     }
@@ -679,6 +754,18 @@ bool Resize(vk::Extent2D extent, vk::Extent2D output, vk::Format picture_format,
                                                   .push_constant_bytes = composite_push_bytes,
                                                   .set_layouts = scene_set,
                                               });
+        DestroyPipeline(*g_device, g_fused_composite);
+        const std::array fused_set{g_fused_layout};
+        g_fused_composite = CreateGraphicsPipeline(
+            *g_device, {
+                           .vertex = FULLSCREEN_VERT,
+                           .fragment = Settings::Speedups()
+                                           ? std::span<const u32>{TONEMAP_COMPOSITE_SPEEDUPS_FRAG}
+                                           : std::span<const u32>{TONEMAP_COMPOSITE_FRAG},
+                           .color = picture_format,
+                           .push_constant_bytes = composite_push_bytes,
+                           .set_layouts = fused_set,
+                       });
         DestroyPipeline(*g_device, g_composite_hdr);
         const std::array hdr_colors{picture_format, Ui::GainFormat};
         g_composite_hdr =
@@ -691,7 +778,7 @@ bool Resize(vk::Extent2D extent, vk::Extent2D output, vk::Format picture_format,
                                               });
         g_picture_format = picture_format;
     }
-    return g_composite.pipeline && g_composite_hdr.pipeline;
+    return g_composite.pipeline && g_fused_composite.pipeline && g_composite_hdr.pipeline;
 }
 
 vk::Image SceneImage() {
@@ -909,11 +996,33 @@ void RecordBloom(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_
     g_bloom_ran = true;
 }
 
-void RecordAntialias(vk::CommandBuffer cmd, u64 packet_address, bool hdr) {
+void RecordAntialias(vk::CommandBuffer cmd, u64 packet_address, const u8* packet, bool hdr,
+                     vk::Extent2D world) {
     const auto& dl = g_device->dispatch;
     constexpr auto Compute = vk::PipelineStageFlagBits2::eComputeShader;
     constexpr auto Fragment = vk::PipelineStageFlagBits2::eFragmentShader;
     constexpr auto Read = vk::AccessFlagBits2::eShaderSampledRead;
+    if (!g_decode_ready) {
+        g_decode_ready = true;
+        ImageBarrier(*g_device, cmd, g_decode.image, vk::ImageLayout::eUndefined,
+                     vk::ImageLayout::eTransferDstOptimal, vk::PipelineStageFlagBits2::eNone,
+                     vk::AccessFlagBits2::eNone, vk::PipelineStageFlagBits2::eCopy,
+                     vk::AccessFlagBits2::eTransferWrite);
+        cmd.copyBufferToImage(g_decode_texels.buffer, g_decode.image,
+                              vk::ImageLayout::eTransferDstOptimal,
+                              vk::BufferImageCopy{
+                                  .imageSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
+                                  .imageExtent = {256, 1, 1},
+                              },
+                              dl);
+        ImageBarrier(*g_device, cmd, g_decode.image, vk::ImageLayout::eTransferDstOptimal,
+                     vk::ImageLayout::eShaderReadOnlyOptimal, vk::PipelineStageFlagBits2::eCopy,
+                     vk::AccessFlagBits2::eTransferWrite, Fragment, Read);
+    }
+    // The last frame's fused composite wrote no picture for the antialiasing's history.
+    if (g_antialias_enabled && g_fused) {
+        g_antialiased_cleared = false;
+    }
     if (!g_antialiased_cleared) {
         g_antialiased_cleared = true;
         const vk::ImageSubresourceRange range{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
@@ -940,6 +1049,16 @@ void RecordAntialias(vk::CommandBuffer cmd, u64 packet_address, bool hdr) {
     // round otherwise.
     const bool encoded = !hdr && !Upscaler::Active() && !g_antialias_enabled &&
                          g_device->driver_id == vk::DriverId::eMesaTurnip;
+    // Where the composite reads each pixel of the picture at its own place, without the lens and
+    // at the picture's size, it tones the scene itself, which spares writing and reading back the
+    // picture. It matches a composite that fetches each texel of the picture (0 of 157 million
+    // pixels differ); the bilinear read blends a 256th of a neighbour into about 1% of them.
+    Scene::Grade grade;
+    std::memcpy(&grade, packet + Scene::GradeOffset, sizeof(grade));
+    g_fused = encoded && grade.distorted == 0 && world == g_picture_extent;
+    if (g_fused) {
+        return;
+    }
     if (!encoded) {
         FullscreenPass(cmd, g_toned, g_tonemap, g_composite_sets[g_bloom_image], &tonemap,
                        sizeof(tonemap), Compute);
@@ -1011,10 +1130,11 @@ void RecordComposite(vk::CommandBuffer cmd, u64 packet_address, const u8* packet
         .peak = peak,
     };
     const bool hdr = peak > 0.0f;
-    const Pipeline& pipeline = hdr ? g_composite_hdr : g_composite;
+    const Pipeline& pipeline = hdr ? g_composite_hdr : g_fused ? g_fused_composite : g_composite;
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline.pipeline, dl);
-    cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline.layout, 0,
-                           g_picture_sets[g_antialiased_image], {}, dl);
+    cmd.bindDescriptorSets(
+        vk::PipelineBindPoint::eGraphics, pipeline.layout, 0,
+        g_fused ? g_fused_sets[g_bloom_image] : g_picture_sets[g_antialiased_image], {}, dl);
     cmd.setViewport(0, viewport, dl);
     cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);
     if (!hdr && Settings::Speedups()) {

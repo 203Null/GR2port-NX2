@@ -71,8 +71,10 @@ void RecordBloom(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_
 
 /// Outside rendering, with the scene's colour readable, after the bloom: tonemaps the scene and
 /// runs the game's antialias program on the result. If hdr is true, the HDR Composite may read the
-/// toned scene, which is then kept.
-void RecordAntialias(vk::CommandBuffer cmd, u64 packet_address, bool hdr);
+/// toned scene, which is then kept. packet holds the bytes at packet_address. world is the size of
+/// the composite's target; a composite that fills a picture-sized target may tone the scene itself.
+void RecordAntialias(vk::CommandBuffer cmd, u64 packet_address, const u8* packet, bool hdr,
+                     vk::Extent2D world);
 
 /// Inside the picture's rendering, after RecordAntialias: draws the picture, which fills extent.
 /// packet holds the bytes at packet_address, whose curve knots the experimental speedups push.
