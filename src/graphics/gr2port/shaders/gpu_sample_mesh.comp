@@ -1,19 +1,19 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's sample mesh compute program 0x1c35394, one thread for a mesh that places particles on
-// itself: when the effect object and its description sample a mesh, each particle the object
-// places this frame takes a vertex of the mesh, picked in turn or by a hash of the particle, and
-// moves by the vertex's position, scaled and turned by the mesh's matrix and the object's
-// rotation; in mode 3 the vertex's normal, turned the same way, adds to its velocity. The object's
-// count of particles to place goes back to 0. Words whose names the game does not give are named
-// by what this program does with them.
+// The game's sample mesh compute program 0x1c35394, a workgroup for a mesh that places particles
+// on itself, whose threads share the particles: when the effect object and its description sample
+// a mesh, each particle the object places this frame takes a vertex of the mesh, picked in turn or
+// by a hash of the particle, and moves by the vertex's position, scaled and turned by the mesh's
+// matrix and the object's rotation; in mode 3 the vertex's normal, turned the same way, adds to
+// its velocity. The object's count of particles to place goes back to 0. Words whose names the
+// game does not give are named by what this program does with them.
 #version 460
 #extension GL_EXT_buffer_reference : require
 #extension GL_GOOGLE_include_directive : require
 #include "address.glsl"
 
-layout(local_size_x = 1) in;
+layout(local_size_x = 256) in;
 
 #include "gpu_sample.glsl"
 
@@ -75,63 +75,76 @@ void main() {
     const float duration = Float(emitter_out_address, object, 128u, ObjectDuration);
     const float inverse_duration = 1.0 / duration;
     const uint first = Word(emitter_out_address, object, 128u, ObjectFirst);
-    uint cursor = Word(emitter_out_address, object, 128u, ObjectCursor);
+    const uint cursor_start = Word(emitter_out_address, object, 128u, ObjectCursor);
 
-    // A count past the pool is cut at its size, which keeps the loop short on bad data.
-    for (uint i = 0u; i < min(count, ParticleCount); i++) {
-        // Without the description's fixed word, the scale goes from its start to its end over the
-        // placing's duration, back from the time it ends, and the object's rotation turns it.
-        float scale = 1.0;
-        vec4 rotation = vec4(0.0, 0.0, 0.0, 1.0);
-        if (!unturned) {
-            float time = 0.0;
-            if (duration != 0.0) {
-                time = fma(-float(i), inverse_duration,
-                           Float(emitter_out_address, object, 128u, ObjectEnd));
+    // A count past the pool is cut at its size, which keeps the loop short on bad data. The
+    // particles placed in turn from the cursor wrap at the pool's size: a placing past the pool
+    // comes round to a particle again, which the same thread then places once more, in order.
+    const uint placings = min(count, ParticleCount);
+    const uint round_length = pool == 0u ? placings : min(pool, placings);
+    const uint second = GameRemainder(cursor_start + 1u, pool);
+    for (uint start = gl_LocalInvocationIndex; start < round_length; start += gl_WorkGroupSize.x) {
+        for (uint i = start; i < placings; i += round_length) {
+            const uint cursor = i == 0u ? cursor_start : GameRemainder(second + (i - 1u), pool);
+            // Without the description's fixed word, the scale goes from its start to its end over
+            // the placing's duration, back from the time it ends, and the object's rotation turns
+            // it.
+            float scale = 1.0;
+            vec4 rotation = vec4(0.0, 0.0, 0.0, 1.0);
+            if (!unturned) {
+                float time = 0.0;
+                if (duration != 0.0) {
+                    time = fma(-float(i), inverse_duration,
+                               Float(emitter_out_address, object, 128u, ObjectEnd));
+                }
+                scale = time * scale_range + scale_start;
+                rotation = vec4(Vector(emitter_out_address, object, 128u, ObjectRotation),
+                                Float(emitter_out_address, object, 128u, ObjectRotation + 12u));
             }
-            scale = time * scale_range + scale_start;
-            rotation = vec4(Vector(emitter_out_address, object, 128u, ObjectRotation),
-                            Float(emitter_out_address, object, 128u, ObjectRotation + 12u));
-        }
-        const uint particle = first + cursor;
-        // The program multiplies by the reciprocals, which spirv-opt would otherwise fold into
-        // divisions that round apart.
-        precise float along;
-        if (in_turn) {
-            along = float(cursor) * inverse_divisor;
-        } else {
-            const uint seed = 0xc6395u ^ Word(particle_out_address, particle, 64u, ParticleSeed);
-            along = uintBitsToFloat(0x3ec01c14u) *
-                    (uintBitsToFloat(0x402a91b9u) *
-                     fract(abs(uintBitsToFloat(0x3ac01c14u) * float(seed))));
-        }
-        const uint vertex_index = GameUint(last_vertex * along);
-        // A vertex past the mesh reads 0, as the game's buffer load past it gives.
-        const bool inside = vertex_index < constants.words[SampleVertices];
-        const uint offset = constants.words[SampleStride] *
-                            min(vertex_index, constants.words[SampleVertices] - 1u);
-        cursor = GameRemainder(cursor + 1u, pool);
+            const uint particle = first + cursor;
+            // The program multiplies by the reciprocals, which spirv-opt would otherwise fold into
+            // divisions that round apart.
+            precise float along;
+            if (in_turn) {
+                along = float(cursor) * inverse_divisor;
+            } else {
+                const uint seed =
+                    0xc6395u ^ Word(particle_out_address, particle, 64u, ParticleSeed);
+                along = uintBitsToFloat(0x3ec01c14u) *
+                        (uintBitsToFloat(0x402a91b9u) *
+                         fract(abs(uintBitsToFloat(0x3ac01c14u) * float(seed))));
+            }
+            const uint vertex_index = GameUint(last_vertex * along);
+            // A vertex past the mesh reads 0, as the game's buffer load past it gives.
+            const bool inside = vertex_index < constants.words[SampleVertices];
+            const uint offset = constants.words[SampleStride] *
+                                min(vertex_index, constants.words[SampleVertices] - 1u);
 
-        if (constants.words[SampleMode] == ModeNormals) {
-            const uint packed = vertices.words[(constants.words[SampleNormal] + offset) >> 2];
-            const vec3 normal = normal_scale * VertexNormal(inside ? packed : 0u);
-            const vec3 world = vec3(MatrixDirectionRow(constants, 0u, normal),
-                                    MatrixDirectionRow(constants, 1u, normal),
-                                    MatrixDirectionRow(constants, 2u, normal));
-            const vec3 velocity = Vector(particle_out_address, particle, 64u, ParticleVelocity);
-            SetVector(particle_out_address, particle, 64u, ParticleVelocity,
-                      fma(Turned(rotation, world), vec3(scale), velocity));
+            if (constants.words[SampleMode] == ModeNormals) {
+                const uint packed = vertices.words[(constants.words[SampleNormal] + offset) >> 2];
+                const vec3 normal = normal_scale * VertexNormal(inside ? packed : 0u);
+                const vec3 world = vec3(MatrixDirectionRow(constants, 0u, normal),
+                                        MatrixDirectionRow(constants, 1u, normal),
+                                        MatrixDirectionRow(constants, 2u, normal));
+                const vec3 velocity = Vector(particle_out_address, particle, 64u, ParticleVelocity);
+                SetVector(particle_out_address, particle, 64u, ParticleVelocity,
+                          fma(Turned(rotation, world), vec3(scale), velocity));
+            }
+            const uint at = (constants.words[SamplePosition] + offset) >> 2;
+            const uvec3 words =
+                uvec3(vertices.words[at], vertices.words[at + 1u], vertices.words[at + 2u]);
+            const vec3 vertex = uintBitsToFloat(inside ? words : uvec3(0u));
+            const vec3 world = vec3(ScaledPointRow(constants, 0u, position_scale, vertex),
+                                    ScaledPointRow(constants, 1u, position_scale, vertex),
+                                    ScaledPointRow(constants, 2u, position_scale, vertex));
+            const vec3 position = Vector(particle_out_address, particle, 64u, ParticlePosition);
+            SetVector(particle_out_address, particle, 64u, ParticlePosition,
+                      fma(vec3(scale), Turned(rotation, world), position));
         }
-        const uint at = (constants.words[SamplePosition] + offset) >> 2;
-        const uvec3 words =
-            uvec3(vertices.words[at], vertices.words[at + 1u], vertices.words[at + 2u]);
-        const vec3 vertex = uintBitsToFloat(inside ? words : uvec3(0u));
-        const vec3 world = vec3(ScaledPointRow(constants, 0u, position_scale, vertex),
-                                ScaledPointRow(constants, 1u, position_scale, vertex),
-                                ScaledPointRow(constants, 2u, position_scale, vertex));
-        const vec3 position = Vector(particle_out_address, particle, 64u, ParticlePosition);
-        SetVector(particle_out_address, particle, 64u, ParticlePosition,
-                  fma(vec3(scale), Turned(rotation, world), position));
     }
-    Words(emitter_out_address).words[(object * 128u + ObjectCount) >> 2] = 0u;
+    // Once every thread has read the count, it goes back to 0.
+    barrier();
+    if (gl_LocalInvocationIndex == 0u) {
+        Words(emitter_out_address).words[(object * 128u + ObjectCount) >> 2] = 0u;
+    }
 }
