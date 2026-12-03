@@ -26,6 +26,7 @@
 #include "graphics/gr2port/shaders/fullscreen_vert.h"
 #include "graphics/gr2port/shaders/luminance_comp.h"
 #include "graphics/gr2port/shaders/sky_frag.h"
+#include "graphics/gr2port/shaders/tonemap_encode_frag.h"
 #include "graphics/gr2port/shaders/tonemap_frag.h"
 #include "graphics/gr2port/shaders/upscale_sharpen_comp.h"
 #include "graphics/gr2port/shaders/vision_frag.h"
@@ -190,6 +191,8 @@ Pipeline g_composite;
 // Composite for an HDR window, which also draws into the gain image.
 Pipeline g_composite_hdr;
 Pipeline g_tonemap;
+// The tonemap that encodes the picture itself (tonemap.frag's ENCODE).
+Pipeline g_tonemap_encode;
 Pipeline g_antialias;
 Pipeline g_antialias_off;
 // The encode of the upscaler's picture that also sharpens it, and its strength from 0 to 1.
@@ -427,6 +430,14 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format) {
                                                    .push_constant_bytes = sizeof(CompositePush),
                                                    .set_layouts = pair_set,
                                                });
+    g_tonemap_encode =
+        CreateGraphicsPipeline(device, {
+                                           .vertex = FULLSCREEN_VERT,
+                                           .fragment = TONEMAP_ENCODE_FRAG,
+                                           .color = AntialiasFormat,
+                                           .push_constant_bytes = sizeof(CompositePush),
+                                           .set_layouts = pair_set,
+                                       });
     g_depth_format = depth_format;
     g_glow_depth_copy = CreateGraphicsPipeline(device, {
                                                            .vertex = FULLSCREEN_VERT,
@@ -463,9 +474,9 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format) {
     g_antialias_constants = memory.CreateBuffer(
         sizeof(AntialiasConstants), vk::BufferUsageFlagBits::eStorageBuffer, Placement::Upload);
     return g_sky.pipeline && g_luminance.pipeline && g_exposure.pipeline && g_extract.pipeline &&
-           g_blur.pipeline && g_tonemap.pipeline && g_antialias.pipeline &&
-           g_antialias_off.pipeline && g_upscale_sharpen.pipeline && g_glow_depth_copy.pipeline &&
-           g_glow.pipeline && g_antialias_constants.mapped != nullptr;
+           g_blur.pipeline && g_tonemap.pipeline && g_tonemap_encode.pipeline &&
+           g_antialias.pipeline && g_antialias_off.pipeline && g_upscale_sharpen.pipeline &&
+           g_glow_depth_copy.pipeline && g_glow.pipeline && g_antialias_constants.mapped != nullptr;
 }
 
 void Choose(bool bloom, bool antialiasing, u32 sharpening) {
@@ -541,7 +552,7 @@ bool Resize(vk::Extent2D extent, vk::Extent2D output, vk::Format picture_format,
         g_antialiased[i] = g_memory->CreateImage(
             AntialiasFormat, output,
             vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eSampled |
-                vk::ImageUsageFlagBits::eTransferDst,
+                vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eColorAttachment,
             vk::ImageAspectFlagBits::eColor, 1, 1, vk::ImageCreateFlagBits::eMutableFormat,
             Settings::Speedups() ? std::span<const vk::Format>{AntialiasViewFormats}
                                  : std::span<const vk::Format>{});
@@ -898,7 +909,7 @@ void RecordBloom(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_
     g_bloom_ran = true;
 }
 
-void RecordAntialias(vk::CommandBuffer cmd, u64 packet_address) {
+void RecordAntialias(vk::CommandBuffer cmd, u64 packet_address, bool hdr) {
     const auto& dl = g_device->dispatch;
     constexpr auto Compute = vk::PipelineStageFlagBits2::eComputeShader;
     constexpr auto Fragment = vk::PipelineStageFlagBits2::eFragmentShader;
@@ -923,9 +934,24 @@ void RecordAntialias(vk::CommandBuffer cmd, u64 packet_address) {
         .grade = packet_address + Scene::GradeOffset,
         .meter = g_meter.address,
     };
-    FullscreenPass(cmd, g_toned, g_tonemap, g_composite_sets[g_bloom_image], &tonemap,
-                   sizeof(tonemap), Compute);
+    // With neither antialiasing nor an upscaler, the tonemap on Turnip encodes the picture itself,
+    // as antialias_off.comp would, which spares writing and reading back the toned scene. It
+    // rounds as an Adreno stores the toned scene (0 of 147 million pixels differ); other GPUs may
+    // round otherwise.
+    const bool encoded = !hdr && !Upscaler::Active() && !g_antialias_enabled &&
+                         g_device->driver_id == vk::DriverId::eMesaTurnip;
+    if (!encoded) {
+        FullscreenPass(cmd, g_toned, g_tonemap, g_composite_sets[g_bloom_image], &tonemap,
+                       sizeof(tonemap), Compute);
+    }
     g_antialiased_image = (g_antialiased_image + 1) % AntialiasImages;
+    if (encoded) {
+        // The picture reads the output, and the next frame reads it as its history.
+        FullscreenPass(cmd, g_antialiased[g_antialiased_image], g_tonemap_encode,
+                       g_composite_sets[g_bloom_image], &tonemap, sizeof(tonemap),
+                       Compute | Fragment);
+        return;
+    }
     const vk::Image output = g_antialiased[g_antialiased_image].image;
     // The last frame read this image as its history.
     ImageBarrier(*g_device, cmd, output, vk::ImageLayout::eUndefined, vk::ImageLayout::eGeneral,

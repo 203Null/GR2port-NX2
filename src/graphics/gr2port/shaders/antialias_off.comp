@@ -5,6 +5,7 @@
 // that program ends, for the picture to read back through sRGB. It takes the program's set.
 
 #version 460
+#extension GL_GOOGLE_include_directive : require
 
 layout(local_size_x = 8, local_size_y = 8) in;
 
@@ -12,13 +13,7 @@ layout(set = 0, binding = 0) uniform texture2D toned;
 layout(set = 0, binding = 1) uniform sampler toned_sampler;
 layout(set = 0, binding = 2, rgba8) uniform writeonly image2D picture;
 
-// The program's encoding: 12.92 x below 0.0031308, else 1.055 x^(1/2.4) - 0.055.
-float Encode(float x) {
-    const float curve = uintBitsToFloat(0x3f870a3du) *
-                            exp2(uintBitsToFloat(0x3ed55555u) * log2(max(0.0, x))) +
-                        uintBitsToFloat(0xbd6147aeu);
-    return uintBitsToFloat(0x3b4d2e1cu) > x ? uintBitsToFloat(0x414eb852u) * x : curve;
-}
+#include "picture_encode.glsl"
 
 void main() {
     const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
