@@ -417,17 +417,17 @@ void QueueFramePools() {
 
 // The game's physics world holds PhysicsBodies bodies and as many motions: one instruction of
 // its maker loads the count for both, and ends with it. Each area that shows its detailed models
-// adds its bodies to the world, and with none left the game stops at Havok's "Body buffer is
-// full". The world takes its memory from a heap of PhysicsHeapBytes, a size in eight bytes of the
-// executable. The game gives that heap its share of one block of direct memory and the rest of
-// the block to the heap it names "User Other Malloc", so a larger physics heap leaves that one
-// less.
+// or makes its props adds its bodies to the world, and with none left the game stops at Havok's
+// "Body buffer is full". The world takes its memory from a heap of PhysicsHeapBytes, a size in
+// eight bytes of the executable. The game gives that heap its share of one block of direct memory
+// and the rest of the block to the heap it names "User Other Malloc", so a larger physics heap
+// leaves that one less.
 constexpr u64 PhysicsBodyCount = 0x014e6705;
 constexpr std::string_view CountLoaded = "b9";
 constexpr u32 PhysicsBodies = 0x1c00;
 constexpr u64 PhysicsHeapSize = 0x018a9878;
 constexpr u64 PhysicsHeapBytes = 0x0a000000;
-// The megabytes more of heap that the bodies of margins four times the file's or more take.
+// The megabytes more of heap that the world of four times the game's bodies or more takes.
 constexpr u64 PhysicsHeapGrowth = 160;
 
 // Queues the patches that grow the physics world's bodies by the areas' margins at percent,
@@ -627,8 +627,10 @@ void ApplySettings() {
     if (Settings::MoreItems(graphics)) {
         QueueFramePools();
     }
-    if (margin >= Settings::FourfoldDetail) {
-        QueuePhysicsWorld(margin);
+    // A margin above the file's takes more areas and their props into the world than the game's
+    // bodies hold, so the world gets at least four times them.
+    if (margin > 100) {
+        QueuePhysicsWorld(std::max(margin, Settings::FourfoldDetail));
     }
     QueueMenuBones();
     QueueBytes(ClothRecordsCompare, "3d" + WordBytes(ClothRecords - 1));
