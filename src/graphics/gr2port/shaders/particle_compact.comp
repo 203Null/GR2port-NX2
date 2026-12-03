@@ -1,0 +1,159 @@
+// SPDX-FileCopyrightText: Copyright 2026 GR2port
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#version 460
+#extension GL_GOOGLE_include_directive : require
+
+// A workgroup to a debris draw: lists, in order, the draw's instances its programs show
+// (ParticleModel) that may land in the view, and writes its commands to draw only those. An
+// instance not shown gives every vertex the position 0, and one whose mesh lies past a side of the
+// view gives no fragment either, which makes the lists' draws the same as the game's.
+
+#define PARTICLE_PUSH_LIGHTS
+#define PARTICLE_PUSH_COMPACTION
+#define PARTICLE_COMPUTE
+#include "particle_gpu_push.glsl"
+#include "particle_gpu_vertex.glsl"
+#include "particle_gpu_model_vertex.glsl"
+uint mesh_vertex;
+#define MESH_VERTEX mesh_vertex
+#include "effect_mesh.glsl"
+
+layout(local_size_x = 64) in;
+
+// As particles.cpp's CompactJob and CompactRef: the draw, whether its programs take their
+// particles from the instance list (particle_surface_shadow.vert), its instances, where its list
+// starts in the live words, its commands and the meshes' 16-bit indices; and a command, by its
+// index in the packet's.
+struct CompactJob {
+    uint draw;
+    uint listed;
+    uint instances;
+    uint list;
+    uint first_ref;
+    uint refs;
+    Address mesh_indices;
+};
+
+struct CompactRef {
+    uint command;
+    uint index_count;
+    uint first_index;
+    uint unused;
+};
+
+layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer CompactJobs {
+    CompactJob jobs[];
+};
+
+layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer CompactRefs {
+    CompactRef refs[];
+};
+
+layout(buffer_reference, std430, buffer_reference_align = 4) writeonly buffer LiveWords {
+    uint words[];
+};
+
+layout(buffer_reference, std430, buffer_reference_align = 4) writeonly buffer CompactedCommands {
+    uint words[];
+};
+
+shared uint scan[64];
+shared vec3 lows[64];
+shared vec3 highs[64];
+
+// Whether some of an instance's mesh, in its box from low to high, may land in the view: not when
+// the eight corners, which the particle's scale, turns and place take as they take every point of
+// the mesh, all lie past the same side, with 2% to spare for the viewport's jitter.
+bool InView(uint particle, uint instance, vec3 low, vec3 high) {
+    bvec4 past = bvec4(true);
+    for (uint corner = 0u; corner < 8u; corner++) {
+        const vec3 p = vec3((corner & 1u) != 0u ? high.x : low.x,
+                            (corner & 2u) != 0u ? high.y : low.y,
+                            (corner & 4u) != 0u ? high.z : low.z);
+        const vec4 clip = ModelClip(ParticleModel(particle, instance, p));
+        const float w = 1.02 * clip.w;
+        past = bvec4(past.x && clip.x > w, past.y && clip.x < -w, past.z && clip.y > w,
+                     past.w && clip.y < -w);
+    }
+    return !any(past);
+}
+
+void main() {
+    const CompactJob job = CompactJobs(compaction_jobs_address).jobs[gl_WorkGroupID.x];
+    draw_index = job.draw;
+    const uint lane = gl_LocalInvocationID.x;
+    // As the programs: a draw without a mesh shows nothing.
+    EffectMesh mesh = EffectMesh(AddressAt(draws_address, draw_index, ParticleDrawBytes, 384u));
+    const bool has_mesh = !IsNull(mesh.vertices);
+    // The refs follow the jobs, a job a workgroup.
+    CompactRefs refs = CompactRefs(AddressAt(compaction_jobs_address, gl_NumWorkGroups.x * 32u));
+    // The box of the mesh points the draw's commands take.
+    vec3 low = vec3(uintBitsToFloat(0x7f7fffffu));
+    vec3 high = -low;
+    for (uint r = 0u; has_mesh && r < job.refs; r++) {
+        const CompactRef ref = refs.refs[job.first_ref + r];
+        for (uint k = lane; k < ref.index_count; k += 64u) {
+            const uint at = ref.first_index + k;
+            const uint pair = RecordWords(job.mesh_indices).words[at >> 1];
+            mesh_vertex = pair >> ((at & 1u) * 16u) & 0xffffu;
+            const vec3 point = MeshPosition(mesh);
+            low = min(low, point);
+            high = max(high, point);
+        }
+    }
+    lows[lane] = low;
+    highs[lane] = high;
+    barrier();
+    for (uint half_lanes = 32u; half_lanes > 0u; half_lanes >>= 1u) {
+        if (lane < half_lanes) {
+            lows[lane] = min(lows[lane], lows[lane + half_lanes]);
+            highs[lane] = max(highs[lane], highs[lane + half_lanes]);
+        }
+        barrier();
+    }
+    low = lows[0];
+    high = highs[0];
+    LiveWords live = LiveWords(live_instances_address);
+    uint shown_count = 0u;
+    for (uint first = 0u; has_mesh && first < job.instances; first += 64u) {
+        const uint instance = first + lane;
+        bool shown = false;
+        if (instance < job.instances) {
+            uint particle = DrawWords().words[80] + instance;
+            if (job.listed != 0u && DrawFloat(75u) >= uintBitsToFloat(0x3f7ffffeu)) {
+                particle = TableWord(instance_address, particle, ParticleCount, 4u, 0u);
+            }
+            shown = ParticleModel(particle, instance, vec3(0.0)).shown &&
+                    InView(particle, instance, low, high);
+        }
+        // The shown instances before each lane's, by an inclusive scan.
+        scan[lane] = shown ? 1u : 0u;
+        barrier();
+        for (uint step = 1u; step < 64u; step <<= 1u) {
+            const uint add = lane >= step ? scan[lane - step] : 0u;
+            barrier();
+            scan[lane] += add;
+            barrier();
+        }
+        if (shown) {
+            live.words[job.list + shown_count + scan[lane] - 1u] = instance;
+        }
+        shown_count += scan[63];
+        barrier();
+    }
+    if (lane == 0u) {
+        live.words[draw_index] = job.list;
+    }
+    // Scene::Command: index_count, instance_count, first_index, vertex_offset, first_instance.
+    CompactedCommands commands = CompactedCommands(compacted_commands_address);
+    for (uint r = lane; r < job.refs; r += 64u) {
+        const CompactRef ref = refs.refs[job.first_ref + r];
+        const uint at = ref.command * 5u;
+        commands.words[at] = ref.index_count;
+        commands.words[at + 1u] = shown_count;
+        commands.words[at + 2u] = ref.first_index;
+        commands.words[at + 3u] = 0u;
+        commands.words[at + 4u] = draw_index << 20;
+    }
+}

@@ -53,6 +53,7 @@
 #include "graphics/gr2port/shaders/model_shadow_vert.h"
 #include "graphics/gr2port/shaders/model_vert.h"
 #include "graphics/gr2port/shaders/particle_active_comp.h"
+#include "graphics/gr2port/shaders/particle_compact_comp.h"
 #include "graphics/gr2port/shaders/particle_effect_frag.h"
 #include "graphics/gr2port/shaders/particle_effect_shadow_budget_vert.h"
 #include "graphics/gr2port/shaders/particle_effect_shadow_frag.h"
@@ -192,6 +193,14 @@ struct DrawPush {
     u64 point_lights;
     u64 light_grid;
     u64 shadow_budget;
+    u64 live_instances;
+};
+
+// particle_compact.comp's push constants: the draws', then its jobs and the commands it writes.
+struct CompactPush {
+    DrawPush draw;
+    u64 jobs;
+    u64 commands;
 };
 
 struct UpdatePush {
@@ -362,6 +371,39 @@ u64 g_copied_frame = 0;
 u64 g_depth_ready_frame = 0;
 bool g_noise_copied = false;
 bool g_pool_ready = false;
+// The compaction's jobs and refs (particle_compact.comp): a debris draw, whether its programs take
+// their particles from the instance list, its instances, where its list starts in the live words,
+// its first ref and refs, and the meshes' 16-bit indices; and a command of it, by its index in the
+// packet's.
+struct CompactJob {
+    u32 draw;
+    u32 listed;
+    u32 instances;
+    u32 list;
+    u32 first_ref;
+    u32 refs;
+    u64 mesh_indices;
+};
+static_assert(sizeof(CompactJob) == 32);
+struct CompactRef {
+    u32 command;
+    u32 index_count;
+    u32 first_index;
+    u32 unused;
+};
+static_assert(sizeof(CompactRef) == 16);
+// A frame's compaction: its jobs then refs, its live words (a word a draw, where its list of shown
+// instances starts, then the lists) and the packet's indexed commands as it writes them for the
+// debris draws. A frame takes the one at g_frames, which the frames in flight leave alone.
+struct Compaction {
+    Buffer jobs;
+    Buffer live;
+    Buffer commands;
+};
+std::array<Compaction, FramesInFlight> g_compactions;
+Pipeline g_compact;
+// The frame whose debris draws the compaction listed.
+u64 g_compacted_frame = ~0ull;
 // The records of the pool CreatePool made, which bound each frame's counts.
 u32 g_pool_particles = 0;
 u32 g_pool_objects = 0;
@@ -392,6 +434,10 @@ void Build() {
     const std::array draw_sets{Textures::SetLayout(), g_draw_layout};
     batch.Add(g_update, GPU_OBJECT_UPDATE_COMP, sizeof(UpdatePush), compute_sets);
     batch.Add(g_active_pipeline, PARTICLE_ACTIVE_COMP, sizeof(ActivePush));
+    // The compaction's set 1 holds the curves for the compute stage, as particle_gpu_vertex.glsl
+    // names them.
+    const std::array compact_sets{Textures::SetLayout(), g_compute_layout};
+    batch.Add(g_compact, PARTICLE_COMPACT_COMP, sizeof(CompactPush), compact_sets);
     batch.Add(g_step_pipeline, PARTICLE_STEP_COMP, sizeof(StepPush));
     batch.Add(g_clear, GPU_PARTICLE_CLEAR_COMP, sizeof(u64));
     batch.Add(g_move, GPU_PARTICLE_MOVE_COMP, sizeof(MovePush), compute_sets);
@@ -1003,7 +1049,40 @@ DrawPush MakePush(const Scene::Room& room, u64 address) {
         .point_lights = address + Scene::PointLightsOffset,
         .light_grid = PointLights::GridAddress(),
         .shadow_budget = address + Scene::ShadowsOffset + offsetof(Scene::Shadows, deadline),
+        .live_instances = g_compactions[g_frames % FramesInFlight].live.address,
     };
+}
+
+// Whether a run's programs are the debris programs, which take their instances from the
+// compaction's lists: the surfaces' model pipelines, and the shadows' model, surface and gem
+// programs.
+bool Compacted(const Scene::ParticleRun& run) {
+    if (run.mode == Scene::ParticleSurfaceMode) {
+        return run.pipeline < Scene::ParticleSurfaceVariants ||
+               run.pipeline == Scene::ParticleSurfaceGem;
+    }
+    if (run.mode >= Scene::ParticleShadowMode) {
+        const auto program = static_cast<Scene::ParticleShadowProgram>(run.pipeline);
+        return program == Scene::ParticleShadowProgram::Model ||
+               program == Scene::ParticleShadowProgram::Surface ||
+               program == Scene::ParticleShadowProgram::Gem;
+    }
+    return false;
+}
+
+// Makes buffer anew, at least twice as large, when it holds less than bytes: the frames in flight
+// are done with it.
+bool Hold(Buffer& buffer, u64 bytes, vk::BufferUsageFlags usage, Placement placement) {
+    if (buffer.size >= bytes) {
+        return true;
+    }
+    u64 size = std::max<u64>(2 * buffer.size, 64 << 10);
+    while (size < bytes) {
+        size *= 2;
+    }
+    g_memory->Destroy(buffer);
+    buffer = g_memory->CreateBuffer(size, usage, placement);
+    return static_cast<bool>(buffer.buffer);
 }
 
 void SetRunState(vk::CommandBuffer cmd, const Scene::ParticleRun& run, bool can_write) {
@@ -1050,9 +1129,11 @@ void DrawOwnRuns(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
     const DrawPush push = MakePush(header.room, address);
     cmd.bindIndexBuffer(Meshes::IndexBuffer(), 0, vk::IndexType::eUint16, dl);
     u32 bound = ~0u;
+    const bool compacted = g_compacted_frame == g_frames;
     for (u32 i = 0; i < frame.runs; i++) {
         const Scene::ParticleRun& run = runs[i];
-        if (run.mode != mode || run.pipeline >= pipelines.size()) {
+        if (run.mode != mode || run.pipeline >= pipelines.size() ||
+            (Compacted(run) && (!compacted || run.indexed == 0))) {
             continue;
         }
         if (run.pipeline != bound) {
@@ -1066,7 +1147,13 @@ void DrawOwnRuns(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
                               sizeof(push), &push, dl);
         }
         SetRunState(cmd, run, true);
-        DrawRun(cmd, header.room, run, buffer, offset);
+        if (Compacted(run)) {
+            cmd.drawIndexedIndirect(g_compactions[g_frames % FramesInFlight].commands.buffer,
+                                    u64{run.first} * sizeof(Scene::Command), run.count,
+                                    sizeof(Scene::Command), dl);
+        } else {
+            DrawRun(cmd, header.room, run, buffer, offset);
+        }
     }
 }
 
@@ -1851,6 +1938,111 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
     RecordSamples(cmd, header, packet, address, next);
     g_next = next;
     CheckAlive(cmd, frame, g_particles[next]);
+}
+
+void RecordCompaction(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
+                      u64 address) {
+    const Scene::ParticleHeader& frame = header.particles;
+    if (!g_ready.load(std::memory_order_acquire) || !g_pool_ready ||
+        frame.surface_runs + frame.shadow_runs == 0) {
+        return;
+    }
+    const auto& dl = g_device->dispatch;
+    static std::vector<Scene::ParticleRun> runs;
+    CopyRuns(header, packet, runs);
+    const auto* commands = reinterpret_cast<const Scene::Command*>(
+        packet + Scene::ParticleIndexedCommandsOffset(header.room));
+    static std::vector<CompactJob> jobs;
+    static std::vector<CompactRef> refs;
+    static std::vector<u32> job_of;
+    jobs.clear();
+    job_of.assign(header.room.particle_draws, ~0u);
+    // A job a draw, whose commands, the draw's submeshes, all draw its instances from 0; the live
+    // words start with a word a draw.
+    u32 words = header.room.particle_draws;
+    const auto each_command = [&](auto&& visit) {
+        for (u32 r = 0; r < frame.runs; r++) {
+            const Scene::ParticleRun& run = runs[r];
+            if (!Compacted(run) || run.indexed == 0) {
+                continue;
+            }
+            for (u32 i = run.first; i < run.first + run.count; i++) {
+                visit(run, i);
+            }
+        }
+    };
+    each_command([&](const Scene::ParticleRun& run, u32 i) {
+        const u32 draw = commands[i].first_instance >> Scene::ParticleDrawShift;
+        if (job_of[draw] == ~0u) {
+            job_of[draw] = static_cast<u32>(jobs.size());
+            const bool listed = run.mode >= Scene::ParticleShadowMode &&
+                                static_cast<Scene::ParticleShadowProgram>(run.pipeline) ==
+                                    Scene::ParticleShadowProgram::Surface;
+            jobs.push_back({.draw = draw,
+                            .listed = listed ? 1u : 0u,
+                            .instances = commands[i].instance_count,
+                            .list = words,
+                            .mesh_indices = Meshes::IndexAddress()});
+            words += commands[i].instance_count;
+        }
+        jobs[job_of[draw]].refs++;
+    });
+    u32 ref_count = 0;
+    for (CompactJob& job : jobs) {
+        job.first_ref = ref_count;
+        ref_count += job.refs;
+        job.refs = 0;
+    }
+    refs.resize(ref_count);
+    each_command([&](const Scene::ParticleRun&, u32 i) {
+        CompactJob& job = jobs[job_of[commands[i].first_instance >> Scene::ParticleDrawShift]];
+        refs[job.first_ref + job.refs++] = {.command = i,
+                                            .index_count = commands[i].index_count,
+                                            .first_index = commands[i].first_index};
+    });
+    Compaction& compaction = g_compactions[g_frames % FramesInFlight];
+    const u64 job_bytes = jobs.size() * sizeof(CompactJob);
+    if (jobs.empty() ||
+        !Hold(compaction.jobs, job_bytes + refs.size() * sizeof(CompactRef),
+              vk::BufferUsageFlagBits::eStorageBuffer, Placement::Upload) ||
+        !Hold(compaction.live, u64{words} * sizeof(u32), vk::BufferUsageFlagBits::eStorageBuffer,
+              Placement::Device) ||
+        !Hold(compaction.commands, u64{header.room.particle_draws} * sizeof(Scene::Command),
+              vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eIndirectBuffer,
+              Placement::Device)) {
+        return;
+    }
+    std::memcpy(compaction.jobs.mapped, jobs.data(), job_bytes);
+    std::memcpy(compaction.jobs.mapped + job_bytes, refs.data(), refs.size() * sizeof(CompactRef));
+    // The simulation wrote the particles.
+    const vk::MemoryBarrier2 simulated{
+        .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader,
+        .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
+        .dstStageMask = vk::PipelineStageFlagBits2::eComputeShader,
+        .dstAccessMask = vk::AccessFlagBits2::eShaderStorageRead,
+    };
+    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &simulated}, dl);
+    const CompactPush push{
+        .draw = MakePush(header.room, address),
+        .jobs = compaction.jobs.address,
+        .commands = compaction.commands.address,
+    };
+    const std::array sets{Textures::Set(), g_compute_curve_set};
+    cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_compact.pipeline, dl);
+    cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_compact.layout, 0, sets, {}, dl);
+    cmd.pushConstants(g_compact.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push), &push,
+                      dl);
+    cmd.dispatch(static_cast<u32>(jobs.size()), 1, 1, dl);
+    const vk::MemoryBarrier2 compacted{
+        .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader,
+        .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
+        .dstStageMask =
+            vk::PipelineStageFlagBits2::eDrawIndirect | vk::PipelineStageFlagBits2::eVertexShader,
+        .dstAccessMask =
+            vk::AccessFlagBits2::eIndirectCommandRead | vk::AccessFlagBits2::eShaderStorageRead,
+    };
+    cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &compacted}, dl);
+    g_compacted_frame = g_frames;
 }
 
 void RecordCollision(vk::CommandBuffer cmd, const Image& depth) {

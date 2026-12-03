@@ -1283,6 +1283,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Simulation);
         Particles::RecordSimulation(cmd, header, packet.data, packet.address,
                                     scene_slots[packet.slot].buffer, offset, game_frames);
+        Particles::RecordCompaction(cmd, header, packet.data, packet.address);
         PassTimes::Mark(cmd, PassTimes::Pass::Simulation);
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::PointLights);
         PointLights::Record(cmd, header, packet.address);

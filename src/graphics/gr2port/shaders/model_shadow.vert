@@ -26,7 +26,7 @@ void main() {
         return;
     }
     const vec3 mesh_position = MeshPosition(mesh);
-    const uint instance = uint(gl_InstanceIndex) & 0xfffffu;
+    const uint instance = LiveInstance(uint(gl_InstanceIndex) & 0xfffffu);
     const ParticleModelPoint point =
         ParticleModel(DrawWords().words[80] + instance, instance, mesh_position);
     gl_Position = ShadowBudgeted(VulkanClip(ModelClip(point)), shadow_budget_address);

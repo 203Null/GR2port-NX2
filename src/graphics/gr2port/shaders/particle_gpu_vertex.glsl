@@ -5,7 +5,8 @@
 // the particle by gl_InstanceIndex, the particle's emitter, description, effect and material
 // records, the game's hash of a particle's seed, the curves a random value spreads across, the
 // quaternion turn and the view and projection rows. Define PARTICLE_PUSH_LIGHTS and include
-// particle_gpu_push.glsl first.
+// particle_gpu_push.glsl first; a compute program defines PARTICLE_COMPUTE, which makes draw_index
+// a variable.
 
 #extension GL_EXT_buffer_reference : require
 #include "address.glsl"
@@ -22,7 +23,11 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Rec
 layout(set = 1, binding = 0) uniform texture2D curve_texture;
 layout(set = 1, binding = 1) uniform sampler curve_sampler;
 
+#ifdef PARTICLE_COMPUTE
+uint draw_index;
+#else
 layout(location = 15) flat out uint draw_index;
+#endif
 
 // Record sizes in bytes: the draw, a particle, an emitter, a description, an effect and a
 // material.
@@ -47,6 +52,14 @@ RecordWords ModelWords() {
 float DrawFloat(uint word) {
     return uintBitsToFloat(DrawWords().words[word]);
 }
+
+#ifdef PARTICLE_PUSH_LIGHTS
+// A debris program's instance: the local-th shown instance of its draw.
+uint LiveInstance(uint local) {
+    RecordWords live = RecordWords(live_instances_address);
+    return live.words[live.words[draw_index] + local];
+}
+#endif
 
 // Word `word` of record `index` of `size` bytes at `address`, as the game addresses it. The
 // record's offset is 32 bits, so the base stays one value for every lane.

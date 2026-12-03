@@ -25,7 +25,7 @@ void main() {
         return;
     }
     const vec3 mesh_position = MeshPosition(mesh);
-    const uint instance = uint(gl_InstanceIndex) & 0xfffffu;
+    const uint instance = LiveInstance(uint(gl_InstanceIndex) & 0xfffffu);
     uint particle = DrawWords().words[80] + instance;
     if (DrawFloat(75u) >= uintBitsToFloat(0x3f7ffffeu)) {
         // The list holds a word a particle of the pool; past it, particle 0.

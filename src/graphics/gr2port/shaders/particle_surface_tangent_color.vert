@@ -35,7 +35,7 @@ void main() {
     const ivec2 mesh_texcoord = MeshTexcoord(mesh, mesh.texcoord);
     const vec4 mesh_tangent = MeshTangent(mesh);
     const vec4 mesh_color = MeshColor(mesh);
-    const uint instance = uint(gl_InstanceIndex) & 0xfffffu;
+    const uint instance = LiveInstance(uint(gl_InstanceIndex) & 0xfffffu);
     const ParticleModelPoint point =
         ParticleModel(DrawWords().words[80] + instance, instance, mesh_position);
     const vec4 clip = ModelClip(point);

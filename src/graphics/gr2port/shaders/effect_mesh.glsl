@@ -7,6 +7,12 @@
 #extension GL_EXT_buffer_reference : require
 #include "address.glsl"
 
+// gl_VertexIndex, unless the program defines MESH_VERTEX first: particle_compact.comp, which has
+// none.
+#ifndef MESH_VERTEX
+#define MESH_VERTEX uint(gl_VertexIndex)
+#endif
+
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer MeshWords {
     uint words[];
 };
@@ -37,7 +43,7 @@ const uint MeshFormatRgba8Unorm = 16u;
 MeshWords MeshElement(EffectMesh mesh, uint element) {
     const uint stride = mesh.stride & 0xffffu;
     return MeshWords(
-        AddressAt(AddressAt(mesh.vertices, element & 0xffu), uint(gl_VertexIndex) * stride));
+        AddressAt(AddressAt(mesh.vertices, element & 0xffu), MESH_VERTEX * stride));
 }
 
 vec3 MeshPosition(EffectMesh mesh) {

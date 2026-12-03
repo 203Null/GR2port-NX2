@@ -4,7 +4,8 @@
 // The GPU particle pixel programs' push constants, included before particle_pixel.glsl: the draws,
 // then the particles, the emitters, the effects, the descriptions and the materials. Programs that
 // define PARTICLE_PUSH_LIGHTS also take the colours, the light, the fog, the instances, the point
-// lights, their grid and the shadow pass's budget record (shadow_budget.glsl).
+// lights, their grid, the shadow pass's budget record (shadow_budget.glsl) and the debris programs'
+// shown instances; particle_compact.comp also defines PARTICLE_PUSH_COMPACTION.
 
 #include "address.glsl"
 
@@ -24,6 +25,14 @@ layout(push_constant) uniform Push {
     Address point_lights_address;
     Address light_grid_address;
     Address shadow_budget_address;
+    // The debris programs' shown instances (Particles' compaction): a word a draw, where its list
+    // starts, then the lists.
+    Address live_instances_address;
+#endif
+#ifdef PARTICLE_PUSH_COMPACTION
+    // The compaction's jobs, then their commands, and the commands it writes.
+    Address compaction_jobs_address;
+    Address compacted_commands_address;
 #endif
 };
 
