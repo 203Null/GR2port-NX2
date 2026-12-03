@@ -722,7 +722,7 @@ const auto Table = std::to_array<Setting>({
      },
      "Draws the scene at a lower resolution and rebuilds a sharp picture at the render resolution. "
      "It replaces the anti-aliasing.",
-     {Effect::Major, Effect::Moderate, Effect::Major}},
+     {Effect::Major, Effect::Moderate, Effect::Minor}},
     {"Upscaler Quality",
      [](const Values&) {
          return Choices({"Native AA", "Quality", "Balanced", "Performance", "Ultra Performance"});
