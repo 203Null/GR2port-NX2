@@ -10,11 +10,11 @@ namespace Gr2Port {
 class Memory;
 } // namespace Gr2Port
 
-// The character and Lambert vertex programs' lists, each as one draw, on the render thread: a
-// program writes the lists' 16-bit indices into one list of 32-bit indices, each with its draw's
-// record in the upper 16 bits. Turnip runs a list's small draws one after another, each waiting
-// out its programs' latency: as one draw, the Character list's forward pass at Jirga Para Lhao
-// takes 0.92 ms where its hundred draws took 1.4.
+// The character, Lambert and world vertex programs' lists with their draws merged, on the render
+// thread: a program writes the draws' 16-bit indices into one list of 32-bit indices, each with its
+// draw's record in the upper 16 bits, and a run of merged draws is one draw. Turnip runs a list's
+// small draws one after another, each waiting out its programs' latency: as one draw, the
+// Character list's forward pass at Jirga Para Lhao takes 0.92 ms where its hundred draws took 1.4.
 namespace Gr2Port::MergedDraws {
 
 /// Creates the program that merges the lists.

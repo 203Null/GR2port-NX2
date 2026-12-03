@@ -9,7 +9,7 @@
 #include "graphics/gr2port/catcher_counts.h"
 #include "graphics/gr2port/catcher_note.h"
 #include "graphics/gr2port/memory.h"
-#include "graphics/gr2port/meshes.h"
+#include "graphics/gr2port/merged_draws.h"
 #include "graphics/gr2port/metaballs.h"
 #include "graphics/gr2port/particles.h"
 #include "graphics/gr2port/pass_times.h"
@@ -560,7 +560,8 @@ vk::ImageView AlbedoView() {
 }
 
 void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
-                    bool drawn, u64 address, vk::Buffer buffer, u64 offset, const Image& depth) {
+                    bool drawn, u64 address, vk::Buffer buffer, u64 offset, u32 slot,
+                    const Image& depth) {
     const auto& dl = g_device->dispatch;
     if (drawn) {
         StartHistories(cmd);
@@ -608,28 +609,21 @@ void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8
     const vk::Viewport viewport = Upscaler::SceneViewport(g_extent);
     cmd.setViewport(0, viewport, dl);
     cmd.setScissor(0, vk::Rect2D{{0, 0}, g_extent}, dl);
-    cmd.bindIndexBuffer(Meshes::IndexBuffer(), 0, vk::IndexType::eUint16, dl);
     const SurfacePush push{
         .draws = address + Scene::DrawsOffset,
         .materials = address + Scene::MaterialsOffset(header.room),
         .layer_materials = address + Scene::LayerMaterialsOffset(header.room),
     };
-    u64 first = 0;
     for (u32 list = 0; drawn && list < g_surface_pipelines.size(); list++) {
-        const u32 count = header.draw_commands[list];
-        if (count != 0) {
+        if (header.draw_commands[list] != 0) {
             const Pipeline& pipeline = g_surface_pipelines[list];
             cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline.pipeline, dl);
             cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline.layout, 0,
                                    Textures::Set(), {}, dl);
             cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0,
                               sizeof(push), &push, dl);
-            cmd.drawIndexedIndirect(buffer,
-                                    offset + Scene::CommandsOffset(header.room) +
-                                        first * sizeof(Scene::Command),
-                                    count, sizeof(Scene::Command), dl);
+            MergedDraws::Draw(cmd, static_cast<Scene::DrawList>(list), slot);
         }
-        first += count;
     }
     PassTimes::Mark(cmd, PassTimes::Pass::WorldOpaque);
     // The game's stencil keeps vegetation out of its decals: here, the vegetation draws after them.

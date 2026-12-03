@@ -5,6 +5,8 @@
 
 #include <algorithm>
 #include <array>
+#include <optional>
+#include <vector>
 
 #include "graphics/gr2port/memory.h"
 #include "graphics/gr2port/meshes.h"
@@ -16,10 +18,25 @@ namespace Gr2Port::MergedDraws {
 
 namespace {
 
-// The lists the character and Lambert vertex programs draw.
-constexpr std::array Lists{Scene::DrawList::Character,  Scene::DrawList::Interior,
-                           Scene::DrawList::Lambert,    Scene::DrawList::Vision,
-                           Scene::DrawList::VisionGlow, Scene::DrawList::CharacterGlow};
+// A list the character, Lambert or world vertex programs draw, and the most indices of a draw it
+// merges: a larger draw goes on its own.
+struct List {
+    Scene::DrawList list;
+    u32 merged_limit;
+};
+
+// The character programs' draws wait out a long latency at any size. A world draw of more than
+// 6144 indices takes far longer than its latency, and leaving the 50 or so of them out of the
+// merged list leaves out about half of the world's indices.
+constexpr u32 AnySize = ~0u;
+constexpr u32 WorldLimit = 6144;
+constexpr std::array Lists{
+    List{Scene::DrawList::OpaqueCulled, WorldLimit}, List{Scene::DrawList::Opaque, WorldLimit},
+    List{Scene::DrawList::AlphaCulled, WorldLimit},  List{Scene::DrawList::Alpha, WorldLimit},
+    List{Scene::DrawList::Character, AnySize},       List{Scene::DrawList::Interior, AnySize},
+    List{Scene::DrawList::Lambert, AnySize},         List{Scene::DrawList::Vision, AnySize},
+    List{Scene::DrawList::VisionGlow, AnySize},      List{Scene::DrawList::CharacterGlow, AnySize},
+};
 
 // A draw as merged_draws.comp reads it: its indices in the meshes' index buffer, where they start
 // in the merged list, and its record.
@@ -36,13 +53,21 @@ struct Push {
     u64 merged;
 };
 
-// A scene ring slot's draws and merged indices, which grow with its frames, and each list's first
-// index and index count in them.
+// A run of a list's merged draws, from first in the merged list, or a draw on its own, from first
+// in the meshes' index buffer.
+struct Segment {
+    bool merged;
+    u32 first;
+    u32 count;
+    u32 record;
+};
+
+// A scene ring slot's draws and merged indices, which grow with its frames, and each list's
+// segments in order.
 struct Slot {
     Buffer draws;
     Buffer indices;
-    std::array<u32, Lists.size()> first{};
-    std::array<u32, Lists.size()> count{};
+    std::array<std::vector<Segment>, Lists.size()> segments;
 };
 
 const Device* g_device = nullptr;
@@ -77,7 +102,9 @@ bool Start(const Device& device, Memory& memory) {
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u32 slot_index) {
     const auto& dl = g_device->dispatch;
     Slot& slot = g_slots[slot_index];
-    slot.count = {};
+    for (std::vector<Segment>& segments : slot.segments) {
+        segments.clear();
+    }
     const auto* commands =
         reinterpret_cast<const Scene::Command*>(packet + Scene::CommandsOffset(header.room));
     // Each command draws one instance, or none when blanked.
@@ -86,40 +113,58 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
     };
     u32 draws = 0;
     u64 indices = 0;
-    for (const Scene::DrawList list : Lists) {
-        const u32 first = Scene::FirstCommand(header, list);
-        const u32 count = header.draw_commands[static_cast<u32>(list)];
-        draws += count;
-        for (u32 i = 0; i < count; i++) {
-            indices += drawn(commands[first + i]);
+    for (const List& list : Lists) {
+        const u32 first = Scene::FirstCommand(header, list.list);
+        for (u32 i = 0; i < header.draw_commands[static_cast<u32>(list.list)]; i++) {
+            const u32 count = drawn(commands[first + i]);
+            if (count != 0 && count <= list.merged_limit) {
+                draws++;
+                indices += count;
+            }
         }
     }
-    if (indices == 0 ||
-        !Hold(slot.draws, u64{draws} * sizeof(MergedDraw), vk::BufferUsageFlagBits::eStorageBuffer,
-              Placement::Upload) ||
-        !Hold(slot.indices, indices * sizeof(u32),
-              vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eIndexBuffer,
-              Placement::Device)) {
+    if (draws != 0 &&
+        (!Hold(slot.draws, u64{draws} * sizeof(MergedDraw), vk::BufferUsageFlagBits::eStorageBuffer,
+               Placement::Upload) ||
+         !Hold(slot.indices, indices * sizeof(u32),
+               vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eIndexBuffer,
+               Placement::Device))) {
         return;
     }
     auto* const out = reinterpret_cast<MergedDraw*>(slot.draws.mapped);
     u32 written = 0;
     u32 merged = 0;
     for (u32 l = 0; l < Lists.size(); l++) {
-        const u32 first = Scene::FirstCommand(header, Lists[l]);
-        const u32 count = header.draw_commands[static_cast<u32>(Lists[l])];
-        slot.first[l] = merged;
-        for (u32 i = 0; i < count; i++) {
+        const u32 first = Scene::FirstCommand(header, Lists[l].list);
+        std::vector<Segment>& segments = slot.segments[l];
+        for (u32 i = 0; i < header.draw_commands[static_cast<u32>(Lists[l].list)]; i++) {
             const Scene::Command& command = commands[first + i];
+            const u32 count = drawn(command);
+            if (count == 0) {
+                continue;
+            }
+            if (count > Lists[l].merged_limit) {
+                segments.push_back({.merged = false,
+                                    .first = command.first_index,
+                                    .count = count,
+                                    .record = command.first_instance});
+                continue;
+            }
             out[written++] = {
                 .first_index = command.first_index,
-                .index_count = drawn(command),
+                .index_count = count,
                 .merged = merged,
                 .record = command.first_instance,
             };
-            merged += drawn(command);
+            if (segments.empty() || !segments.back().merged) {
+                segments.push_back({.merged = true, .first = merged, .count = 0, .record = 0});
+            }
+            segments.back().count += count;
+            merged += count;
         }
-        slot.count[l] = merged - slot.first[l];
+    }
+    if (draws == 0) {
+        return;
     }
     const Push push{
         .mesh_indices = Meshes::IndexAddress(),
@@ -140,14 +185,24 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
 }
 
 void Draw(vk::CommandBuffer cmd, Scene::DrawList list, u32 slot_index) {
-    const Slot& slot = g_slots[slot_index];
-    const u32 l = static_cast<u32>(std::ranges::find(Lists, list) - Lists.begin());
-    if (slot.count[l] == 0) {
-        return;
-    }
     const auto& dl = g_device->dispatch;
-    cmd.bindIndexBuffer(slot.indices.buffer, 0, vk::IndexType::eUint32, dl);
-    cmd.drawIndexed(slot.count[l], 1, slot.first[l], 0, 0, dl);
+    const Slot& slot = g_slots[slot_index];
+    const u32 l = static_cast<u32>(std::ranges::find(Lists, list, &List::list) - Lists.begin());
+    std::optional<bool> bound;
+    for (const Segment& segment : slot.segments[l]) {
+        if (bound != segment.merged) {
+            bound = segment.merged;
+            if (segment.merged) {
+                cmd.bindIndexBuffer(slot.indices.buffer, 0, vk::IndexType::eUint32, dl);
+            } else {
+                cmd.bindIndexBuffer(Meshes::IndexBuffer(), 0, vk::IndexType::eUint16, dl);
+            }
+        }
+        // A draw on its own takes its record as its vertex offset, which puts it in its indices'
+        // upper 16 bits as in the merged list.
+        const s32 vertex_offset = segment.merged ? 0 : static_cast<s32>(segment.record << 16);
+        cmd.drawIndexed(segment.count, 1, segment.first, vertex_offset, 0, dl);
+    }
 }
 
 } // namespace Gr2Port::MergedDraws

@@ -1343,7 +1343,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                   vk::AccessFlagBits2::eNone, depth_tests, depth_writes);
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Surfaces);
     World::RecordSurfaces(cmd, header, packet.data, drawn, packet.address,
-                          scene_slots[packet.slot].buffer, offset, depth);
+                          scene_slots[packet.slot].buffer, offset, packet.slot, depth);
     if (timestamps) {
         cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, timestamps,
                             Timestamps * slot_index + SurfacesTimestamp, dl);

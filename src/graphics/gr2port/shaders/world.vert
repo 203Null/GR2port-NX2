@@ -4,6 +4,10 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 
+// MergedDraws draws each list's draws merged, whose indices hold their draw's record in the upper 16
+// bits and the vertex in the lower.
+#define VERTEX_INDEX (uint(gl_VertexIndex) & 0xffffu)
+#define DRAW_RECORD (uint(gl_VertexIndex) >> 16)
 #include "scene.glsl"
 #include "vertex.glsl"
 
@@ -38,33 +42,33 @@ const float ParallaxEyeDistance = 0.25;
 // direction in the frame's tangent plane, and the colour the model's height blends to.
 void main() {
     Draws draws = scene_draws;
-    draw_index = gl_BaseInstance;
+    draw_index = DRAW_RECORD;
 #ifdef SPEEDUPS
     // The record and its material load before any test of them, so that a draw waits for memory
     // twice, once for each: a load after a branch waits for the loads it tests. A draw without a
     // material reads the first material's, which it does not use.
 #endif
-    const Address vertices = draws.draws[gl_BaseInstance].vertices;
+    const Address vertices = draws.draws[DRAW_RECORD].vertices;
 #ifdef SPEEDUPS
-    const uint stride_bits = draws.draws[gl_BaseInstance].stride;
+    const uint stride_bits = draws.draws[DRAW_RECORD].stride;
     const uint stride = stride_bits & ~WholeVertexStride;
     const bool whole = (stride_bits & WholeVertexStride) != 0u;
 #else
-    const uint stride = draws.draws[gl_BaseInstance].stride;
+    const uint stride = draws.draws[DRAW_RECORD].stride;
 #endif
-    const uint bones = draws.draws[gl_BaseInstance].bones;
-    const Address skin = draws.draws[gl_BaseInstance].skin;
-    const Address palette = draws.draws[gl_BaseInstance].palette;
+    const uint bones = draws.draws[DRAW_RECORD].bones;
+    const Address skin = draws.draws[DRAW_RECORD].skin;
+    const Address palette = draws.draws[DRAW_RECORD].palette;
 #ifdef SPEEDUPS
-    const uint position_element = draws.draws[gl_BaseInstance].position;
-    const mat4 world_view = draws.draws[gl_BaseInstance].world_view;
-    const mat4 world_view_projection = draws.draws[gl_BaseInstance].world_view_projection;
-    const vec4 transform = draws.draws[gl_BaseInstance].texcoord_transform;
-    const uint texcoord_element = draws.draws[gl_BaseInstance].texcoord;
-    const uint material = draws.draws[gl_BaseInstance].material;
-    const uint normal_element = draws.draws[gl_BaseInstance].normal;
-    const uint tangent_element = draws.draws[gl_BaseInstance].tangent;
-    const uint color_element = draws.draws[gl_BaseInstance].vertex_color;
+    const uint position_element = draws.draws[DRAW_RECORD].position;
+    const mat4 world_view = draws.draws[DRAW_RECORD].world_view;
+    const mat4 world_view_projection = draws.draws[DRAW_RECORD].world_view_projection;
+    const vec4 transform = draws.draws[DRAW_RECORD].texcoord_transform;
+    const uint texcoord_element = draws.draws[DRAW_RECORD].texcoord;
+    const uint material = draws.draws[DRAW_RECORD].material;
+    const uint normal_element = draws.draws[DRAW_RECORD].normal;
+    const uint tangent_element = draws.draws[DRAW_RECORD].tangent;
+    const uint color_element = draws.draws[DRAW_RECORD].vertex_color;
     const uint index = max(material, 1u) - 1u;
     const uint material_flags = scene_materials.materials[index].flags;
     const vec4 low = scene_materials.materials[index].gradation_low;
@@ -88,16 +92,16 @@ void main() {
     }
     const vec3 model = bones != 0u ? Skinned(blended, unskinned) : unskinned;
 #else
-    const vec3 unskinned = LoadPosition(vertices, stride, draws.draws[gl_BaseInstance].position);
+    const vec3 unskinned = LoadPosition(vertices, stride, draws.draws[DRAW_RECORD].position);
     const vec3 model =
         bones != 0u ? SkinPosition(unskinned, skin, palette, bones) : unskinned;
-    const mat4 world_view = draws.draws[gl_BaseInstance].world_view;
+    const mat4 world_view = draws.draws[DRAW_RECORD].world_view;
 #endif
     const vec3 view_position = (world_view * vec4(model, 1.0)).xyz;
 #ifdef SPEEDUPS
     vec4 clip = world_view_projection * vec4(model, 1.0);
 #else
-    vec4 clip = draws.draws[gl_BaseInstance].world_view_projection * vec4(model, 1.0);
+    vec4 clip = draws.draws[DRAW_RECORD].world_view_projection * vec4(model, 1.0);
 #endif
     // OpenGL depth, -w near to w far, to reverse depth, 1 near to 0 far.
     clip.z = 0.5 * (clip.w - clip.z);
@@ -106,9 +110,9 @@ void main() {
 #ifdef SPEEDUPS
     const vec2 uv = VERTEX_ELEMENT(WholeTexcoord, LoadTexcoord, texcoord_element);
 #else
-    const vec4 transform = draws.draws[gl_BaseInstance].texcoord_transform;
-    const vec2 uv = LoadTexcoord(vertices, stride, draws.draws[gl_BaseInstance].texcoord);
-    const uint material = draws.draws[gl_BaseInstance].material;
+    const vec4 transform = draws.draws[DRAW_RECORD].texcoord_transform;
+    const vec2 uv = LoadTexcoord(vertices, stride, draws.draws[DRAW_RECORD].texcoord);
+    const uint material = draws.draws[DRAW_RECORD].material;
 #endif
     texcoord = vec4(material != 0u ? uv : transform.xy + transform.zw * uv, 0.0, 0.0);
 #ifdef SPEEDUPS
@@ -121,8 +125,8 @@ void main() {
 #endif
 
 #ifndef SPEEDUPS
-    const uint normal_element = draws.draws[gl_BaseInstance].normal;
-    const uint tangent_element = draws.draws[gl_BaseInstance].tangent;
+    const uint normal_element = draws.draws[DRAW_RECORD].normal;
+    const uint tangent_element = draws.draws[DRAW_RECORD].tangent;
 #endif
     normal = vec3(0.0);
     tangent = vec4(0.0);
@@ -157,7 +161,7 @@ void main() {
                       vec2(dot(tangent.xyz, eye), t.w * dot(eye, cross(normal, tangent.xyz)));
     }
 #ifndef SPEEDUPS
-    const uint color_element = draws.draws[gl_BaseInstance].vertex_color;
+    const uint color_element = draws.draws[DRAW_RECORD].vertex_color;
 #endif
     vertex_color = (color_element >> 8) != 0u
                        ? VERTEX_ELEMENT(WholeVertexColor, LoadVertexColor, color_element)
