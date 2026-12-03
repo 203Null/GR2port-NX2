@@ -5,8 +5,9 @@
 # The Android app from an Android build: SDL's Java glue (externals/sdl3) and GR2port's activities
 # (android/), compiled with javac and d8, the app's icon (android/res), the launcher's art
 # (src/resources/launcher) and the native libraries without their debug information:
-# the build's libmain.so and libadrenotools' hooks, and Turnip when ANDROID_TURNIP names its
-# libvulkan_freedreno.so. A debug APK, signed with the debug key of ~/.android/debug.keystore,
+# the build's libmain.so and libadrenotools' hooks, Turnip when ANDROID_TURNIP names its
+# libvulkan_freedreno.so and PanVK when ANDROID_PANVK names its libvulkan_panfrost.so. A debug
+# APK, signed with the debug key of ~/.android/debug.keystore,
 # which is made when missing.
 #   android-apk.sh BUILD APK     BUILD: the Android build's folder, APK: the file to make
 # ANDROID_HOME names the SDK (platforms;android-35, build-tools;35.0.1), ANDROID_NDK_HOME the NDK
@@ -42,7 +43,7 @@ cp "$TREE/src/resources/launcher/logo.png" "$TREE/src/resources/launcher/splash.
     -A "$WORK/assets" -o "$WORK/unaligned.apk" "$WORK/res.zip"
 HOOKS=$BUILD/adrenotools/src/hook
 for lib in "$BUILD/libmain.so" "$HOOKS/libhook_impl.so" "$HOOKS/libmain_hook.so" \
-    ${ANDROID_TURNIP:+"$ANDROID_TURNIP"}; do
+    ${ANDROID_TURNIP:+"$ANDROID_TURNIP"} ${ANDROID_PANVK:+"$ANDROID_PANVK"}; do
     "$STRIP" --strip-debug -o "$WORK/lib/arm64-v8a/$(basename "$lib")" "$lib"
 done
 (cd "$WORK/dex" && zip -q "$WORK/unaligned.apk" classes.dex)

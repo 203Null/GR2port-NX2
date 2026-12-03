@@ -18,6 +18,7 @@
 #include <SDL3/SDL_video.h>
 #include <adrenotools/driver.h>
 #include <dlfcn.h>
+#include <unistd.h>
 #endif
 #include <SDL3/SDL_vulkan.h>
 
@@ -152,8 +153,16 @@ bool HasValidation(const Device& d) {
 
 #ifdef __ANDROID__
 // Android's Vulkan loader for the renderer: a copy of the system's that libadrenotools makes load
-// Turnip, from the app's native libraries, in place of the system driver, else the system's own.
+// Mesa's driver for the GPU, from the app's native libraries, in place of the system driver, else
+// the system's own. The GPU's kernel driver tells which: Turnip on an Adreno (KGSL), PanVK on a
+// Mali (kbase), whose own driver has no BC textures.
 PFN_vkGetInstanceProcAddr AndroidLoader() {
+    const bool mali = access("/dev/mali0", F_OK) == 0;
+    const char* const driver = mali ? "libvulkan_panfrost.so" : "libvulkan_freedreno.so";
+    const char* const name = mali ? "PanVK" : "Turnip";
+    // PanVK keeps a decoded copy of each BC texture, by default in a lossy compression; exact
+    // copies show the textures as they are.
+    setenv("PANVK_BC_AFRC", "0", 0);
     // Turnip times each render pass tiled and direct and keeps the faster, also for passes of a
     // few indirect draws such as GR2port's. Its default leaves those direct and judges the others
     // by bandwidth: on the Adreno 740 the world's surfaces drew direct and the far shadow cascade
@@ -166,14 +175,13 @@ PFN_vkGetInstanceProcAddr AndroidLoader() {
     void* loader = nullptr;
     if (const char* const native = std::getenv("GR2PORT_NATIVE_DIR")) {
         const std::string folder = std::string{native} + "/";
-        loader =
-            adrenotools_open_libvulkan(RTLD_NOW, ADRENOTOOLS_DRIVER_CUSTOM, nullptr, native,
-                                       folder.c_str(), "libvulkan_freedreno.so", nullptr, nullptr);
+        loader = adrenotools_open_libvulkan(RTLD_NOW, ADRENOTOOLS_DRIVER_CUSTOM, nullptr, native,
+                                            folder.c_str(), driver, nullptr, nullptr);
     }
     if (loader != nullptr) {
-        LOG_INFO(Render_Vulkan, "GR2port: Turnip draws");
+        LOG_INFO(Render_Vulkan, "GR2port: {} draws", name);
     } else {
-        LOG_WARNING(Render_Vulkan, "GR2port: Turnip did not load; the system driver draws");
+        LOG_WARNING(Render_Vulkan, "GR2port: {} did not load; the system driver draws", name);
         loader = dlopen("libvulkan.so", RTLD_NOW | RTLD_LOCAL);
     }
     return loader != nullptr
