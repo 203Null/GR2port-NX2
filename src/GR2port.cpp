@@ -50,6 +50,7 @@
 #include "core/user_settings.h"
 #include "graphics/gr2_fsr3/dlss_ngx.h"
 #include "graphics/gr2port/start_error.h"
+#include "input/light_bar.h"
 
 #ifdef _WIN32
 #include <WinSock2.h>
@@ -109,6 +110,7 @@ void Emulator::Shutdown() {
         UpdatePlayTime(elf_info->GameSerial());
     }
     if (controllers) {
+        Input::LightBar::Stop();
         controllers->ResetLightbarColors();
         // need to give SDL time to do this before the runtime exits
         std::this_thread::sleep_for(std::chrono::milliseconds{10});

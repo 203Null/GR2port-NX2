@@ -29,6 +29,7 @@
 #include "input/controller.h"
 #include "input/input_handler.h"
 #include "input/input_mouse.h"
+#include "input/light_bar.h"
 #include "sdl_window.h"
 
 #include "graphics/gr2port/episode_menu.h"
@@ -375,6 +376,7 @@ void WindowSDL::InitTimers() {
         SDL_AddTimer(4, &PollController, controllers[i]);
     }
     SDL_AddTimer(33, Input::MousePolling, (void*)controllers[0]);
+    Input::LightBar::Start(controllers[0]);
 }
 
 void WindowSDL::RequestKeyboard() {

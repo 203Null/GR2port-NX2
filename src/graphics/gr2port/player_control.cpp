@@ -7,6 +7,7 @@
 
 #include "common/logging/log.h"
 #include "input/game_functions.h"
+#include "input/light_bar.h"
 
 #include "graphics/gr2port/episode_menu.h"
 #include "graphics/gr2port/hooks.h"
@@ -26,6 +27,12 @@ constexpr VAddr ControlType = 0x1f2cab8;
 // The player's gravity style in the controls, a u32: 0 Normal, 1 Lunar, 2 Jupiter. The controls
 // write a change to + 0x5548 and move it here in the same frame, setting + 0x5548 to 3.
 constexpr u64 StyleOffset = 0x5540;
+
+// The health bar's values, which the player's frame (FUN_008ffab0) writes: the most health and the
+// health, ints, and the share of the most below which the bar sounds its alarm (FUN_016fa770).
+constexpr VAddr MostHealth = 0x1ec24dc;
+constexpr VAddr AlarmShare = 0x1ec24e0;
+constexpr VAddr Health = 0x1ec24e4;
 
 // The Controller Sensitivity sliders' values, floats from 0 to 2 with 1 by default: the sliders'
 // places, 0 to 100, times 0.02.
@@ -50,6 +57,15 @@ u32 Percent(float value) {
     return static_cast<u32>(std::lround(std::clamp(value, 0.0f, 2.0f) * 50.0f)) * 2;
 }
 
+// Whether the health is as low as the health bar's alarm takes it. The health is 0 from the
+// game's start until the player's first frame, so a health of 0 counts as unknown.
+bool LowHealth() {
+    const s32 most = *reinterpret_cast<const s32*>(g_base + MostHealth - Hooks::CodeBase);
+    const s32 health = *reinterpret_cast<const s32*>(g_base + Health - Hooks::CodeBase);
+    return health > 0 && most > 0 &&
+           static_cast<float>(health) / static_cast<float>(most) < GameValue(AlarmShare);
+}
+
 void PS4_SYSV_ABI OnControls(u32, const Hooks::Registers* registers, u64) {
     EpisodeMenu::OnPlayerControls();
     // A save's options and the game's defaults replace the sensitivities as they load: the
@@ -62,6 +78,7 @@ void PS4_SYSV_ABI OnControls(u32, const Hooks::Registers* registers, u64) {
         return;
     }
     Input::GameFunctions::SetGameState(type, static_cast<Input::GameFunctions::Style>(style));
+    Input::LightBar::SetPlayer(static_cast<Input::GameFunctions::Style>(style), LowHealth());
     if (g_kept_type.exchange(type) != type) {
         Settings::Values values = Settings::Get();
         values.mouse.control_type = type;
