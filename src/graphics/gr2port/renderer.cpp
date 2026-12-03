@@ -1416,7 +1416,12 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     }
     PassTimes::Mark(cmd, PassTimes::Pass::Occlusion);
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Velocity);
-    Velocity::Record(cmd, drawn, packet.address);
+    // The velocity's readers: the antialias program, the motion blur, the upscalers and frame
+    // generation.
+    if (graphics.antialiasing || graphics.motion_blur != Settings::Quality::Off ||
+        Upscaler::Active() || FrameGeneration::Made()) {
+        Velocity::Record(cmd, drawn, packet.address);
+    }
     const auto* light = reinterpret_cast<const Scene::Light*>(packet.data + Scene::LightOffset);
     ShadowTrace::Record(cmd, packet.address, drawn && light->shadow_trace != 0);
     PassTimes::Mark(cmd, PassTimes::Pass::Velocity);
