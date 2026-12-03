@@ -686,7 +686,7 @@ std::optional<Pack> LoadPack(const std::string& game, const std::string& folder,
 
 // The Xbox pack's text says the motion controls are not supported. The Switch pack's text is the
 // same but for those records, which it leaves as the game has them: the pack takes it for a pad
-// with a gyro.
+// with a gyro, each text member from the Switch member of the same original.
 void TakeMotionText(const std::string& game, Pack& pack) {
     const auto worded = LoadPack(game, "switch", "layout");
     if (!worded) {
@@ -698,7 +698,8 @@ void TakeMotionText(const std::string& game, Pack& pack) {
             continue;
         }
         const auto same = std::ranges::find_if(worded->members, [&member](const Member& other) {
-            return other.archive == member.archive && other.path == member.path;
+            return other.archive == member.archive && other.path == member.path &&
+                   other.orig_size == member.orig_size && other.orig_crc == member.orig_crc;
         });
         if (same != worded->members.end()) {
             member = *same;
