@@ -3,6 +3,10 @@
 
 // A shadow caster's vertex, for shadow.vert and, with ALPHA_TEST, shadow_alpha.vert.
 
+// MergedDraws draws each list's casters merged, whose indices hold their caster's record in the
+// upper 16 bits and the vertex in the lower.
+#define VERTEX_INDEX (uint(gl_VertexIndex) & 0xffffu)
+#define DRAW_RECORD (uint(gl_VertexIndex) >> 16)
 #include "scene.glsl"
 #include "shadow_budget.glsl"
 #include "vertex.glsl"
@@ -24,7 +28,7 @@ layout(location = 3) flat out float fade;
 // matrix, then the cascade's view-projection, with depth clamped to the near plane (pancaking).
 void main() {
     Casters casters = scene_casters;
-    const uint i = gl_BaseInstance;
+    const uint i = DRAW_RECORD;
 #ifdef SPEEDUPS
     // The record and the cascade's view-projections of each table load before any test of them, so
     // that a draw waits for memory once: a load after a branch waits for the loads it tests.

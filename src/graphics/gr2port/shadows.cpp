@@ -9,7 +9,7 @@
 
 #include "common/logging/log.h"
 #include "graphics/gr2port/memory.h"
-#include "graphics/gr2port/meshes.h"
+#include "graphics/gr2port/merged_draws.h"
 #include "graphics/gr2port/particles.h"
 #include "graphics/gr2port/pass_times.h"
 #include "graphics/gr2port/pipeline.h"
@@ -351,7 +351,8 @@ bool Start(const Device& device, Memory& memory, u32 frames_in_flight) {
 }
 
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,
-            vk::Buffer buffer, u64 offset, vk::QueryPool timestamps, u32 first_query, u32 slot) {
+            vk::Buffer buffer, u64 offset, vk::QueryPool timestamps, u32 first_query, u32 slot,
+            u32 scene_slot) {
     const auto& dl = g_device->dispatch;
     if (g_budgeted) {
         // The deadline for this frame's shadow programs, before their first vertex.
@@ -429,12 +430,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
             }
             cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0,
                               sizeof(push), &push, dl);
-            cmd.bindIndexBuffer(Meshes::IndexBuffer(), 0, vk::IndexType::eUint16, dl);
-            const u64 first = Scene::FirstCasterCommand(header, c, list);
-            cmd.drawIndexedIndirect(buffer,
-                                    offset + Scene::CasterCommandsOffset(header.room) +
-                                        first * sizeof(Scene::Command),
-                                    count, sizeof(Scene::Command), dl);
+            MergedDraws::DrawCasters(cmd, c, list, scene_slot);
         }
         MarkPart(cmd, c, 1);
         if (g_draw_casters) {

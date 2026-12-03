@@ -18,25 +18,63 @@ namespace Gr2Port::MergedDraws {
 
 namespace {
 
-// A list the character, Lambert or world vertex programs draw, and the most indices of a draw it
-// merges: a larger draw goes on its own.
+// A list the character, Lambert, world or shadow caster vertex programs draw: a draw list, or a
+// cascade's caster list (the cascade times Scene::CasterLists plus the list); and the most indices
+// of a draw it merges: a larger draw goes on its own.
 struct List {
     Scene::DrawList list;
+    u32 casters;
     u32 merged_limit;
 };
 
 // The character programs' draws wait out a long latency at any size. A world draw of more than
 // 6144 indices takes far longer than its latency, and leaving the 50 or so of them out of the
-// merged list leaves out about half of the world's indices.
+// merged list leaves out about half of the world's indices; the casters are the world's draws.
 constexpr u32 AnySize = ~0u;
 constexpr u32 WorldLimit = 6144;
-constexpr std::array Lists{
-    List{Scene::DrawList::OpaqueCulled, WorldLimit}, List{Scene::DrawList::Opaque, WorldLimit},
-    List{Scene::DrawList::AlphaCulled, WorldLimit},  List{Scene::DrawList::Alpha, WorldLimit},
-    List{Scene::DrawList::Character, AnySize},       List{Scene::DrawList::Interior, AnySize},
-    List{Scene::DrawList::Lambert, AnySize},         List{Scene::DrawList::Vision, AnySize},
-    List{Scene::DrawList::VisionGlow, AnySize},      List{Scene::DrawList::CharacterGlow, AnySize},
+constexpr u32 NoCasters = ~0u;
+constexpr std::array DrawLists{
+    List{Scene::DrawList::OpaqueCulled, NoCasters, WorldLimit},
+    List{Scene::DrawList::Opaque, NoCasters, WorldLimit},
+    List{Scene::DrawList::AlphaCulled, NoCasters, WorldLimit},
+    List{Scene::DrawList::Alpha, NoCasters, WorldLimit},
+    List{Scene::DrawList::Character, NoCasters, AnySize},
+    List{Scene::DrawList::Interior, NoCasters, AnySize},
+    List{Scene::DrawList::Lambert, NoCasters, AnySize},
+    List{Scene::DrawList::Vision, NoCasters, AnySize},
+    List{Scene::DrawList::VisionGlow, NoCasters, AnySize},
+    List{Scene::DrawList::CharacterGlow, NoCasters, AnySize},
 };
+constexpr u32 CasterListCount = Scene::Cascades * Scene::CasterLists;
+// The draw lists, then the cascades' caster lists.
+constexpr auto Lists = [] {
+    std::array<List, DrawLists.size() + CasterListCount> lists{};
+    std::ranges::copy(DrawLists, lists.begin());
+    for (u32 i = 0; i < CasterListCount; i++) {
+        lists[DrawLists.size() + i] = {Scene::DrawList::Count, i, WorldLimit};
+    }
+    return lists;
+}();
+
+// A list's commands in the packet: where they start, the list's first and their count.
+const Scene::Command* CommandsOf(const Scene::Header& header, const u8* packet, const List& list) {
+    const u64 offset = list.casters == NoCasters ? Scene::CommandsOffset(header.room)
+                                                 : Scene::CasterCommandsOffset(header.room);
+    return reinterpret_cast<const Scene::Command*>(packet + offset);
+}
+
+u32 FirstOf(const Scene::Header& header, const List& list) {
+    return list.casters == NoCasters
+               ? Scene::FirstCommand(header, list.list)
+               : Scene::FirstCasterCommand(header, list.casters / Scene::CasterLists,
+                                           list.casters % Scene::CasterLists);
+}
+
+u32 CountOf(const Scene::Header& header, const List& list) {
+    return list.casters == NoCasters ? header.draw_commands[static_cast<u32>(list.list)]
+                                     : header.caster_commands[list.casters / Scene::CasterLists]
+                                                             [list.casters % Scene::CasterLists];
+}
 
 // A draw as merged_draws.comp reads it: its indices in the meshes' index buffer, where they start
 // in the merged list, and its record.
@@ -105,8 +143,6 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
     for (std::vector<Segment>& segments : slot.segments) {
         segments.clear();
     }
-    const auto* commands =
-        reinterpret_cast<const Scene::Command*>(packet + Scene::CommandsOffset(header.room));
     // Each command draws one instance, or none when blanked.
     const auto drawn = [](const Scene::Command& command) {
         return command.instance_count != 0 ? command.index_count : 0;
@@ -114,9 +150,10 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
     u32 draws = 0;
     u64 indices = 0;
     for (const List& list : Lists) {
-        const u32 first = Scene::FirstCommand(header, list.list);
-        for (u32 i = 0; i < header.draw_commands[static_cast<u32>(list.list)]; i++) {
-            const u32 count = drawn(commands[first + i]);
+        const Scene::Command* const commands =
+            CommandsOf(header, packet, list) + FirstOf(header, list);
+        for (u32 i = 0; i < CountOf(header, list); i++) {
+            const u32 count = drawn(commands[i]);
             if (count != 0 && count <= list.merged_limit) {
                 draws++;
                 indices += count;
@@ -135,10 +172,11 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
     u32 written = 0;
     u32 merged = 0;
     for (u32 l = 0; l < Lists.size(); l++) {
-        const u32 first = Scene::FirstCommand(header, Lists[l].list);
+        const Scene::Command* const commands =
+            CommandsOf(header, packet, Lists[l]) + FirstOf(header, Lists[l]);
         std::vector<Segment>& segments = slot.segments[l];
-        for (u32 i = 0; i < header.draw_commands[static_cast<u32>(Lists[l].list)]; i++) {
-            const Scene::Command& command = commands[first + i];
+        for (u32 i = 0; i < CountOf(header, Lists[l]); i++) {
+            const Scene::Command& command = commands[i];
             const u32 count = drawn(command);
             if (count == 0) {
                 continue;
@@ -184,10 +222,12 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
     cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &merged_barrier}, dl);
 }
 
-void Draw(vk::CommandBuffer cmd, Scene::DrawList list, u32 slot_index) {
+namespace {
+
+// Draws list l's segments as merged for scene ring slot slot_index.
+void DrawSegments(vk::CommandBuffer cmd, u32 l, u32 slot_index) {
     const auto& dl = g_device->dispatch;
     const Slot& slot = g_slots[slot_index];
-    const u32 l = static_cast<u32>(std::ranges::find(Lists, list, &List::list) - Lists.begin());
     std::optional<bool> bound;
     for (const Segment& segment : slot.segments[l]) {
         if (bound != segment.merged) {
@@ -203,6 +243,19 @@ void Draw(vk::CommandBuffer cmd, Scene::DrawList list, u32 slot_index) {
         const s32 vertex_offset = segment.merged ? 0 : static_cast<s32>(segment.record << 16);
         cmd.drawIndexed(segment.count, 1, segment.first, vertex_offset, 0, dl);
     }
+}
+
+} // namespace
+
+void Draw(vk::CommandBuffer cmd, Scene::DrawList list, u32 slot_index) {
+    DrawSegments(
+        cmd, static_cast<u32>(std::ranges::find(DrawLists, list, &List::list) - DrawLists.begin()),
+        slot_index);
+}
+
+void DrawCasters(vk::CommandBuffer cmd, u32 cascade, u32 list, u32 slot_index) {
+    DrawSegments(cmd, static_cast<u32>(DrawLists.size()) + cascade * Scene::CasterLists + list,
+                 slot_index);
 }
 
 } // namespace Gr2Port::MergedDraws

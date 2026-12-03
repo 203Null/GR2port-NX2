@@ -1301,7 +1301,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     if (drawn) {
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Shadows);
         Shadows::Record(cmd, header, packet.data, packet.address, scene_slots[packet.slot].buffer,
-                        offset, timestamps, Timestamps * slot_index + 3, slot_index);
+                        offset, timestamps, Timestamps * slot_index + 3, slot_index, packet.slot);
     } else if (timestamps) {
         for (u32 c = 0; c < Scene::Cascades; c++) {
             cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, timestamps,

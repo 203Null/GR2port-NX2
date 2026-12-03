@@ -82,8 +82,9 @@ inline constexpr std::array RoomCounts{
     &Room::ui_data_bytes,
 };
 static_assert(RoomCounts.size() * sizeof(u32) == sizeof(Room));
-/// The most draws a room holds: MergedDraws keeps a draw's record in an index's upper 16 bits.
-inline constexpr u32 MaxDraws = 1u << 16;
+/// The most draws and casters a room holds: MergedDraws keeps a draw's or a caster's record in an
+/// index's upper 16 bits.
+inline constexpr u32 MaxRecords = 1u << 16;
 /// The room the slots start with, which holds a frame of Jirga Para Lhao at the game's own
 /// settings (about 3000 draws). A frame with more items grows it.
 inline constexpr Room StartRoom{
