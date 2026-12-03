@@ -390,11 +390,12 @@ constexpr int GraphicsPageBottom = 514;
 // driver's budget, as Auto does.
 constexpr std::array<u32, 13> TextureStreamingSizes{1024,  1536,  2048,  3072,  4096,  6144, 8192,
                                                     10240, 11264, 12288, 16384, 24576, 32768};
-constexpr std::array<std::string_view, 6> ShadowChoices{"Max",    "High", "PS4 Original",
-                                                        "Medium", "Low",  "Off"};
+constexpr std::array<std::string_view, 7> ShadowChoices{"Max", "High",   "PS4 Original", "Medium",
+                                                        "Low", "Lowest", "Off"};
 constexpr std::array ShadowQualities{Settings::Quality::Max,      Settings::Quality::High,
                                      Settings::Quality::Original, Settings::Quality::Medium,
-                                     Settings::Quality::Low,      Settings::Quality::Off};
+                                     Settings::Quality::Low,      Settings::Quality::Lowest,
+                                     Settings::Quality::Off};
 constexpr std::array<std::string_view, 3> FogChoices{"PS4 Original", "Medium", "Low"};
 constexpr std::array<std::string_view, 2> SwitchChoices{"On", "Off"};
 // Ambient occlusion and motion blur offer three qualities each, in the order of their choices.

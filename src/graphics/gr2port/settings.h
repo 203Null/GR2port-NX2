@@ -119,7 +119,8 @@ inline constexpr u32 MouseDpiLow = 25;
 inline constexpr u32 MouseDpiHigh = 400;
 
 /// A pass's quality: Original draws it as the game does, the lower ones cost less and show less.
-/// High and Max, which only the shadows offer, draw finer than the game.
+/// High and Max, which only the shadows offer, draw finer than the game; Lowest, which only the
+/// shadows offer too, is Low with a coarser last cascade.
 enum class Quality : u32 {
     Original,
     Medium,
@@ -127,6 +128,7 @@ enum class Quality : u32 {
     Off,
     Max,
     High,
+    Lowest,
 };
 
 /// The temporal upscaler that replaces the game's antialiasing. With one on, the scene draws at the
@@ -413,7 +415,7 @@ inline constexpr std::array Presets{
     // a 1080p screen, such as the Retroid Pocket 6.
     Preset{.key = "sd8gen2",
            .name = "SD 8 Gen 2",
-           .shadows = Quality::Low,
+           .shadows = Quality::Lowest,
            .fog = Quality::Low,
            .ambient_occlusion = Quality::Medium,
            .motion_blur = Quality::Off,

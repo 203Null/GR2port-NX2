@@ -645,11 +645,12 @@ constexpr int TextureStreamingListWidth = 280;
 // driver's budget, as Auto does.
 constexpr std::array<u32, 13> TextureStreamingSizes{1024,  1536,  2048,  3072,  4096,  6144, 8192,
                                                     10240, 11264, 12288, 16384, 24576, 32768};
-constexpr std::array<const wchar_t*, 6> ShadowChoices{L"Max",    L"High", L"PS4 Original",
-                                                      L"Medium", L"Low",  L"Off"};
+constexpr std::array<const wchar_t*, 7> ShadowChoices{L"Max", L"High",   L"PS4 Original", L"Medium",
+                                                      L"Low", L"Lowest", L"Off"};
 constexpr std::array ShadowQualities{Settings::Quality::Max,      Settings::Quality::High,
                                      Settings::Quality::Original, Settings::Quality::Medium,
-                                     Settings::Quality::Low,      Settings::Quality::Off};
+                                     Settings::Quality::Low,      Settings::Quality::Lowest,
+                                     Settings::Quality::Off};
 constexpr std::array<const wchar_t*, 3> FogChoices{L"PS4 Original", L"Medium", L"Low"};
 constexpr std::array<const wchar_t*, 2> SwitchChoices{L"On", L"Off"};
 // Ambient occlusion and motion blur offer three qualities each, in the order of their choices.

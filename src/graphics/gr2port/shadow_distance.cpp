@@ -79,6 +79,7 @@ float CastingShare(Settings::Quality quality) {
     case Settings::Quality::Medium:
         return 0.75f;
     case Settings::Quality::Low:
+    case Settings::Quality::Lowest:
     case Settings::Quality::Off:
         return 0.5f;
     default:
