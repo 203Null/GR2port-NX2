@@ -62,16 +62,17 @@ shared uint scan[64];
 shared vec3 lows[64];
 shared vec3 highs[64];
 
-// Whether some of an instance's mesh, in its box from low to high, may land in the view: not when
-// the eight corners, which the particle's scale, turns and place take as they take every point of
-// the mesh, all lie past the same side, with 2% to spare for the viewport's jitter.
-bool InView(uint particle, uint instance, vec3 low, vec3 high) {
+// Whether some of the mesh of the particle setup holds, in its box from low to high, may land in
+// the view: not when the eight corners, which the particle's scale, turns and place take as they
+// take every point of the mesh, all lie past the same side, with 2% to spare for the viewport's
+// jitter.
+bool InView(ParticleModelSetup setup, vec3 low, vec3 high) {
     bvec4 past = bvec4(true);
     for (uint corner = 0u; corner < 8u; corner++) {
         const vec3 p = vec3((corner & 1u) != 0u ? high.x : low.x,
                             (corner & 2u) != 0u ? high.y : low.y,
                             (corner & 4u) != 0u ? high.z : low.z);
-        const vec4 clip = ModelClip(ParticleModel(particle, instance, p));
+        const vec4 clip = ModelClip(ParticleModelAt(setup, p));
         const float w = 1.02 * clip.w;
         past = bvec4(past.x && clip.x > w, past.y && clip.x < -w, past.z && clip.y > w,
                      past.w && clip.y < -w);
@@ -124,8 +125,10 @@ void main() {
             if (job.listed != 0u && DrawFloat(75u) >= uintBitsToFloat(0x3f7ffffeu)) {
                 particle = TableWord(instance_address, particle, ParticleCount, 4u, 0u);
             }
-            shown = ParticleModel(particle, instance, vec3(0.0)).shown &&
-                    InView(particle, instance, low, high);
+            // The particle is set up once for its corners.
+            const ParticleModelSetup setup =
+                ParticleModelSetUp(particle, instance, false, vec3(0.0));
+            shown = setup.point.shown && InView(setup, low, high);
         }
         // The shown instances before each lane's, by an inclusive scan.
         scan[lane] = shown ? 1u : 0u;

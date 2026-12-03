@@ -32,10 +32,57 @@ struct ParticleModelPoint {
     float size;
 };
 
-ParticleModelPoint ParticleModel(uint particle, uint instance, vec3 mesh_position) {
+// What of a particle's mesh points depends on the particle alone: the point as ParticleModel
+// gives it but for its view and world positions, the particle's place and size in w, its model
+// scale, the emitter's scale and place, and the place the turned point is added to in view space
+// (the material's flag 8).
+struct ParticleModelSetup {
+    ParticleModelPoint point;
+    vec4 place;
+    vec3 scale;
+    float place_scale;
+    vec4 emitter_place;
+    vec3 view_place;
+};
+
+// The mesh point scaled by the particle's size (place.w) and the scale, turned by q. With
+// PARTICLE_MODEL_SIZED_MESH the size scales the mesh point first on every axis.
+vec3 TurnedMeshPoint(vec4 place, vec3 scale, vec4 q, vec3 mesh_position) {
+#ifdef PARTICLE_MODEL_SIZED_MESH
+    const vec3 local = (place.w * mesh_position) * scale;
+#else
+    const vec3 local = vec3((mesh_position.x * place.w) * scale.x,
+                            (place.w * scale.y) * mesh_position.y,
+                            (place.w * scale.z) * mesh_position.z);
+#endif
+    return Turned(q, local);
+}
+
+// The turned point spun by angles of the cosines and sines about x, then y, then z, onto the
+// particle's place; where emitter_frame, then scaled by place_scale, turned by emitter_turn and
+// moved to emitter_place.
+vec3 SpunPosition(vec3 turned, vec3 spin_cos, vec3 spin_sin, vec3 place, bool emitter_frame,
+                  float place_scale, vec4 emitter_turn, vec3 emitter_place) {
+    const float u = fma(spin_cos.x, turned.z, turned.y * -spin_sin.x);
+    const float v = fma(spin_cos.y, turned.x, spin_sin.y * -u);
+    const float w = fma(turned.z, spin_sin.x, spin_cos.x * turned.y);
+    vec3 position = vec3(fma(w, spin_sin.z, fma(v, spin_cos.z, place.x)),
+                         fma(-v, spin_sin.z, fma(w, spin_cos.z, place.y)),
+                         fma(spin_sin.y, turned.x, fma(spin_cos.y, u, place.z)));
+    if (emitter_frame) {
+        position = fma(vec3(place_scale), Turned(emitter_turn, position), emitter_place);
+    }
+    return position;
+}
+
+// The particle's set-up, and where placed its mesh point mesh_position too.
+ParticleModelSetup ParticleModelSetUp(uint particle, uint instance, bool placed,
+                                      vec3 mesh_position) {
     ParticleModelPoint point = ParticleModelPoint(false, false, vec3(0.0), vec4(0.0), 0u, 0u, 0u,
                                                   0.0, 0.0, vec4(0.0), vec3(0.0), vec3(0.0),
                                                   false, vec4(0.0), vec3(0.0), 0.0);
+    ParticleModelSetup setup =
+        ParticleModelSetup(point, vec4(0.0), vec3(0.0), 0.0, vec4(0.0), vec3(0.0));
     vec4 color = vec4(0.0);
     const float left = ParticleFloat(particle, 7u);
     if (!(left <= 0.0)) {
@@ -147,17 +194,13 @@ ParticleModelPoint ParticleModel(uint particle, uint instance, vec3 mesh_positio
                 } else {
                     q = EulerTurn(turn.xyz);
                 }
-                // The mesh point scaled by the particle's size and the scale, turned. With
-                // PARTICLE_MODEL_SIZED_MESH the size scales the mesh point first on every axis.
                 const vec4 place = ParticleVector(particle, 0u);
-#ifdef PARTICLE_MODEL_SIZED_MESH
-                const vec3 local = (place.w * mesh_position) * scale;
-#else
-                const vec3 local = vec3((mesh_position.x * place.w) * scale.x,
-                                        (place.w * scale.y) * mesh_position.y,
-                                        (place.w * scale.z) * mesh_position.z);
-#endif
-                const vec3 turned = Turned(q, local);
+                const vec3 turned =
+                    placed ? TurnedMeshPoint(place, scale, q, mesh_position) : vec3(0.0);
+                setup.place = place;
+                setup.scale = scale;
+                setup.place_scale = place_scale;
+                setup.emitter_place = emitter_place;
                 point.turn = q;
                 const bool emitter_frame = DescriptionWord(description, 18u) == 1u;
                 const vec4 emitter_turn = EmitterVector(emitter, 4u);
@@ -172,8 +215,11 @@ ParticleModelPoint ParticleModel(uint particle, uint instance, vec3 mesh_positio
                         position = fma(vec3(place_scale), Turned(emitter_turn, position),
                                        emitter_place.xyz);
                     }
-                    point.view = ViewPosition(position, ViewTranslation() + turned);
+                    setup.view_place = position;
                     point.view_turn = true;
+                    if (placed) {
+                        point.view = ViewPosition(position, ViewTranslation() + turned);
+                    }
                 } else {
                     // Else the turned point spins by angles in degrees: the material's curve
                     // 126, or per axis a random start in its words 32/36/40 and 33/37/41 plus a
@@ -218,24 +264,42 @@ ParticleModelPoint ParticleModel(uint particle, uint instance, vec3 mesh_positio
                     const float sin_z = sin(6.283185307 * fract(to_turns * (k * angles.z)));
                     point.spin_cos = vec3(cos_x, cos_y, cos_z);
                     point.spin_sin = vec3(sin_x, sin_y, sin_z);
-                    // About x, then y, then z, onto the particle's place.
-                    const float u = fma(cos_x, turned.z, turned.y * -sin_x);
-                    const float v = fma(cos_y, turned.x, sin_y * -u);
-                    const float w = fma(turned.z, sin_x, cos_x * turned.y);
-                    vec3 position = vec3(fma(w, sin_z, fma(v, cos_z, place.x)),
-                                         fma(-v, sin_z, fma(w, cos_z, place.y)),
-                                         fma(sin_y, turned.x, fma(cos_y, u, place.z)));
-                    if (emitter_frame) {
-                        position = fma(vec3(place_scale), Turned(emitter_turn, position),
-                                       emitter_place.xyz);
+                    if (placed) {
+                        const vec3 position =
+                            SpunPosition(turned, point.spin_cos, point.spin_sin, place.xyz,
+                                         emitter_frame, place_scale, emitter_turn,
+                                         emitter_place.xyz);
+                        point.world = position;
+                        point.view = ViewPosition(position, ViewTranslation());
                     }
-                    point.world = position;
-                    point.view = ViewPosition(position, ViewTranslation());
                 }
             }
         }
     }
     point.color = color;
+    setup.point = point;
+    return setup;
+}
+
+ParticleModelPoint ParticleModel(uint particle, uint instance, vec3 mesh_position) {
+    return ParticleModelSetUp(particle, instance, true, mesh_position).point;
+}
+
+// The mesh point mesh_position of the particle setup holds, as ParticleModel places it.
+ParticleModelPoint ParticleModelAt(ParticleModelSetup setup, vec3 mesh_position) {
+    ParticleModelPoint point = setup.point;
+    if (!point.shown) {
+        return point;
+    }
+    const vec3 turned = TurnedMeshPoint(setup.place, setup.scale, point.turn, mesh_position);
+    if (point.view_turn) {
+        point.view = ViewPosition(setup.view_place, ViewTranslation() + turned);
+        return point;
+    }
+    point.world = SpunPosition(turned, point.spin_cos, point.spin_sin, setup.place.xyz,
+                               point.emitter_frame, setup.place_scale, point.emitter_turn,
+                               setup.emitter_place.xyz);
+    point.view = ViewPosition(point.world, ViewTranslation());
     return point;
 }
 
