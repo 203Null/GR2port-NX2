@@ -524,8 +524,8 @@ const auto Table = std::to_array<Setting>({
      },
      [](const Values& values) { return IndexOf(ShadowQualities, values.graphics.shadows, 2); },
      [](Values& values, int choice) { values.graphics.shadows = ShadowQualities[choice]; },
-     "Sharpness of the sun's shadows. Higher settings use larger shadow maps. Medium and Low also "
-     "drop the shadows of small and distant objects.",
+     "Sharpness of the sun's shadows. Higher settings use larger shadow maps. Medium, Low and "
+     "Lowest also drop the shadows of small and distant objects.",
      {Effect::Major, Effect::Major, Effect::Major}},
     {"Shadow Draw Distance",
      [](const Values&) {

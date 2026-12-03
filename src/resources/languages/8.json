@@ -412,7 +412,7 @@
     "Shows the gravity meter and the special attack meter beside it.": "Показывает шкалу гравитации и шкалу специальной атаки рядом с ней.",
     "Shows the health bar.": "Показывает полосу здоровья.",
     "Shows the crosshair and the target markers.": "Показывает прицел и метки целей.",
-    "Sharpness of the sun's shadows. Higher settings use larger shadow maps. Medium and Low also drop the shadows of small and distant objects.": "Четкость теней от солнца. Высокие настройки используют карты теней большего размера. «Среднее» и «Низкое» также убирают тени мелких и далеких объектов.",
+    "Sharpness of the sun's shadows. Higher settings use larger shadow maps. Medium, Low and Lowest also drop the shadows of small and distant objects.": "Четкость теней от солнца. Высокие настройки используют карты теней большего размера. «Среднее», «Низкое» и «Минимальное» также убирают тени мелких и далеких объектов.",
     "How far from the camera the sun casts shadows. Higher values add shadows to distant buildings.": "На каком расстоянии от камеры солнце отбрасывает тени. Большие значения добавляют тени дальним зданиям.",
     "Detail of the fog that fills the air and catches the light. Lower settings compute it in fewer, larger cells.": "Детализация тумана, который наполняет воздух и ловит свет. Низкие настройки рассчитывают его меньшим числом более крупных ячеек.",
     "Lets the sun's shadows fall into the fog, forming shafts of light.": "Отбрасывает тени от солнца в туман, создавая лучи света.",

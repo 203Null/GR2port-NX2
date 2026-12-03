@@ -412,7 +412,7 @@
     "Shows the gravity meter and the special attack meter beside it.": "중력 게이지와 그 옆의 특수 공격 게이지를 표시합니다.",
     "Shows the health bar.": "체력 바를 표시합니다.",
     "Shows the crosshair and the target markers.": "조준선과 목표 마커를 표시합니다.",
-    "Sharpness of the sun's shadows. Higher settings use larger shadow maps. Medium and Low also drop the shadows of small and distant objects.": "태양 그림자의 선명도입니다. 높은 설정일수록 더 큰 섀도 맵을 씁니다. '중간'과 '낮음'은 작거나 먼 물체의 그림자도 생략합니다.",
+    "Sharpness of the sun's shadows. Higher settings use larger shadow maps. Medium, Low and Lowest also drop the shadows of small and distant objects.": "태양 그림자의 선명도입니다. 높은 설정일수록 더 큰 섀도 맵을 씁니다. '중간', '낮음', '최저'는 작거나 먼 물체의 그림자도 생략합니다.",
     "How far from the camera the sun casts shadows. Higher values add shadows to distant buildings.": "카메라로부터 태양 그림자가 그려지는 거리입니다. 값이 클수록 먼 건물에도 그림자가 생깁니다.",
     "Detail of the fog that fills the air and catches the light. Lower settings compute it in fewer, larger cells.": "공기를 채우고 빛을 받는 안개의 디테일입니다. 낮은 설정일수록 더 적고 큰 셀로 계산합니다.",
     "Lets the sun's shadows fall into the fog, forming shafts of light.": "태양 그림자가 안개 속에도 드리워져 빛줄기를 만듭니다.",

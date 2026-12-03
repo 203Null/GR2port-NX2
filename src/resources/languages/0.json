@@ -412,7 +412,7 @@
     "Shows the gravity meter and the special attack meter beside it.": "重力ゲージと、その横の重力技ゲージを表示します。",
     "Shows the health bar.": "体力ゲージを表示します。",
     "Shows the crosshair and the target markers.": "照準とターゲットマーカーを表示します。",
-    "Sharpness of the sun's shadows. Higher settings use larger shadow maps. Medium and Low also drop the shadows of small and distant objects.": "太陽による影の鮮明さです。高い設定ほど大きなシャドウマップを使います。「中」と「低」では、小さな物や遠くの物の影も省かれます。",
+    "Sharpness of the sun's shadows. Higher settings use larger shadow maps. Medium, Low and Lowest also drop the shadows of small and distant objects.": "太陽による影の鮮明さです。高い設定ほど大きなシャドウマップを使います。「中」「低」「最低」では、小さな物や遠くの物の影も省かれます。",
     "How far from the camera the sun casts shadows. Higher values add shadows to distant buildings.": "太陽の影を描画する、カメラからの距離です。値が大きいほど遠くの建物にも影が付きます。",
     "Detail of the fog that fills the air and catches the light. Lower settings compute it in fewer, larger cells.": "空気を満たし光を受ける霧の細かさです。低い設定ほど、より少なく大きなセルで計算します。",
     "Lets the sun's shadows fall into the fog, forming shafts of light.": "太陽の影を霧の中にも落とし、光の筋を作ります。",

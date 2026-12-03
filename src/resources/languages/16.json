@@ -412,7 +412,7 @@
     "Shows the gravity meter and the special attack meter beside it.": "Pokazuje wskaźnik grawitacji i obok niego wskaźnik ataku specjalnego.",
     "Shows the health bar.": "Pokazuje pasek zdrowia.",
     "Shows the crosshair and the target markers.": "Pokazuje celownik i znaczniki celów.",
-    "Sharpness of the sun's shadows. Higher settings use larger shadow maps. Medium and Low also drop the shadows of small and distant objects.": "Ostrość cieni słońca. Wyższe ustawienia używają większych map cieni. „Średnie” i „Niskie” pomijają też cienie małych i odległych obiektów.",
+    "Sharpness of the sun's shadows. Higher settings use larger shadow maps. Medium, Low and Lowest also drop the shadows of small and distant objects.": "Ostrość cieni słońca. Wyższe ustawienia używają większych map cieni. „Średnie”, „Niskie” i „Najniższe” pomijają też cienie małych i odległych obiektów.",
     "How far from the camera the sun casts shadows. Higher values add shadows to distant buildings.": "Na jaką odległość od kamery słońce rzuca cienie. Wyższe wartości dodają cienie odległym budynkom.",
     "Detail of the fog that fills the air and catches the light. Lower settings compute it in fewer, larger cells.": "Szczegółowość mgły, która wypełnia powietrze i chwyta światło. Niższe ustawienia obliczają ją w mniejszej liczbie większych komórek.",
     "Lets the sun's shadows fall into the fog, forming shafts of light.": "Pozwala cieniom słońca padać na mgłę, tworząc smugi światła.",

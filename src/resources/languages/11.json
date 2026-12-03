@@ -412,7 +412,7 @@
     "Shows the gravity meter and the special attack meter beside it.": "显示重力槽与旁边的特殊攻击槽。",
     "Shows the health bar.": "显示体力条。",
     "Shows the crosshair and the target markers.": "显示准星与目标标记。",
-    "Sharpness of the sun's shadows. Higher settings use larger shadow maps. Medium and Low also drop the shadows of small and distant objects.": "太阳阴影的清晰度。设置越高，阴影贴图越大。“中”与“低”还会省略小型与远处物体的阴影。",
+    "Sharpness of the sun's shadows. Higher settings use larger shadow maps. Medium, Low and Lowest also drop the shadows of small and distant objects.": "太阳阴影的清晰度。设置越高，阴影贴图越大。“中”、“低”与“最低”还会省略小型与远处物体的阴影。",
     "How far from the camera the sun casts shadows. Higher values add shadows to distant buildings.": "太阳在距离镜头多远内投下阴影。数值越高，远处建筑也会有阴影。",
     "Detail of the fog that fills the air and catches the light. Lower settings compute it in fewer, larger cells.": "弥漫空中、捕捉光线的雾气细节。设置越低，计算所用的格子越少、越大。",
     "Lets the sun's shadows fall into the fog, forming shafts of light.": "让太阳的阴影落入雾中，形成光束。",

@@ -412,7 +412,7 @@
     "Shows the gravity meter and the special attack meter beside it.": "Toont de zwaartekrachtmeter en de meter voor speciale aanvallen ernaast.",
     "Shows the health bar.": "Toont de gezondheidsbalk.",
     "Shows the crosshair and the target markers.": "Toont het vizier en de doelmarkeringen.",
-    "Sharpness of the sun's shadows. Higher settings use larger shadow maps. Medium and Low also drop the shadows of small and distant objects.": "Scherpte van de schaduwen van de zon. Hogere standen gebruiken grotere schaduwkaarten. Gemiddeld en Laag laten ook de schaduwen van kleine en verre objecten weg.",
+    "Sharpness of the sun's shadows. Higher settings use larger shadow maps. Medium, Low and Lowest also drop the shadows of small and distant objects.": "Scherpte van de schaduwen van de zon. Hogere standen gebruiken grotere schaduwkaarten. Gemiddeld, Laag en Zeer laag laten ook de schaduwen van kleine en verre objecten weg.",
     "How far from the camera the sun casts shadows. Higher values add shadows to distant buildings.": "Tot hoe ver van de camera de zon schaduwen werpt. Hogere waarden geven ook verre gebouwen schaduw.",
     "Detail of the fog that fills the air and catches the light. Lower settings compute it in fewer, larger cells.": "Detail van de mist die de lucht vult en het licht vangt. Lagere standen berekenen hem in minder, grotere cellen.",
     "Lets the sun's shadows fall into the fog, forming shafts of light.": "Laat de schaduwen van de zon in de mist vallen, zodat er lichtbundels ontstaan.",

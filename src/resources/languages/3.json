@@ -412,7 +412,7 @@
     "Shows the gravity meter and the special attack meter beside it.": "Muestra el indicador de gravedad y, a su lado, el de ataque especial.",
     "Shows the health bar.": "Muestra la barra de salud.",
     "Shows the crosshair and the target markers.": "Muestra el punto de mira y los marcadores de objetivo.",
-    "Sharpness of the sun's shadows. Higher settings use larger shadow maps. Medium and Low also drop the shadows of small and distant objects.": "Nitidez de las sombras del sol. Los ajustes altos usan mapas de sombras más grandes. Medio y Bajo también quitan las sombras de los objetos pequeños y lejanos.",
+    "Sharpness of the sun's shadows. Higher settings use larger shadow maps. Medium, Low and Lowest also drop the shadows of small and distant objects.": "Nitidez de las sombras del sol. Los ajustes altos usan mapas de sombras más grandes. Medio, Bajo y Mínimo también quitan las sombras de los objetos pequeños y lejanos.",
     "How far from the camera the sun casts shadows. Higher values add shadows to distant buildings.": "Hasta qué distancia de la cámara proyecta sombras el sol. Los valores altos añaden sombras a los edificios lejanos.",
     "Detail of the fog that fills the air and catches the light. Lower settings compute it in fewer, larger cells.": "Detalle de la niebla que llena el aire y capta la luz. Los ajustes bajos la calculan con menos celdas, más grandes.",
     "Lets the sun's shadows fall into the fog, forming shafts of light.": "Hace que las sombras del sol caigan en la niebla y formen haces de luz.",
