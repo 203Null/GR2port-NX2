@@ -25,6 +25,7 @@
 #include "core/libraries/kernel/time.h"
 #include "core/libraries/pad/pad.h"
 #include "core/libraries/system/userservice.h"
+#include "core/prompt_packs/prompt_packs.h"
 #include "imgui/renderer/imgui_core.h"
 #include "input/controller.h"
 #include "input/input_handler.h"
@@ -267,6 +268,7 @@ void WindowSDL::WaitEvent() {
     }
 #endif
 
+    PromptPacks::OnInput(event);
     if (Libraries::Mouse::PushSDLEvent(event) || Libraries::Keyboard::PushSDLEvent(event)) {
         return;
     }

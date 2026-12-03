@@ -63,6 +63,11 @@ u32 GetBySharp(const u32* sharp, bool& dynamic);
 /// their images again, and that of the textures the game drew a text into since the last call.
 void Refresh(vk::CommandBuffer cmd, u64 frame, std::span<const u32> descriptors);
 
+/// Any thread, once the game's memory holds new data of these texture objects: an Update uploads
+/// it into the images they hold, after an upload under way. A texture not uploaded yet takes it
+/// with its first upload.
+void Reload(std::span<const VAddr> textures);
+
 /// Render thread: handle, one of the handles Start keeps out of use, samples view from now on.
 /// view is in ShaderReadOnlyOptimal layout whenever a shader samples it.
 void SetExternal(u32 handle, vk::ImageView view);

@@ -8,7 +8,10 @@
 #include <string>
 #include <string_view>
 
+#include "common/types.h"
 #include "core/file_sys/ifile.h"
+
+union SDL_Event;
 
 // Button prompt packs and mod packs for Gravity Rush 2 and Gravity Rush Remastered. A pack replaces
 // members of the game's PSARC archives: a button prompt pack with Xbox or Switch Pro button art and
@@ -47,5 +50,17 @@ std::string AutomaticLayout();
 /// folder of the user folder, each one whose manifest is missing there or different. Gravity
 /// Rush 2 shows the button prompts of the pad that plays it, and that pack's input presets.
 void InstallBundled();
+
+/// Main thread, each event: on GR2's Automatic setting the prompts follow the device of the last
+/// input, a key, a mouse button, the wheel or a mouse move, or a pad's button, stick or touch pad.
+/// The textures the game holds change at once; the members it reads later are those of the device.
+void OnInput(const SDL_Event& event);
+
+/// Texture init: on the Automatic setting, gives a texture the game builds from a prompt of
+/// another device the current device's prompt, written into its GNF blob, and keeps it to change.
+void OnTexture(VAddr texture, VAddr blob);
+
+/// Texture destroy: the texture is no longer the game's.
+void OnTextureDestroyed(VAddr texture);
 
 } // namespace PromptPacks

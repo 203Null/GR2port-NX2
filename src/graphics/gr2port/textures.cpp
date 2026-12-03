@@ -18,6 +18,7 @@
 
 #include "common/logging/log.h"
 #include "common/thread.h"
+#include "core/prompt_packs/prompt_packs.h"
 #include "graphics/amdgpu/pixel_format.h"
 #include "graphics/amdgpu/resource.h"
 #include "graphics/amdgpu/tiling.h"
@@ -268,7 +269,8 @@ struct Staging {
     Buffer buffer;
     u64 frame;
 };
-// An upload into a new image, from the worker's copy to the recorded commands.
+// An upload into a new image, or in place into the image the texture holds, from the worker's
+// copy to the recorded commands.
 struct Upload {
     std::unique_ptr<Job> job;
     Layout layout;
@@ -276,6 +278,7 @@ struct Upload {
     Image image;
     Staging staging;
     Staging scratch;
+    bool in_place;
 };
 // What streaming knows of a texture's image.
 struct Residency {
@@ -345,6 +348,12 @@ constexpr size_t MaxRewrites = 4096;
 // The rewrites a refresh takes, and the refreshes a rewrite waits for its texture's first upload.
 constexpr u32 RewritesPerRefresh = 64;
 constexpr u32 RewriteWaits = 600;
+// A texture whose data Reload asked to upload again, and its generation then. Under g_mutex.
+struct Reloaded {
+    u32 handle;
+    u32 generation;
+};
+std::vector<Reloaded> g_reloads;
 std::vector<Retiring> g_retiring;
 std::vector<Staging> g_staging;
 std::deque<Upload> g_uploads;
@@ -572,6 +581,7 @@ void PS4_SYSV_ABI OnInit(u32, const Hooks::Arguments* arguments, u64) {
     AmdGpu::Image sharp;
     std::memcpy(&sharp, reinterpret_cast<const void*>(texture + TextureSharp), sizeof(sharp));
     const VAddr blob = Load<VAddr>(texture + TextureBlob);
+    PromptPacks::OnTexture(texture, blob);
     std::scoped_lock lock{g_mutex};
     // The handle field starts as heap contents, which can be the handle of an earlier texture
     // at this address.
@@ -634,6 +644,7 @@ void PS4_SYSV_ABI OnDestroy(u32, const Hooks::Registers* registers, u64) {
     if (texture == 0) {
         return;
     }
+    PromptPacks::OnTextureDestroyed(texture);
     const u32 handle = Load<u32>(texture + TextureHandle);
     if (handle == 0 || handle >= Capacity ||
         g_sampled[handle].object.load(std::memory_order_relaxed) != texture) {
@@ -1146,10 +1157,10 @@ void PutInUse(u32 handle, const Image& image, u32 first, u64 frame) {
     t.slot.store(static_cast<u16>(slot), std::memory_order_release);
 }
 
-// Queues the copy of a texture's data from level first on for an upload into a new image. A first
-// upload describes the texture for streaming.
+// Queues the copy of a texture's data from level first on for an upload into a new image, or with
+// in_place into the image it holds. A first upload describes the texture for streaming.
 Begun StartUpload(u32 handle, const Source& source, u32 generation, u32 first, bool fresh,
-                  bool streams) {
+                  bool streams, bool in_place = false) {
     const Layout layout = ReadLayout(source.sharp, first);
     const VAddr data = source.sharp.Address();
     if (data + layout.size > source.end || layout.size == 0) {
@@ -1182,6 +1193,7 @@ Begun StartUpload(u32 handle, const Source& source, u32 generation, u32 first, b
                                                vk::BufferUsageFlagBits::eTransferSrc,
                                            Placement::Staging),
                     0},
+        .in_place = in_place,
     };
     if (tiled) {
         upload.scratch.buffer = g_memory->CreateBuffer(layout.bytes,
@@ -1189,11 +1201,13 @@ Begun StartUpload(u32 handle, const Source& source, u32 generation, u32 first, b
                                                            vk::BufferUsageFlagBits::eTransferSrc,
                                                        Placement::Device);
     }
-    upload.image =
-        g_memory->CreateTexture(layout.format, layout.image_extent, layout.levels, layout.mapping,
-                                layout.layers != 1, layout.bytes >= DedicatedBytes);
+    if (!in_place) {
+        upload.image = g_memory->CreateTexture(layout.format, layout.image_extent, layout.levels,
+                                               layout.mapping, layout.layers != 1,
+                                               layout.bytes >= DedicatedBytes);
+    }
     if (upload.staging.buffer.mapped == nullptr || (tiled && !upload.scratch.buffer.buffer) ||
-        !upload.image.image) {
+        (!in_place && !upload.image.image)) {
         g_memory->Destroy(upload.staging.buffer);
         g_memory->Destroy(upload.scratch.buffer);
         g_memory->Destroy(upload.image);
@@ -1261,12 +1275,24 @@ void FinishUploads(vk::CommandBuffer cmd, u64 frame) {
                       g_generations[job.handle] == job.generation;
         }
     }
+    // The image each upload writes: its new one, or the one its texture holds.
+    const auto target = [](const Upload& upload) {
+        return upload.in_place ? g_resident[upload.job->handle].image : upload.image.image;
+    };
     std::vector<vk::ImageMemoryBarrier2> barriers;
     barriers.reserve(count);
     for (u32 i = 0; i < count; i++) {
         Upload& upload = g_uploads[i];
+        const u32 handle = upload.job->handle;
         g_in_flight -= upload.layout.bytes;
-        g_residency[upload.job->handle].uploading = false;
+        g_residency[handle].uploading = false;
+        // An upload in place writes the levels the image holds, which streaming keeps while it
+        // is under way.
+        if (upload.in_place &&
+            (!g_resident[handle].image || g_residency[handle].first != upload.layout.first ||
+             g_resident[handle].extent != upload.layout.image_extent)) {
+            kept[i] = false;
+        }
         if (!kept[i]) {
             g_allocated -= upload.image.size;
             g_memory->Destroy(upload.image);
@@ -1278,12 +1304,14 @@ void FinishUploads(vk::CommandBuffer cmd, u64 frame) {
             RecordDetile(cmd, upload.layout, upload.staging.buffer, upload.scratch.buffer,
                          upload.bank_swizzle);
         }
+        // The frames before sample an image the upload writes in place: their reads come first.
         barriers.push_back({
+            .srcStageMask = upload.in_place ? Samplers : vk::PipelineStageFlags2{},
             .dstStageMask = vk::PipelineStageFlagBits2::eCopy,
             .dstAccessMask = vk::AccessFlagBits2::eTransferWrite,
             .oldLayout = vk::ImageLayout::eUndefined,
             .newLayout = vk::ImageLayout::eTransferDstOptimal,
-            .image = upload.image.image,
+            .image = target(upload),
             .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, upload.layout.levels, 0,
                                  upload.layout.layers},
         });
@@ -1326,7 +1354,7 @@ void FinishUploads(vk::CommandBuffer cmd, u64 frame) {
                                     1},
                 });
             }
-            cmd.copyBufferToImage(source.buffer, upload.image.image,
+            cmd.copyBufferToImage(source.buffer, target(upload),
                                   vk::ImageLayout::eTransferDstOptimal, copies, dl);
         }
         for (vk::ImageMemoryBarrier2& barrier : barriers) {
@@ -1347,11 +1375,15 @@ void FinishUploads(vk::CommandBuffer cmd, u64 frame) {
             continue;
         }
         const u32 handle = upload.job->handle;
-        if (g_resident[handle].image) {
-            g_stats.grows++;
-            g_stats.grow_bytes += upload.layout.bytes;
+        if (upload.in_place) {
+            g_residency[handle].installed_frame = frame;
+        } else {
+            if (g_resident[handle].image) {
+                g_stats.grows++;
+                g_stats.grow_bytes += upload.layout.bytes;
+            }
+            PutInUse(handle, upload.image, upload.layout.first, frame);
         }
-        PutInUse(handle, upload.image, upload.layout.first, frame);
         upload.staging.frame = frame;
         g_staging.push_back(upload.staging);
         if (upload.scratch.buffer.buffer) {
@@ -1451,6 +1483,41 @@ void RecordShrinks(vk::CommandBuffer cmd, u64 frame, std::span<const Change> cha
         g_allocated += images[i].size;
         g_stats.shrinks++;
         PutInUse(changes[i].handle, images[i], changes[i].first, frame);
+    }
+}
+
+// Queues the uploads in place Reload asked for. One waits while its texture uploads; a texture
+// without an image takes the data with its first upload.
+void StartReloads() {
+    static std::vector<Reloaded> reloads;
+    static std::vector<Reloaded> waiting;
+    reloads.clear();
+    waiting.clear();
+    {
+        std::scoped_lock lock{g_mutex};
+        reloads.swap(g_reloads);
+    }
+    for (const Reloaded& reload : reloads) {
+        Source source;
+        {
+            std::scoped_lock lock{g_mutex};
+            if (g_generations[reload.handle] != reload.generation) {
+                continue;
+            }
+            source = g_sources[reload.handle];
+        }
+        const Residency& r = g_residency[reload.handle];
+        if (r.uploading) {
+            waiting.push_back(reload);
+        } else if (g_resident[reload.handle].image &&
+                   StartUpload(reload.handle, source, reload.generation, r.first, false, r.streams,
+                               true) == Begun::Wait) {
+            waiting.push_back(reload);
+        }
+    }
+    if (!waiting.empty()) {
+        std::scoped_lock lock{g_mutex};
+        g_reloads.insert(g_reloads.begin(), waiting.begin(), waiting.end());
     }
 }
 
@@ -1970,6 +2037,17 @@ void Refresh(vk::CommandBuffer cmd, u64 frame, std::span<const u32> read) {
     }
 }
 
+void Reload(std::span<const VAddr> textures) {
+    std::scoped_lock lock{g_mutex};
+    for (const VAddr texture : textures) {
+        const u32 handle = Load<u32>(texture + TextureHandle);
+        if (handle != 0 && handle < Capacity &&
+            g_sampled[handle].object.load(std::memory_order_relaxed) == texture) {
+            g_reloads.push_back({handle, g_generations[handle]});
+        }
+    }
+}
+
 void SetExternal(u32 handle, vk::ImageView view) {
     WriteDescriptor(handle, view);
 }
@@ -2017,6 +2095,7 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {
     }
     Retire(frame, completed);
     FinishUploads(cmd, frame);
+    StartReloads();
     if (ticked) {
         Plan();
     }
