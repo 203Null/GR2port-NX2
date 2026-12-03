@@ -1272,6 +1272,44 @@
       "delta": "deltas/0102.gpd",
       "base": "xbox",
       "region": "CUSA04934"
+    },
+    {
+      "archive": "Gravite2_Patch_Chunk0.psarc",
+      "path": "txb/UI_CS.txb",
+      "orig_size": 201516,
+      "orig_crc32": "9b4eb020",
+      "new_size": 202676,
+      "new_crc32": "6b0aa16e",
+      "orig_sha256": "40336e0752673a563bb7f33d7749e25db3eb0ea36f183bffb90c26212915ba22",
+      "new_sha256": "9c8041e52e34378b32f78f0ea513284eb77fa935788fd8b1e9a3cabc95ac0354",
+      "delta": "deltas/0103.gpd",
+      "region": "CUSA04935"
+    },
+    {
+      "archive": "Gravite2_Patch_Chunk0.psarc",
+      "path": "txb/UI_CS.txb",
+      "orig_size": 201820,
+      "orig_crc32": "97cfecbe",
+      "new_size": 202980,
+      "new_crc32": "f76c47e7",
+      "orig_sha256": "9441ece50e02b5022ee8bffbe236b39706ea5683fa19f2af9cdb89d72124aaae",
+      "new_sha256": "217e074b32fe02ea36db7d80a5d30dbdae5a5be23e1f160bd26cac82ac5ef7e4",
+      "delta": "deltas/0104.gpd",
+      "base": "switch",
+      "region": "CUSA04935"
+    },
+    {
+      "archive": "Gravite2_Patch_Chunk0.psarc",
+      "path": "txb/UI_CS.txb",
+      "orig_size": 201852,
+      "orig_crc32": "ef85b917",
+      "new_size": 203012,
+      "new_crc32": "59da8112",
+      "orig_sha256": "94b69be866cd532b10a2b9be7391b06090b4e3fd9c55c38deb684976c877567c",
+      "new_sha256": "dcc1d9324c6ceefbb4a88011deddd22cebba7058d3b784829042cd0a4f8f197f",
+      "delta": "deltas/0105.gpd",
+      "base": "xbox",
+      "region": "CUSA04935"
     }
   ],
   "code": [

@@ -2,7 +2,7 @@
   "format": 2,
   "game": "GR2",
   "layout": "xbox",
-  "version": "2026.11.25",
+  "version": "2026.12.03",
   "motion_controls": true,
   "members": [
     {
@@ -1887,6 +1887,30 @@
       "new_sha256": "a7c77c5bcf15d3bc1c9664da3fc9e94a472c6d4253da277d05402e599b986078",
       "delta": "deltas/0170.gpd",
       "region": "CUSA04934"
+    },
+    {
+      "archive": "Gravite2_Patch_Chunk0.psarc",
+      "path": "txb/common_CS.txb",
+      "orig_size": 101016,
+      "orig_crc32": "455a27ca",
+      "new_size": 101568,
+      "new_crc32": "ef07e799",
+      "orig_sha256": "877a40c114e206881cc51b40044a17b8bd408c859e3ee7089e08e5516e855c8c",
+      "new_sha256": "b77710afcc237ec73039e72ccc2dbfb3d81f4f901e8b6b4c3dbb1900c51b8202",
+      "delta": "deltas/0171.gpd",
+      "region": "CUSA04935"
+    },
+    {
+      "archive": "Gravite2_Patch_Chunk0.psarc",
+      "path": "txb/UI_CS.txb",
+      "orig_size": 201516,
+      "orig_crc32": "9b4eb020",
+      "new_size": 201852,
+      "new_crc32": "ef85b917",
+      "orig_sha256": "40336e0752673a563bb7f33d7749e25db3eb0ea36f183bffb90c26212915ba22",
+      "new_sha256": "94b69be866cd532b10a2b9be7391b06090b4e3fd9c55c38deb684976c877567c",
+      "delta": "deltas/0172.gpd",
+      "region": "CUSA04935"
     }
   ]
 }

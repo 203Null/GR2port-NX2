@@ -2,7 +2,7 @@
   "format": 2,
   "game": "GR2",
   "layout": "steamdeck",
-  "version": "2026.11.25",
+  "version": "2026.12.03",
   "motion_controls": true,
   "members": [
     {
@@ -1887,6 +1887,30 @@
       "new_sha256": "637f595b81f1744f521aaf5a9a003597183913a23c0ec5e82cca3352e42413d8",
       "delta": "deltas/0170.gpd",
       "region": "CUSA04934"
+    },
+    {
+      "archive": "Gravite2_Patch_Chunk0.psarc",
+      "path": "txb/common_CS.txb",
+      "orig_size": 101016,
+      "orig_crc32": "455a27ca",
+      "new_size": 101736,
+      "new_crc32": "45157bf6",
+      "orig_sha256": "877a40c114e206881cc51b40044a17b8bd408c859e3ee7089e08e5516e855c8c",
+      "new_sha256": "56ae081c50defd8fb497bdf00b550556740f2acf836895b0319fab9bef4d7ba4",
+      "delta": "deltas/0171.gpd",
+      "region": "CUSA04935"
+    },
+    {
+      "archive": "Gravite2_Patch_Chunk0.psarc",
+      "path": "txb/UI_CS.txb",
+      "orig_size": 201516,
+      "orig_crc32": "9b4eb020",
+      "new_size": 201820,
+      "new_crc32": "97cfecbe",
+      "orig_sha256": "40336e0752673a563bb7f33d7749e25db3eb0ea36f183bffb90c26212915ba22",
+      "new_sha256": "9441ece50e02b5022ee8bffbe236b39706ea5683fa19f2af9cdb89d72124aaae",
+      "delta": "deltas/0172.gpd",
+      "region": "CUSA04935"
     }
   ]
 }
