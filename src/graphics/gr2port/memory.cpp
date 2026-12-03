@@ -172,8 +172,10 @@ Buffer Memory::CreateBuffer(u64 size, vk::BufferUsageFlags usage, Placement plac
     } else if (placement == Placement::Readback) {
         allocation_info.flags =
             VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
-        allocation_info.requiredFlags =
-            VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
+        // PanVK on a Mali's kbase driver has no memory both cached and coherent: the reads then
+        // come uncached.
+        allocation_info.requiredFlags = VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+        allocation_info.preferredFlags = VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
     }
     allocation_info.memoryTypeBits = TypesWithRoom(size);
     Buffer buffer{.size = size};
