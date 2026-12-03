@@ -413,8 +413,8 @@ inline constexpr std::array Presets{
 #ifdef __ANDROID__
     // In the Steam Deck preset's place on Android: settings for a Snapdragon 8 Gen 2 handheld with
     // a 1080p screen, such as the Retroid Pocket 6.
-    Preset{.key = "sd8gen2",
-           .name = "SD 8 Gen 2",
+    Preset{.key = "mobile",
+           .name = "Mobile",
            .shadows = Quality::Lowest,
            .fog = Quality::Low,
            .ambient_occlusion = Quality::Medium,
