@@ -18247,12 +18247,30 @@
             <Line Type="bytes" Address="0x01536193" Value="be895617044c89ff4889dae8cdd30e00"/>
         </PatchList>
     </Metadata>
-    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Shifter 1.0 costume -&gt; Raven" Category="Costumes" Note="Selecting the Shifter 1.0 costume plays as Raven (main story model, her crow as companion). The save stores Raven: saving while wearing it locks upgrades and the camera after a reload, so switch costumes before saving. With another Shifter 1.0 toggle also on, the later toggle in the list wins." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Shifter 1.0 costume -&gt; Raven 2.0" Category="Costumes" Note="Selecting the Shifter 1.0 costume plays as Raven (main story model, her crow as companion). The save stores Raven: saving while wearing it locks upgrades and the camera after a reload, so switch costumes before saving. With another Shifter 1.0 toggle also on, the later toggle in the list wins." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
         <PatchList>
             <Line Type="bytes" Address="0x0124d150" Value="e9ab2825ff"/>
             <Line Type="bytes" Address="0x0049fa00" Value="4885db0f842e000000813b6b6974310f8522000000807b04300f8518000000807b05000f850e000000488d1d11000000488d050a00000031d24c89e7e914d7da0063726f303100"/>
             <Line Type="bytes" Address="0x013a978c" Value="488d3d6d898d00"/>
             <Line Type="bytes" Address="0x01536193" Value="be895617044c89ff4889dae8cdd30e00"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Shifter 1.0 costume -&gt; Raven 1.0" Category="Costumes" Note="Selecting the Shifter 1.0 costume plays as Raven in her Gravity Rush 1 outfit (the cro06 model of Raven&apos;s Choice) with the main story Raven&apos;s moves, her crow as companion. The save stores Raven: saving while wearing it locks upgrades and the camera after a reload, so switch costumes before saving. With another Shifter 1.0 toggle also on, the later toggle in the list wins." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0124d150" Value="e9ab2825ff"/>
+            <Line Type="bytes" Address="0x0049fa00" Value="4885db0f842e000000813b6b6974310f8522000000807b04300f8518000000807b05000f850e000000488d1d11000000488d050a00000031d24c89e7e914d7da0063726f303100"/>
+            <Line Type="bytes" Address="0x01536193" Value="e94899f6fe9090909090909090909090"/>
+            <Line Type="bytes" Address="0x0049fae0" Value="813b63726f300f8532000000817b04315f62610f8525000000807b08730f851b000000807b09650f8511000000807b0a000f8507000000488d1d28000000be895617044c89ff4889dae8423a1801488d0d110000004839cb0f85030000004889d8e95d66090163726f30365f6261736500"/>
+            <Line Type="bytes" Address="0x013a978c" Value="488d3d6d898d00"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Shifter 1.0 costume -&gt; Night Gale" Category="Costumes" Note="Selecting the Shifter 1.0 costume plays as Raven with Night Gale&apos;s model (cro02: Raven under the military&apos;s control in the main story), her moves and her crow as companion. The save stores Raven: saving while wearing it locks upgrades and the camera after a reload, so switch costumes before saving. With another Shifter 1.0 toggle also on, the later toggle in the list wins." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x0124d150" Value="e9ab2825ff"/>
+            <Line Type="bytes" Address="0x0049fa00" Value="4885db0f842e000000813b6b6974310f8522000000807b04300f8518000000807b05000f850e000000488d1d11000000488d050a00000031d24c89e7e914d7da0063726f303100"/>
+            <Line Type="bytes" Address="0x01536193" Value="e94899f6fe9090909090909090909090"/>
+            <Line Type="bytes" Address="0x0049fae0" Value="813b63726f300f8532000000817b04315f62610f8525000000807b08730f851b000000807b09650f8511000000807b0a000f8507000000488d1d28000000be895617044c89ff4889dae8423a1801488d0d110000004839cb0f85030000004889d8e95d66090163726f30325f6261736500"/>
+            <Line Type="bytes" Address="0x013a978c" Value="488d3d6d898d00"/>
         </PatchList>
     </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Shifter 1.0 costume -&gt; The Other" Category="Costumes" Note="Selecting the Shifter 1.0 costume loads The Other (oth01, Kat's moveset) instead. The save keeps Shifter 1.0. With another Shifter 1.0 toggle also on, the later toggle in the list wins." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
