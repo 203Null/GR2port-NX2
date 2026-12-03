@@ -1,0 +1,154 @@
+// SPDX-FileCopyrightText: Copyright 2026 GR2port
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#version 460
+#extension GL_EXT_buffer_reference : require
+#extension GL_GOOGLE_include_directive : require
+
+// After particle_compact.comp, a workgroup to a debris run of the G-buffer: merges the run into
+// one draw, in the order of its commands and their instances. Turnip runs the run's small draws
+// one after another, each waiting out the debris vertex programs' latency. A merged index holds
+// the instance's slot in the run in its upper 16 bits and the mesh vertex in its lower 16; the
+// slot's live word holds the draw over the instance, and the merged command's odd base instance
+// is twice the live word of the run's first slot, plus 1 (particle_merged_vertex.glsl).
+//
+// The workgroup sums the run's indices and slots, takes the run's room from the frame's and
+// writes the merged command, or one that draws nothing where the run does not fit; then each
+// command's slots and indices, and leaves the run's commands drawing nothing.
+
+#include "address.glsl"
+
+layout(local_size_x = 256) in;
+
+// As particles.cpp's MergeRun: the run's first command, its count and its index.
+struct MergeRun {
+    uint first;
+    uint count;
+    uint run;
+    uint unused;
+};
+
+layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer MergeRuns {
+    MergeRun runs[];
+};
+
+layout(buffer_reference, std430, buffer_reference_align = 4) buffer Words {
+    uint words[];
+};
+
+layout(push_constant) uniform Push {
+    Address runs_address;
+    // Scene::Command: index_count, instance_count, first_index, vertex_offset, first_instance.
+    Address commands_address;
+    // The merged commands, one at each run's index.
+    Address merged_address;
+    // The frame's indices and slots taken.
+    Address taken_address;
+    Address live_address;
+    Address indices_address;
+    Address mesh_indices_address;
+    // The live word of the frame's first slot, and the room for indices and slots.
+    uint slot_start;
+    uint index_room;
+    uint slot_room;
+};
+
+shared uint index_sums[256];
+shared uint slot_sums[256];
+shared bool merged;
+shared uint index_first;
+shared uint slot_first;
+
+void main() {
+    const MergeRun run = MergeRuns(runs_address).runs[gl_WorkGroupID.x];
+    const uint lane = gl_LocalInvocationID.x;
+    Words commands = Words(commands_address);
+    // Each lane's commands' indices and slots, summed. A command or a lane past the room does not
+    // fit, and leaves the sum past it.
+    uint indices = 0u;
+    uint slots = 0u;
+    for (uint c = lane; c < run.count; c += 256u) {
+        const uint count = commands.words[(run.first + c) * 5u];
+        const uint shown = commands.words[(run.first + c) * 5u + 1u];
+        if (indices <= index_room) {
+            indices = shown == 0u || count <= (index_room - indices) / shown
+                          ? indices + count * shown
+                          : index_room + 1u;
+        }
+        slots += shown;
+    }
+    index_sums[lane] = indices;
+    slot_sums[lane] = slots;
+    barrier();
+    for (uint half_lanes = 128u; half_lanes > 0u; half_lanes >>= 1u) {
+        if (lane < half_lanes) {
+            index_sums[lane] = min(index_sums[lane] + index_sums[lane + half_lanes],
+                                   index_room + 1u);
+            slot_sums[lane] += slot_sums[lane + half_lanes];
+        }
+        barrier();
+    }
+    if (lane == 0u) {
+        // The slots fit 16 bits, and the run takes its room where it has any.
+        const uint run_indices = index_sums[0];
+        const uint run_slots = slot_sums[0];
+        bool fits = run_indices != 0u && run_indices <= index_room && run_slots <= 0x10000u &&
+                    run_slots <= slot_room;
+        uint first = 0u;
+        uint slot = 0u;
+        if (fits) {
+            Words taken = Words(taken_address);
+            first = atomicAdd(taken.words[0], run_indices);
+            slot = atomicAdd(taken.words[1], run_slots);
+            fits = first <= index_room - run_indices && slot <= slot_room - run_slots;
+        }
+        merged = fits;
+        index_first = first;
+        slot_first = slot;
+        Words merged_commands = Words(merged_address);
+        merged_commands.words[run.run * 5u] = fits ? run_indices : 0u;
+        merged_commands.words[run.run * 5u + 1u] = fits ? 1u : 0u;
+        merged_commands.words[run.run * 5u + 2u] = first;
+        merged_commands.words[run.run * 5u + 3u] = 0u;
+        merged_commands.words[run.run * 5u + 4u] = ((slot_start + slot) << 1) | 1u;
+    }
+    barrier();
+    if (!merged) {
+        return;
+    }
+    // Each command's slots and indices in turn, an instance's indices then the next instance's,
+    // as the command's instances come.
+    Words live = Words(live_address);
+    Words merged_indices = Words(indices_address);
+    Words mesh_indices = Words(mesh_indices_address);
+    uint index_at = index_first;
+    uint slot_in_run = 0u;
+    for (uint c = 0u; c < run.count; c++) {
+        const uint command = run.first + c;
+        const uint shown = commands.words[command * 5u + 1u];
+        if (shown == 0u) {
+            continue;
+        }
+        const uint count = commands.words[command * 5u];
+        const uint first_index = commands.words[command * 5u + 2u];
+        const uint draw = commands.words[command * 5u + 4u] >> 20;
+        const uint list = live.words[draw];
+        const uint slot_at = slot_start + slot_first + slot_in_run;
+        for (uint k = lane; k < shown; k += 256u) {
+            live.words[slot_at + k] = (draw << 20) | live.words[list + k];
+        }
+        for (uint i = lane; i < count * shown; i += 256u) {
+            const uint k = i / count;
+            const uint index = first_index + (i - k * count);
+            const uint vertex = mesh_indices.words[index >> 1] >> ((index & 1u) * 16u) & 0xffffu;
+            merged_indices.words[index_at + i] = ((slot_in_run + k) << 16) | vertex;
+        }
+        index_at += count * shown;
+        slot_in_run += shown;
+    }
+    // The merged draw draws the commands' instances in their place.
+    barrier();
+    for (uint c = lane; c < run.count; c += 256u) {
+        commands.words[(run.first + c) * 5u + 1u] = 0u;
+    }
+}

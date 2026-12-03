@@ -9,10 +9,13 @@
 
 #define PARTICLE_PUSH_LIGHTS
 #include "particle_gpu_push.glsl"
+uint mesh_vertex;
+#define MESH_VERTEX mesh_vertex
 #include "effect_mesh.glsl"
 #include "particle_gpu_vertex.glsl"
 #include "particle_gpu_model_vertex.glsl"
 #include "particle_gpu_surface_vertex.glsl"
+#include "particle_merged_vertex.glsl"
 
 // The tangent, and its w; the normal, and the view position's x; the view position's y and z,
 // and the texture coordinates; the colour's alpha in x. All 0 for particles not shown.
@@ -22,7 +25,7 @@ layout(location = 2) out vec4 attr2;
 layout(location = 3) out vec4 attr3;
 
 void main() {
-    draw_index = uint(gl_BaseInstance) >> 20;
+    const uint instance = DebrisInstance();
     gl_Position = vec4(0.0);
     EffectMesh mesh = EffectMesh(AddressAt(draws_address, draw_index, ParticleDrawBytes, 384u));
     if (IsNull(mesh.vertices)) {
@@ -32,7 +35,6 @@ void main() {
     const vec3 mesh_normal = MeshNormal(mesh);
     const ivec2 mesh_texcoord = MeshTexcoord(mesh, mesh.texcoord);
     const vec4 mesh_tangent = MeshTangent(mesh);
-    const uint instance = LiveInstance(uint(gl_InstanceIndex) & 0xfffffu);
     const ParticleModelPoint point =
         ParticleModel(DrawWords().words[80] + instance, instance, mesh_position);
     const vec4 clip = ModelClip(point);
