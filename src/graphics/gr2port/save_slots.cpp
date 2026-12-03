@@ -36,7 +36,7 @@ void PS4_SYSV_ABI OnSavesListed(u32, const Hooks::Arguments* arguments, u64 resu
         static_cast<u32>(arguments->rsi) != GamePatches::SaveListBound) {
         return;
     }
-    auto* const names = reinterpret_cast<char(*)[NameBytes]>(arguments->rdi);
+    auto* const names = reinterpret_cast<char (*)[NameBytes]>(arguments->rdi);
     auto* const count = reinterpret_cast<u32*>(arguments->rdx);
     std::vector<std::string> list;
     for (u32 i = 0; i < *count; ++i) {
