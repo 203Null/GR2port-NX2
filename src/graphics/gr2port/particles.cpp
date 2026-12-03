@@ -2032,7 +2032,7 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
 }
 
 void RecordCompaction(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
-                      u64 address) {
+                      const SceneRing::Commands& packet_commands, u64 address) {
     const Scene::ParticleHeader& frame = header.particles;
     if (!g_ready.load(std::memory_order_acquire) || !g_pool_ready ||
         frame.surface_runs + frame.shadow_runs == 0) {
@@ -2041,8 +2041,7 @@ void RecordCompaction(vk::CommandBuffer cmd, const Scene::Header& header, const 
     const auto& dl = g_device->dispatch;
     static std::vector<Scene::ParticleRun> runs;
     CopyRuns(header, packet, runs);
-    const auto* commands = reinterpret_cast<const Scene::Command*>(
-        packet + Scene::ParticleIndexedCommandsOffset(header.room));
+    const Scene::Command* const commands = packet_commands.particles.data();
     static std::vector<CompactJob> jobs;
     static std::vector<CompactRef> refs;
     static std::vector<u32> job_of;

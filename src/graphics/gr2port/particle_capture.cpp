@@ -889,6 +889,14 @@ struct RunState {
     u32 cull;
 };
 
+// The copy of the packet's indexed commands in the slot the draw thread writes, which the render
+// thread reads.
+Scene::Command* IndexedCopy() {
+    std::vector<Scene::Command>& copy = SceneRing::SlotCommands(SceneRing::WritingSlot()).particles;
+    copy.resize(g_room.particle_draws);
+    return copy.data();
+}
+
 // Adds a frame's draws to the packet.
 class DrawWriter {
 public:
@@ -899,6 +907,7 @@ public:
                                                            Scene::ParticleCommandsOffset(g_room))},
           indexed_commands{reinterpret_cast<Scene::Command*>(
               packet + Scene::ParticleIndexedCommandsOffset(g_room))},
+          indexed_copy{IndexedCopy()},
           runs{reinterpret_cast<Scene::ParticleRun*>(packet + Scene::ParticleRunsOffset(g_room))} {}
 
     void AddSprite(const RunState& state, const Camera& camera, VAddr material, VAddr system,
@@ -1040,13 +1049,14 @@ private:
             return;
         }
         const u32 command = out.indexed_commands++;
-        indexed_commands[command] = {
+        indexed_copy[command] = {
             .index_count = index_count,
             .instance_count = instances,
             .first_index = mesh.first_index + first_index,
             .vertex_offset = 0,
             .first_instance = draw << Scene::ParticleDrawShift,
         };
+        indexed_commands[command] = indexed_copy[command];
         AddCommand(state, 1, command);
     }
 
@@ -1085,6 +1095,7 @@ private:
     Scene::ParticleDraw* draws;
     Scene::VertexCommand* commands;
     Scene::Command* indexed_commands;
+    Scene::Command* indexed_copy;
     Scene::ParticleRun* runs;
     Scene::ParticleRun run{};
 };

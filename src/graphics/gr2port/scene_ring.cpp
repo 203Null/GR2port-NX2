@@ -37,6 +37,7 @@ struct Slot {
 std::mutex g_mutex;
 std::condition_variable g_renderer_moved;
 std::array<Slot, Slots> g_slots;
+std::array<Commands, Slots> g_commands;
 // The newest frame the render thread took.
 u64 g_taken = 0;
 std::atomic<bool> g_attached{false};
@@ -150,6 +151,10 @@ u64 Address(const u8* data) {
 
 u32 WritingSlot() {
     return g_writing;
+}
+
+Commands& SlotCommands(u32 slot) {
+    return g_commands[slot];
 }
 
 void Publish(u64 frame, bool keep) {

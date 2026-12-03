@@ -56,11 +56,10 @@ constexpr auto Lists = [] {
     return lists;
 }();
 
-// A list's commands in the packet: where they start, the list's first and their count.
-const Scene::Command* CommandsOf(const Scene::Header& header, const u8* packet, const List& list) {
-    const u64 offset = list.casters == NoCasters ? Scene::CommandsOffset(header.room)
-                                                 : Scene::CasterCommandsOffset(header.room);
-    return reinterpret_cast<const Scene::Command*>(packet + offset);
+// A list's commands, as the packet holds them: where they start, the list's first and their
+// count.
+const Scene::Command* CommandsOf(const SceneRing::Commands& commands, const List& list) {
+    return list.casters == NoCasters ? commands.draws.data() : commands.casters.data();
 }
 
 u32 FirstOf(const Scene::Header& header, const List& list) {
@@ -137,7 +136,8 @@ bool Start(const Device& device, Memory& memory) {
     return static_cast<bool>(g_pipeline.pipeline);
 }
 
-void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u32 slot_index) {
+void Record(vk::CommandBuffer cmd, const Scene::Header& header,
+            const SceneRing::Commands& packet_commands, u32 slot_index) {
     const auto& dl = g_device->dispatch;
     Slot& slot = g_slots[slot_index];
     for (std::vector<Segment>& segments : slot.segments) {
@@ -151,7 +151,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
     u64 indices = 0;
     for (const List& list : Lists) {
         const Scene::Command* const commands =
-            CommandsOf(header, packet, list) + FirstOf(header, list);
+            CommandsOf(packet_commands, list) + FirstOf(header, list);
         for (u32 i = 0; i < CountOf(header, list); i++) {
             const u32 count = drawn(commands[i]);
             if (count != 0 && count <= list.merged_limit) {
@@ -173,7 +173,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
     u32 merged = 0;
     for (u32 l = 0; l < Lists.size(); l++) {
         const Scene::Command* const commands =
-            CommandsOf(header, packet, Lists[l]) + FirstOf(header, Lists[l]);
+            CommandsOf(packet_commands, Lists[l]) + FirstOf(header, Lists[l]);
         std::vector<Segment>& segments = slot.segments[l];
         for (u32 i = 0; i < CountOf(header, Lists[l]); i++) {
             const Scene::Command& command = commands[i];

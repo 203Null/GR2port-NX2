@@ -5,6 +5,7 @@
 
 #include "graphics/gr2port/device.h"
 #include "graphics/gr2port/scene.h"
+#include "graphics/gr2port/scene_ring.h"
 
 namespace Gr2Port {
 class Memory;
@@ -21,9 +22,10 @@ namespace Gr2Port::MergedDraws {
 /// Creates the program that merges the lists.
 bool Start(const Device& device, Memory& memory);
 
-/// Outside rendering, before the passes that draw the lists: merges the lists of the packet in
-/// scene ring slot slot.
-void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u32 slot);
+/// Outside rendering, before the passes that draw the lists: merges the lists of packet_commands,
+/// those of the packet in scene ring slot slot.
+void Record(vk::CommandBuffer cmd, const Scene::Header& header,
+            const SceneRing::Commands& packet_commands, u32 slot);
 
 /// Inside rendering, with a pipeline of the list's vertex program bound: draws list as merged for
 /// scene ring slot slot.

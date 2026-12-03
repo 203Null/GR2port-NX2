@@ -5,6 +5,7 @@
 
 #include "graphics/gr2port/device.h"
 #include "graphics/gr2port/scene.h"
+#include "graphics/gr2port/scene_ring.h"
 
 namespace Gr2Port {
 class Memory;
@@ -41,10 +42,11 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
                       u64 address, vk::Buffer buffer, u64 offset, u64 game_frames);
 
 /// Outside rendering, after the simulation and before the shadows and the surfaces: lists the
-/// instances the debris draws of the packet at address show that may land in their view, which
-/// their programs take their instances from, and writes their commands to draw only those.
+/// instances the debris draws of the packet at address, whose commands packet_commands holds, show
+/// that may land in their view, which their programs take their instances from, and writes their
+/// commands to draw only those.
 void RecordCompaction(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
-                      u64 address);
+                      const SceneRing::Commands& packet_commands, u64 address);
 
 /// Inside SelfTranslucent's rendering, with its viewport set: draws the items of its three
 /// passes, each where the stencil holds its value.

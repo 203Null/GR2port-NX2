@@ -1233,7 +1233,11 @@ public:
                     header.effects.water_draws * Bytes);
         std::memcpy(packet + Scene::DynamicTexturesOffset(room), g_dynamic_textures.data(),
                     header.dynamic_textures * sizeof(u32));
-        u8* out = packet + Scene::CommandsOffset(room);
+        // The draw and caster commands go to the slot's copy, which the render thread reads, then
+        // to the packet, a block at a time.
+        SceneRing::Commands& copy = SceneRing::SlotCommands(SceneRing::WritingSlot());
+        copy.draws.resize(u64{room.draws} * 2);
+        Scene::Command* out = copy.draws.data();
         for (u32 list = 0; list < g_commands.size(); list++) {
             const u32 count = header.draw_commands[list];
             if (list < WorldLists) {
@@ -1250,20 +1254,26 @@ public:
                     g_command_order[first[steps[c]]++] = c;
                 }
                 for (u32 c = 0; c < count; c++) {
-                    std::memcpy(out + c * Bytes, &g_commands[list][g_command_order[c]], Bytes);
+                    out[c] = g_commands[list][g_command_order[c]];
                 }
             } else {
-                std::memcpy(out, g_commands[list].data(), count * Bytes);
+                std::copy_n(g_commands[list].data(), count, out);
             }
-            out += count * Bytes;
+            out += count;
         }
+        std::memcpy(packet + Scene::CommandsOffset(room), copy.draws.data(),
+                    static_cast<u64>(out - copy.draws.data()) * Bytes);
+        copy.casters.resize(u64{Scene::Cascades} * Scene::CasterCommands(room));
         for (u32 c = 0; c < Scene::Cascades; c++) {
             for (u32 list = 0; list < Scene::CasterLists; list++) {
-                std::memcpy(packet + Scene::CasterCommandsOffset(room) +
-                                Scene::FirstCasterCommand(header, c, list) * Bytes,
-                            g_caster_commands[c * Scene::CasterLists + list].data(),
-                            header.caster_commands[c][list] * Bytes);
+                std::copy_n(g_caster_commands[c * Scene::CasterLists + list].data(),
+                            header.caster_commands[c][list],
+                            copy.casters.data() + Scene::FirstCasterCommand(header, c, list));
             }
+            const u32 first = Scene::FirstCasterCommand(header, c, 0);
+            const u32 end = Scene::FirstCasterCommand(header, c, Scene::CasterLists);
+            std::memcpy(packet + Scene::CasterCommandsOffset(room) + first * Bytes,
+                        copy.casters.data() + first, (end - first) * Bytes);
         }
         constexpr u64 VertexBytes = sizeof(Scene::VertexCommand);
         std::memcpy(packet + Scene::ContourCommandsOffset(room), g_contour_commands.data(),

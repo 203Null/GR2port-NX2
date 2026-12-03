@@ -4,6 +4,7 @@
 #pragma once
 
 #include <chrono>
+#include <vector>
 
 #include "common/types.h"
 #include "graphics/gr2port/scene.h"
@@ -48,6 +49,21 @@ u64 Address(const u8* data);
 
 /// Draw thread: the slot Begin returned last.
 u32 WritingSlot();
+
+/// A frame's draw and caster commands as its packet holds them, in memory the CPU reads quickly:
+/// the packet's memory is for the GPU, and a CPU read of it can wait on the bus.
+struct Commands {
+    /// As the packet's at Scene::CommandsOffset.
+    std::vector<Scene::Command> draws;
+    /// As the packet's at Scene::CasterCommandsOffset.
+    std::vector<Scene::Command> casters;
+    /// As the packet's at Scene::ParticleIndexedCommandsOffset.
+    std::vector<Scene::Command> particles;
+};
+
+/// The commands of slot slot's frame: the draw thread writes those of WritingSlot, and the render
+/// thread reads those of the packet it took.
+Commands& SlotCommands(u32 slot);
 
 /// Draw thread: the slot Begin returned holds frame's scene; a kept frame is always drawn.
 void Publish(u64 frame, bool keep);
