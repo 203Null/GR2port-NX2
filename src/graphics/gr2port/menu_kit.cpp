@@ -28,6 +28,13 @@ constexpr VAddr Play = 0x13e0e20;
 // The open dialog and its answer.
 constexpr VAddr Dialog = 0x1eed678;
 constexpr u64 DialogAnswer = 0x10;
+// char* FUN_0150bf70(style, key, buffer, size): fills a style from the key's record and returns
+// the record's text, or the buffer when the key has no record.
+constexpr VAddr FillStyleFunction = 0x150bf70;
+// void FUN_0150ce90(float* width, float* height, style, text): measures a text as it draws.
+constexpr VAddr MeasureTextFunction = 0x150ce90;
+// void FUN_0150c110(0, 0, matrix, style, text): queues a text, in pixels of the 1920x1080 canvas.
+constexpr VAddr DrawTextFunction = 0x150c110;
 
 // A clip's resource: the count of its nodes and their descriptors, each with its name's hash; and
 // the count of node states.
@@ -46,6 +53,12 @@ using SoundFunction = void PS4_SYSV_ABI (*)(float volume, u32 sound, u64 unused)
 using DialogFunction = void PS4_SYSV_ABI (*)(const char* key, s32 kind, s32 choice);
 using PlayFunction = void PS4_SYSV_ABI (*)(float speed, float start, u64 clip, u32 node,
                                            u32 animation);
+using FillStyleType = const char* PS4_SYSV_ABI (*)(TextStyle* style, const char* key, char* buffer,
+                                                   s32 size);
+using MeasureTextType = void PS4_SYSV_ABI (*)(float* width, float* height, TextStyle* style,
+                                              const char* text);
+using DrawTextType = void PS4_SYSV_ABI (*)(const float* width, const float* height,
+                                           const float* matrix, TextStyle* style, const char* text);
 
 // A text record of the game's bank: a 0x1c byte header (the count of characters, the count of
 // bytes, the count of attributes, then the style), the UTF-8 text and its terminator padded to 4
@@ -191,6 +204,25 @@ u32 FindNode(u64 clip, u32 hash) {
         }
     }
     return NoNode;
+}
+
+const char* FillStyle(TextStyle& style, const char* key, std::span<char> buffer) {
+    const char* const text = Call<FillStyleType>(FillStyleFunction)(
+        &style, key, buffer.data(), static_cast<s32>(buffer.size()));
+    return text == buffer.data() ? nullptr : text;
+}
+
+std::array<float, 2> MeasureText(TextStyle& style, const char* text) {
+    float width = 0.0f;
+    float height = 0.0f;
+    Call<MeasureTextType>(MeasureTextFunction)(&width, &height, &style, text);
+    return {width, height};
+}
+
+void QueueText(TextStyle& style, const char* text, float x, float y, float scale) {
+    alignas(16) const std::array<float, 16> matrix{
+        scale, 0.0f, 0.0f, 0.0f, 0.0f, scale, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, x, y, 0.0f, 0.0f};
+    Call<DrawTextType>(DrawTextFunction)(nullptr, nullptr, matrix.data(), &style, text);
 }
 
 } // namespace Gr2Port::MenuKit

@@ -206,6 +206,17 @@ constexpr float MinThumb = 48.0f;
 constexpr float ThumbTime = 0.06f;
 // The message about the next start darkens the page under it.
 constexpr float NoticeOpacity = 0.12f;
+// The tip of the setting the cursor is on stands right of the scroll bar, TipGap canvas pixels
+// from it on a 16:9 screen, from the bar's top but no higher than TipTop, below the gem counter's
+// bolt, as wide as the canvas leaves short of TipMargin from its right edge. Its caption draws at
+// TipHeadingScale of the rows' captions, no wider than the tip, TipHeadingSpace above its text,
+// which draws at TipBodyScale and wraps at the tip's width.
+constexpr float TipGap = 40.0f;
+constexpr float TipTop = 220.0f;
+constexpr float TipMargin = 80.0f;
+constexpr float TipHeadingScale = 1.1f;
+constexpr float TipHeadingSpace = 16.0f;
+constexpr float TipBodyScale = 0.8f;
 
 // The frames to wait for the rows' clips before the menu gives up on them.
 constexpr u32 LoadFrames = 600;
@@ -241,9 +252,12 @@ constexpr std::string_view PlainValuePrefix = "gr2port_gfx_v2_";
 // The page's rows bind empty texts to their clips' text slots, which the clip lays out only
 // once; the texts that show are attached to the rows' nodes, and take new keys.
 constexpr std::string_view BlankPrefix = "gr2port_gfx_blank_";
+// A setting's tip, in the style of the rows' captions, by the setting's caption.
+constexpr std::string_view TipPrefix = "gr2port_gfx_tip_";
 
 constexpr char Title[] = "Graphics Settings";
 constexpr char Notice[] = "Some changes take effect the next time the game starts.";
+constexpr char EffectsTitle[] = "Effect on performance:";
 
 using HandleFunction = void PS4_SYSV_ABI (*)(u64 handle);
 using BindFunction = void PS4_SYSV_ABI (*)(u64 bindings, const char* slot, const char* key);
@@ -266,14 +280,33 @@ using SetKeyFunction = void PS4_SYSV_ABI (*)(u64 text, const char* key);
 using AlignFunction = s32 PS4_SYSV_ABI (*)(u64 heap, u64* block, u64 alignment, u64 size);
 using FreeFunction = void PS4_SYSV_ABI (*)(u64 heap, u64 block);
 
+// A setting's effect on the GPU's time, the video memory or the CPU's time: how far apart its
+// cheapest and its costliest choice put it, measured on an RTX A2000 at the Jirga Para Lhao market
+// against the PS4 Original preset. No Effect where the setting cannot change it, Minor under 2% of
+// the preset's frame time or 32 MB, Moderate under 10% or 256 MB, Major beyond. Unrated, the
+// default, leaves the effects out of the tip.
+enum class Effect : u8 {
+    Unrated,
+    NoEffect,
+    Minor,
+    Moderate,
+    Major,
+};
+constexpr std::array<const char*, 5> EffectNames{"", "No Effect", "Minor", "Moderate", "Major"};
+// The parts a setting's effects are on, in their order.
+constexpr std::array<const char*, 3> EffectParts{"GPU", "VRAM", "CPU"};
+using Effects = std::array<Effect, EffectParts.size()>;
+
 // A setting the page shows: its caption, the English names of its choices, the choice the values
-// hold, and the values with another choice. The preset's last choice, Custom, shows only when the
-// values match no preset.
+// hold, the values with another choice, what it does and its effects. The preset's last choice,
+// Custom, shows only when the values match no preset.
 struct Setting {
     const char* label;
     std::vector<std::string> (*names)(const Values& values);
     int (*get)(const Values& values);
     void (*set)(Values& values, int choice);
+    const char* tip;
+    Effects effects;
     bool custom_last = false;
 };
 
@@ -425,7 +458,11 @@ const auto Table = std::to_array<Setting>({
          return static_cast<int>(std::ranges::find(Settings::Presets, key, &Settings::Preset::key) -
                                  Settings::Presets.begin());
      },
-     [](Values& values, int choice) { ApplyPreset(values, Settings::Presets[choice]); }, true},
+     [](Values& values, int choice) { ApplyPreset(values, Settings::Presets[choice]); },
+     "Sets the quality settings all at once, from Lowest to Max. PS4 Original draws the game as "
+     "the PS4 does.",
+     {Effect::Major, Effect::Major, Effect::Major},
+     true},
     {"Field of View",
      [](const Values&) {
          Names names;
@@ -440,7 +477,10 @@ const auto Table = std::to_array<Setting>({
      },
      [](Values& values, int choice) {
          values.graphics.field_of_view = Settings::FieldOfViewLevels[choice];
-     }},
+     },
+     "How wide the camera sees. A wider view shows more of the city at once, which draws more of "
+     "it.",
+     {Effect::Moderate, Effect::Moderate, Effect::Major}},
     {"Screen Shake",
      [](const Values&) {
          Names names;
@@ -456,22 +496,37 @@ const auto Table = std::to_array<Setting>({
      },
      [](Values& values, int choice) {
          values.graphics.screen_shake = Settings::ScreenShakeLevels[choice];
-     }},
-    {"HUD Gravity Meter", &SwitchNames,
+     },
+     "How much the camera shakes at impacts and landings. Off keeps it still. The controller's "
+     "rumble stays.",
+     {Effect::NoEffect, Effect::NoEffect, Effect::NoEffect}},
+    {"HUD Gravity Meter",
+     &SwitchNames,
      [](const Values& values) { return values.graphics.hud_gravity_meter ? 0 : 1; },
-     [](Values& values, int choice) { values.graphics.hud_gravity_meter = choice == 0; }},
-    {"HUD Health Bar", &SwitchNames,
+     [](Values& values, int choice) { values.graphics.hud_gravity_meter = choice == 0; },
+     "Shows the gravity meter and the special attack meter beside it.",
+     {Effect::Minor, Effect::NoEffect, Effect::Minor}},
+    {"HUD Health Bar",
+     &SwitchNames,
      [](const Values& values) { return values.graphics.hud_health_bar ? 0 : 1; },
-     [](Values& values, int choice) { values.graphics.hud_health_bar = choice == 0; }},
-    {"HUD Crosshair", &SwitchNames,
+     [](Values& values, int choice) { values.graphics.hud_health_bar = choice == 0; },
+     "Shows the health bar.",
+     {Effect::Minor, Effect::NoEffect, Effect::Minor}},
+    {"HUD Crosshair",
+     &SwitchNames,
      [](const Values& values) { return values.graphics.hud_crosshair ? 0 : 1; },
-     [](Values& values, int choice) { values.graphics.hud_crosshair = choice == 0; }},
+     [](Values& values, int choice) { values.graphics.hud_crosshair = choice == 0; },
+     "Shows the crosshair and the target markers.",
+     {Effect::Minor, Effect::NoEffect, Effect::Minor}},
     {"Shadows",
      [](const Values&) {
          return Choices({"Max", "High", "PS4 Original", "Medium", "Low", "Lowest", "Off"});
      },
      [](const Values& values) { return IndexOf(ShadowQualities, values.graphics.shadows, 2); },
-     [](Values& values, int choice) { values.graphics.shadows = ShadowQualities[choice]; }},
+     [](Values& values, int choice) { values.graphics.shadows = ShadowQualities[choice]; },
+     "Sharpness of the sun's shadows. Higher settings use larger shadow maps. Medium and Low also "
+     "drop the shadows of small and distant objects.",
+     {Effect::Major, Effect::Major, Effect::Major}},
     {"Shadow Draw Distance",
      [](const Values&) {
          Names names;
@@ -486,13 +541,23 @@ const auto Table = std::to_array<Setting>({
      },
      [](Values& values, int choice) {
          values.graphics.shadow_distance = Settings::ShadowDistanceLevels[choice];
-     }},
-    {"Volumetric Fog", [](const Values&) { return Choices({"PS4 Original", "Medium", "Low"}); },
+     },
+     "How far from the camera the sun casts shadows. Higher values add shadows to distant "
+     "buildings.",
+     {Effect::Minor, Effect::Minor, Effect::Minor}},
+    {"Volumetric Fog",
+     [](const Values&) { return Choices({"PS4 Original", "Medium", "Low"}); },
      [](const Values& values) { return std::min(static_cast<int>(values.graphics.fog), 2); },
-     [](Values& values, int choice) { values.graphics.fog = static_cast<Quality>(choice); }},
-    {"Fog Shadows", &SwitchNames,
+     [](Values& values, int choice) { values.graphics.fog = static_cast<Quality>(choice); },
+     "Detail of the fog that fills the air and catches the light. Lower settings compute it in "
+     "fewer, larger cells.",
+     {Effect::Moderate, Effect::Minor, Effect::Minor}},
+    {"Fog Shadows",
+     &SwitchNames,
      [](const Values& values) { return values.graphics.fog_shadows ? 0 : 1; },
-     [](Values& values, int choice) { values.graphics.fog_shadows = choice == 0; }},
+     [](Values& values, int choice) { values.graphics.fog_shadows = choice == 0; },
+     "Lets the sun's shadows fall into the fog, forming shafts of light.",
+     {Effect::Moderate, Effect::NoEffect, Effect::Minor}},
     {"Ambient Occlusion",
      [](const Values&) { return Choices({"PS4 Original", "Half Resolution", "Off"}); },
      [](const Values& values) {
@@ -501,35 +566,72 @@ const auto Table = std::to_array<Setting>({
      },
      [](Values& values, int choice) {
          values.graphics.ambient_occlusion = OcclusionQualities[choice];
-     }},
-    {"Motion Blur", [](const Values&) { return Choices({"PS4 Original", "Low", "Off"}); },
+     },
+     "Soft shadows where surfaces meet, such as in corners and under objects. Half Resolution "
+     "computes them at half size.",
+     {Effect::Moderate, Effect::Minor, Effect::Minor}},
+    {"Motion Blur",
+     [](const Values&) { return Choices({"PS4 Original", "Low", "Off"}); },
      [](const Values& values) {
          const Quality quality = values.graphics.motion_blur;
          return quality == Quality::Original ? 0 : quality == Quality::Off ? 2 : 1;
      },
-     [](Values& values, int choice) { values.graphics.motion_blur = BlurQualities[choice]; }},
-    {"Anti-Aliasing", &SwitchNames,
+     [](Values& values, int choice) { values.graphics.motion_blur = BlurQualities[choice]; },
+     "Blurs the picture as the camera and objects move. Low takes fewer samples. With an upscaler "
+     "on, PS4 Original blurs as Low.",
+     {Effect::Moderate, Effect::NoEffect, Effect::Minor}},
+    {"Anti-Aliasing",
+     &SwitchNames,
      [](const Values& values) { return values.graphics.antialiasing ? 0 : 1; },
-     [](Values& values, int choice) { values.graphics.antialiasing = choice == 0; }},
-    {"Bloom", &SwitchNames, [](const Values& values) { return values.graphics.bloom ? 0 : 1; },
-     [](Values& values, int choice) { values.graphics.bloom = choice == 0; }},
-    {"Outlines", &SwitchNames,
+     [](Values& values, int choice) { values.graphics.antialiasing = choice == 0; },
+     "Smooths jagged edges with the game's own anti-aliasing. An upscaler replaces it while one is "
+     "on.",
+     {Effect::Moderate, Effect::NoEffect, Effect::Minor}},
+    {"Bloom",
+     &SwitchNames,
+     [](const Values& values) { return values.graphics.bloom ? 0 : 1; },
+     [](Values& values, int choice) { values.graphics.bloom = choice == 0; },
+     "Glow around bright lights and the sky.",
+     {Effect::Minor, Effect::NoEffect, Effect::Minor}},
+    {"Outlines",
+     &SwitchNames,
      [](const Values& values) { return values.graphics.outlines ? 0 : 1; },
-     [](Values& values, int choice) { values.graphics.outlines = choice == 0; }},
-    {"Decals", &SwitchNames, [](const Values& values) { return values.graphics.decals ? 0 : 1; },
-     [](Values& values, int choice) { values.graphics.decals = choice == 0; }},
-    {"Glass Refraction", &SwitchNames,
+     [](Values& values, int choice) { values.graphics.outlines = choice == 0; },
+     "The ink lines around characters and the city that give the game its comic look.",
+     {Effect::Moderate, Effect::NoEffect, Effect::Minor}},
+    {"Decals",
+     &SwitchNames,
+     [](const Values& values) { return values.graphics.decals ? 0 : 1; },
+     [](Values& values, int choice) { values.graphics.decals = choice == 0; },
+     "Dirt, markings and posters on the city's surfaces.",
+     {Effect::Moderate, Effect::NoEffect, Effect::Minor}},
+    {"Glass Refraction",
+     &SwitchNames,
      [](const Values& values) { return values.graphics.glass_refraction ? 0 : 1; },
-     [](Values& values, int choice) { values.graphics.glass_refraction = choice == 0; }},
-    {"Particles", [](const Values&) { return Choices({"Full Resolution", "Half Resolution"}); },
+     [](Values& values, int choice) { values.graphics.glass_refraction = choice == 0; },
+     "Lets glass bend the view behind it. Off draws glass over the view unbent. Water and effects "
+     "bend it either way.",
+     {Effect::Moderate, Effect::NoEffect, Effect::Minor}},
+    {"Particles",
+     [](const Values&) { return Choices({"Full Resolution", "Half Resolution"}); },
      [](const Values& values) { return values.graphics.half_resolution_particles ? 1 : 0; },
-     [](Values& values, int choice) { values.graphics.half_resolution_particles = choice == 1; }},
-    {"Smoke and Dust", &SwitchNames,
+     [](Values& values, int choice) { values.graphics.half_resolution_particles = choice == 1; },
+     "Resolution of sparks, flashes and other effects. Half Resolution draws them at half size: "
+     "softer, and faster where effects fill the screen.",
+     {Effect::Moderate, Effect::Minor, Effect::Minor}},
+    {"Smoke and Dust",
+     &SwitchNames,
      [](const Values& values) { return values.graphics.smoke_and_dust ? 0 : 1; },
-     [](Values& values, int choice) { values.graphics.smoke_and_dust = choice == 0; }},
-    {"Distortion", &SwitchNames,
+     [](Values& values, int choice) { values.graphics.smoke_and_dust = choice == 0; },
+     "Smoke, steam and dust from chimneys, fires and machines, and from your landings, runs and "
+     "slides. Poison clouds always show.",
+     {Effect::Minor, Effect::Minor, Effect::Minor}},
+    {"Distortion",
+     &SwitchNames,
      [](const Values& values) { return values.graphics.distortion ? 0 : 1; },
-     [](Values& values, int choice) { values.graphics.distortion = choice == 0; }},
+     [](Values& values, int choice) { values.graphics.distortion = choice == 0; },
+     "Effects that bend the picture behind them, such as ripples and heat haze.",
+     {Effect::Minor, Effect::NoEffect, Effect::Minor}},
     {"Anisotropic Filtering",
      [](const Values&) { return Choices({"Off", "2x (PS4)", "4x", "8x", "16x"}); },
      [](const Values& values) {
@@ -537,7 +639,10 @@ const auto Table = std::to_array<Setting>({
      },
      [](Values& values, int choice) {
          values.graphics.anisotropic_filtering = AnisotropyLevels[choice];
-     }},
+     },
+     "Keeps textures sharp on surfaces seen at a slant, such as streets and floors. 2x matches the "
+     "PS4.",
+     {Effect::Moderate, Effect::NoEffect, Effect::NoEffect}},
     {"Texture Streaming",
      [](const Values& values) {
          Names names;
@@ -553,21 +658,31 @@ const auto Table = std::to_array<Setting>({
      },
      [](Values& values, int choice) {
          values.graphics.texture_streaming_mb = TextureBudgets(values)[choice];
-     }},
-    {"Character Detail", &DetailNames,
+     },
+     "The most video memory the game may use in all. With less, textures keep fewer detail levels "
+     "and can look blurry. Too little and the environment may not load. Auto takes what the "
+     "graphics driver offers.",
+     {Effect::Moderate, Effect::Major, Effect::Minor}},
+    {"Character Detail",
+     &DetailNames,
      [](const Values& values) {
          return IndexOf(Settings::DetailLevels, values.graphics.character_detail, 3);
      },
      [](Values& values, int choice) {
          values.graphics.character_detail = Settings::DetailLevels[choice];
-     }},
-    {"Near Environment LOD Quality", &DetailNames,
+     },
+     "How far from the camera characters keep their detailed models.",
+     {Effect::Major, Effect::Minor, Effect::Minor}},
+    {"Near Environment LOD Quality",
+     &DetailNames,
      [](const Values& values) {
          return IndexOf(Settings::DetailLevels, values.graphics.near_environment_detail, 3);
      },
      [](Values& values, int choice) {
          values.graphics.near_environment_detail = Settings::DetailLevels[choice];
-     }},
+     },
+     "How far from the camera buildings and the ground keep their detailed models.",
+     {Effect::Moderate, Effect::Moderate, Effect::Moderate}},
     {"Far Environment LOD Quality",
      [](const Values&) { return Choices({"400%", "200%", "150%", "PS4 Original"}); },
      [](const Values& values) {
@@ -575,14 +690,19 @@ const auto Table = std::to_array<Setting>({
      },
      [](Values& values, int choice) {
          values.graphics.far_environment_detail = Settings::FarDetailLevels[choice];
-     }},
-    {"Object Draw Distance", &DetailNames,
+     },
+     "How far away distant objects show their detailed models in place of simpler ones.",
+     {Effect::Moderate, Effect::Major, Effect::Major}},
+    {"Object Draw Distance",
+     &DetailNames,
      [](const Values& values) {
          return IndexOf(Settings::DetailLevels, values.graphics.object_distance, 3);
      },
      [](Values& values, int choice) {
          values.graphics.object_distance = Settings::DetailLevels[choice];
-     }},
+     },
+     "How far away objects are drawn, and props such as benches and barrels.",
+     {Effect::Minor, Effect::Moderate, Effect::Minor}},
     {"Upscaler",
      [](const Values&) {
          Names names;
@@ -599,7 +719,10 @@ const auto Table = std::to_array<Setting>({
      },
      [](Values& values, int choice) {
          values.graphics.upscaler = UpscalerChoices()[choice].upscaler;
-     }},
+     },
+     "Draws the scene at a lower resolution and rebuilds a sharp picture at the render resolution. "
+     "It replaces the anti-aliasing.",
+     {Effect::Major, Effect::Moderate, Effect::Major}},
     {"Upscaler Quality",
      [](const Values&) {
          return Choices({"Native AA", "Quality", "Balanced", "Performance", "Ultra Performance"});
@@ -607,7 +730,10 @@ const auto Table = std::to_array<Setting>({
      [](const Values& values) { return static_cast<int>(values.graphics.upscale_quality); },
      [](Values& values, int choice) {
          values.graphics.upscale_quality = static_cast<Settings::UpscaleQuality>(choice);
-     }},
+     },
+     "How much smaller than the render resolution the upscaler draws the scene. Native AA draws it "
+     "at full size; Ultra Performance at a third, the fastest and softest.",
+     {Effect::Major, Effect::Major, Effect::Minor}},
     {"Upscaler Sharpening",
      [](const Values&) {
          Names names;
@@ -621,7 +747,9 @@ const auto Table = std::to_array<Setting>({
      },
      [](Values& values, int choice) {
          values.graphics.upscale_sharpening = Settings::UpscaleSharpeningLevels[choice];
-     }},
+     },
+     "Sharpens the upscaler's picture. Off leaves it as the upscaler made it.",
+     {Effect::Minor, Effect::Minor, Effect::Minor}},
 #ifndef __ANDROID__
     // Off, then the FSR 3.1 versions this build offers, in the order of
     // Settings::FrameGenerationVersion: only the last can be left out. Off keeps the version. The
@@ -643,7 +771,10 @@ const auto Table = std::to_array<Setting>({
              values.graphics.frame_generation_version =
                  static_cast<Settings::FrameGenerationVersion>(choice - 1);
          }
-     }},
+     },
+     "Makes a frame between each two the game draws, for smoother motion, at the cost of a little "
+     "more input delay.",
+     {Effect::Major, Effect::Moderate, Effect::Major}},
 #endif
     {"Low Latency",
      [](const Values&) {
@@ -663,7 +794,10 @@ const auto Table = std::to_array<Setting>({
      },
      [](Values& values, int choice) {
          values.graphics.low_latency = LowLatencyChoices()[choice].mode;
-     }},
+     },
+     "Starts each frame as late as it can, so the picture shows your input sooner. Universal works "
+     "on any graphics card.",
+     {Effect::Minor, Effect::NoEffect, Effect::Major}},
     {"Aspect Ratio",
      [](const Values&) {
          Names names;
@@ -680,7 +814,9 @@ const auto Table = std::to_array<Setting>({
      },
      [](Values& values, int choice) {
          values.game.aspect = std::string(GamePatches::Aspects[choice].name);
-     }},
+     },
+     "Shape of the picture. Pick your monitor's shape to fill the screen.",
+     {Effect::Major, Effect::Major, Effect::Minor}},
     {"Render Resolution",
      [](const Values&) {
          Names names;
@@ -699,7 +835,9 @@ const auto Table = std::to_array<Setting>({
      },
      [](Values& values, int choice) {
          values.game.render_size = std::string(GamePatches::RenderSizes[choice].name);
-     }},
+     },
+     "Resolution the game draws at. Higher is sharper and slower; 1080p matches the PS4.",
+     {Effect::Major, Effect::Major, Effect::Minor}},
     {"Display Mode",
      [](const Values&) { return Choices({"Windowed", "Fullscreen", "Exclusive Fullscreen"}); },
      [](const Values& values) {
@@ -708,7 +846,10 @@ const auto Table = std::to_array<Setting>({
      [](Values& values, int choice) {
          values.display.fullscreen = choice != 0;
          values.display.exclusive = choice == 2;
-     }},
+     },
+     "Shows the game in a window, in a borderless window that fills the screen, or in exclusive "
+     "fullscreen.",
+     {Effect::Minor, Effect::Moderate, Effect::Minor}},
     {"Monitor Resolution",
      [](const Values& values) {
          Names names;
@@ -728,12 +869,17 @@ const auto Table = std::to_array<Setting>({
          const Window::Size size = Resolutions(values)[choice];
          values.display.width = size.width;
          values.display.height = size.height;
-     }},
+     },
+     "Size of the window, or the screen's resolution in exclusive fullscreen. Your monitor's own "
+     "resolution gives the sharpest picture.",
+     {Effect::Minor, Effect::Moderate, Effect::Minor}},
     {"VSync", [](const Values&) { return Choices({"Off", "Double Buffered", "Triple Buffered"}); },
      [](const Values& values) { return static_cast<int>(values.display.vsync); },
      [](Values& values, int choice) {
          values.display.vsync = static_cast<Settings::VSync>(choice);
-     }},
+     },
+     "Waits for the monitor's refresh to show each frame, which stops tearing. Triple Buffered "
+     "queues one more frame: steadier, with a little more delay."},
     {"FPS Cap",
      [](const Values&) {
          Names names;
@@ -750,7 +896,9 @@ const auto Table = std::to_array<Setting>({
      },
      [](Values& values, int choice) {
          values.game.frame_rate = GamePatches::FrameRates[choice].fps;
-     }},
+     },
+     "Highest frame rate the game runs at. 30 FPS matches the PS4. Higher caps are smoother and "
+     "work the graphics card and processor harder."},
 });
 
 // The name of the setting's choice in values, and the count of choices to cycle through.
@@ -832,6 +980,26 @@ std::atomic<u64> g_saves{0};
 
 std::mutex g_records_mutex;
 std::map<std::string, std::vector<u8>, std::less<>> g_records;
+
+// Each setting's tip once it showed: its text wrapped to the tip's width with any effects below
+// it, which the record of the setting's TipPrefix key shows and g_records_mutex guards; the size
+// the setting's caption takes at scale 1; and the caption's scale.
+struct TipText {
+    std::string body;
+    std::array<float, 2> heading_size{};
+    float heading_scale = 0.0f;
+};
+std::array<TipText, Table.size()> g_tips;
+
+// Where the scroll bar leaves room for the tip: its left, top and width in canvas pixels, and its
+// opacity, 0 while it hides.
+struct TipPlace {
+    float left = 0.0f;
+    float top = 0.0f;
+    float width = 0.0f;
+    float opacity = 0.0f;
+};
+TipPlace g_tip_place;
 
 // The scale of a plate's width on the canvas. Where the screen drawing keeps its 16:9 shape the fit
 // squeezes the canvas, and its texts, but not the plates, drawn in perspective with the screen's
@@ -1459,6 +1627,7 @@ void ShowBar() {
         count <= shown || !Loaded(g_slots.front())) {
         g_thumb = -1.0f;
         UiCapture::SetScrollBar({});
+        g_tip_place.opacity = 0.0f;
         return;
     }
     const auto now = std::chrono::steady_clock::now();
@@ -1476,15 +1645,156 @@ void ShowBar() {
     const float bottom = PlateY(0.5f * CanvasHeight - last.world[13] * UnitPixels + BarBelow);
     const float thumb = std::max(MinThumb, (bottom - top) * shown / count);
     const float thumb_top = top + (bottom - top - thumb) * g_thumb;
+    const float x = 0.5f * CanvasWidth + first.world[12] * UnitPixels + BarRight * PlateScale();
+    const float opacity = Opacity(g_slots.front());
     UiCapture::SetScrollBar({
-        .x = 0.5f * CanvasWidth + first.world[12] * UnitPixels + BarRight * PlateScale(),
+        .x = x,
         .width = BarWidth * PlateScale(),
         .top = top,
         .bottom = bottom,
         .thumb_top = thumb_top,
         .thumb_bottom = thumb_top + thumb,
-        .opacity = Opacity(g_slots.front()) * (g_phase == Phase::Notice ? NoticeOpacity : 1.0f),
+        .opacity = opacity * (g_phase == Phase::Notice ? NoticeOpacity : 1.0f),
     });
+    // The tip hides while the message about the next start, which may reach over it, is open.
+    const float left = x + (0.5f * BarWidth + TipGap) * PlateScale();
+    g_tip_place = {
+        .left = left,
+        .top = std::max(top, TipTop),
+        .width = CanvasWidth - TipMargin - left,
+        .opacity = g_phase == Phase::Notice ? 0.0f : opacity,
+    };
+}
+
+// Whether a line may break before the character, or after it, though no space is there: a CJK
+// character, which its scripts write without spaces.
+bool BreaksLine(char32_t character) {
+    return (character >= 0x3000 && character <= 0x9fff) ||
+           (character >= 0xf900 && character <= 0xfaff) ||
+           (character >= 0xff00 && character <= 0xffef);
+}
+
+// The CJK commas, stops, colons, marks, prolonged sound mark, closing brackets and closing quote,
+// which stay on the line of the character before them.
+bool Closing(char32_t character) {
+    return std::u32string_view{U"\u3001\u3002\uff0c\uff0e\uff1a\uff1b\uff1f\uff01\u30fc\uff09"
+                               U"\u300d\u300f\u3011\u3015\u3009\u300b\u201d"}
+               .find(character) != std::u32string_view::npos;
+}
+
+// The CJK opening brackets and the opening quote, which stay on the line of the character after
+// them.
+bool Opening(char32_t character) {
+    return std::u32string_view{U"\u300c\u300e\u3010\u3014\u3008\u300a\uff08\u201c"}.find(
+               character) != std::u32string_view::npos;
+}
+
+// The text with a line break wherever its next word would make the line wider than width in
+// style. Words end at spaces, and each CJK character is a word, with any opening marks before it
+// and closing marks after it.
+std::string Wrap(TextStyle& style, std::string_view text, float width) {
+    std::string wrapped;
+    std::string line;
+    std::string word;
+    bool spaced = false;
+    const auto place = [&] {
+        if (word.empty()) {
+            return;
+        }
+        std::string longer = line.empty() ? word : line + (spaced ? " " : "") + word;
+        if (!line.empty() && MeasureText(style, longer.c_str())[0] > width) {
+            wrapped += line + '\n';
+            longer = word;
+        }
+        line = std::move(longer);
+        word.clear();
+        spaced = false;
+    };
+    bool after_cjk = false;
+    bool after_opening = false;
+    for (size_t i = 0; i < text.size();) {
+        const u8 lead = static_cast<u8>(text[i]);
+        const size_t length = lead < 0x80 ? 1 : lead < 0xe0 ? 2 : lead < 0xf0 ? 3 : 4;
+        const std::string_view character = text.substr(i, length);
+        i += length;
+        if (character == " ") {
+            place();
+            spaced = !line.empty();
+            after_cjk = false;
+            after_opening = false;
+            continue;
+        }
+        // Only three byte characters are CJK here.
+        const char32_t code = character.size() != 3
+                                  ? 0
+                                  : (static_cast<char32_t>(lead & 0x0f) << 12) |
+                                        ((character[1] & 0x3f) << 6) | (character[2] & 0x3f);
+        const bool cjk = BreaksLine(code);
+        if ((cjk || after_cjk) && !Closing(code) && !after_opening) {
+            place();
+        }
+        word += character;
+        after_cjk = cjk;
+        after_opening = Opening(code);
+    }
+    place();
+    return wrapped + line;
+}
+
+// The first time the cursor's setting's tip shows: wraps its text to the tip's width and sizes its
+// caption to fit, in the style of the rows' captions.
+void PrepareTip() {
+    if (g_tip_place.opacity <= 0.0f || g_tips[g_cursor].heading_scale > 0.0f) {
+        return;
+    }
+    const Setting& setting = Table[g_cursor];
+    TextStyle style;
+    std::array<char, 0x300> buffer{};
+    const std::string caption = std::string{LabelPrefix} + setting.label;
+    const char* const heading = FillStyle(style, caption.c_str(), buffer);
+    if (heading == nullptr) {
+        return;
+    }
+    style.box_width = 0.0f;
+    TipText& tip = g_tips[g_cursor];
+    tip.heading_size = MeasureText(style, heading);
+    tip.heading_scale =
+        std::min(TipHeadingScale, g_tip_place.width / std::max(tip.heading_size[0], 1.0f));
+    std::string body = Wrap(style, Shown(setting.tip), g_tip_place.width / TipBodyScale);
+    if (setting.effects[0] != Effect::Unrated) {
+        body += "\n\n" + Shown(EffectsTitle);
+        for (size_t part = 0; part < EffectParts.size(); ++part) {
+            body += std::string{"\n"} + EffectParts[part] + ": " +
+                    Shown(EffectNames[static_cast<size_t>(setting.effects[part])]);
+        }
+    }
+    std::scoped_lock lock{g_records_mutex};
+    tip.body = std::move(body);
+}
+
+// Draws the cursor's setting's tip: its caption over its text, faded with the rows as the game's
+// own texts fade.
+void DrawTip() {
+    const TipText& tip = g_tips[g_cursor];
+    if (g_tip_place.opacity <= 0.0f || tip.heading_scale <= 0.0f) {
+        return;
+    }
+    const Setting& setting = Table[g_cursor];
+    const auto draw = [](const std::string& key, float scale, float top) {
+        TextStyle style;
+        style.opacity = g_tip_place.opacity;
+        style.edge_opacity = g_tip_place.opacity;
+        std::array<char, 0x300> buffer{};
+        const char* const text = FillStyle(style, key.c_str(), buffer);
+        if (text != nullptr) {
+            style.box_width = 0.0f;
+            // The captions' style draws a text from its top left corner.
+            QueueText(style, text, g_tip_place.left, top, scale);
+        }
+    };
+    draw(std::string{LabelPrefix} + setting.label, tip.heading_scale, g_tip_place.top);
+    draw(std::string{TipPrefix} + setting.label, TipBodyScale,
+         g_tip_place.top + tip.heading_size[1] * tip.heading_scale + TipHeadingSpace);
 }
 
 void Tick(u64 system) {
@@ -1502,6 +1812,7 @@ void Tick(u64 system) {
         }
     }
     ShowBar();
+    PrepareTip();
 }
 
 u64 PS4_SYSV_ABI OnPlaceRows(u64 system) {
@@ -1605,6 +1916,7 @@ u64 FindText(u64 texts, const char* key, FindTextFunction find) {
     }
     const char* model = nullptr;
     std::string_view english;
+    bool shown = true;
     if (name == EntryKey) {
         model = "ui_system_menu_1_1_6";
         english = Title;
@@ -1622,6 +1934,17 @@ u64 FindText(u64 texts, const char* key, FindTextFunction find) {
         model = slot == "1"   ? "ui_system_menu_1_6_4"
                 : slot == "2" ? "ui_system_menu_2_6_4"
                               : "ui_system_menu_3_4_1";
+    } else if (name.starts_with(TipPrefix)) {
+        // The tip's text is in the shown language already, and shows once PrepareTip made it.
+        const std::string_view label = name.substr(TipPrefix.size());
+        const auto setting = std::ranges::find_if(
+            Table, [&](const Setting& candidate) { return label == candidate.label; });
+        if (setting == Table.end() || g_tips[setting - Table.begin()].body.empty()) {
+            return 0;
+        }
+        model = "ui_system_menu_3_4_1";
+        english = g_tips[setting - Table.begin()].body;
+        shown = false;
     } else if (name.starts_with(LabelPrefix)) {
         model = "ui_system_menu_3_4_1";
         english = name.substr(LabelPrefix.size());
@@ -1641,7 +1964,8 @@ u64 FindText(u64 texts, const char* key, FindTextFunction find) {
     if (record == 0) {
         return 0;
     }
-    const auto made = g_records.emplace(std::string{name}, MakeRecord(record, Shown(english)));
+    const auto made = g_records.emplace(
+        std::string{name}, MakeRecord(record, shown ? Shown(english) : std::string{english}));
     return reinterpret_cast<u64>(made.first->second.data());
 }
 
@@ -1664,6 +1988,7 @@ void AfterDrawClip(u64 handle, u64 context, DrawFunction draw) {
                 Core::Recompiled::Call(draw, HandleOf(slot), context);
             }
         }
+        DrawTip();
     }
     PageSliders::Draw(system, context, draw);
 }

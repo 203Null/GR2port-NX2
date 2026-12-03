@@ -84,6 +84,10 @@
     "Special Attack Camera Sensitivity": "Sensibilidad de la cámara (Ataque especial)",
     "Panther Mode Camera Sensitivity": "Sensibilidad de la cámara (modo Pantera)",
     "Rotate Camera (Photo Mode)": "Girar cámara (modo Foto)",
-    "Controller Sensitivity": "Sensibilidad de control"
+    "Controller Sensitivity": "Sensibilidad de control",
+    "How much the camera shakes at impacts and landings. Off keeps it still. The controller's rumble stays.": "Cuánto tiembla la cámara con los impactos y aterrizajes. Desactivado la mantiene quieta. La vibración del control se mantiene.",
+    "Lets glass bend the view behind it. Off draws glass over the view unbent. Water and effects bend it either way.": "El vidrio curva la vista que hay detrás. Desactivado dibuja el vidrio sin curvarla. El agua y los efectos la curvan igualmente.",
+    "Keeps textures sharp on surfaces seen at a slant, such as streets and floors. 2x matches the PS4.": "Mantiene nítidas las texturas de las superficies vistas en ángulo, como calles y pisos. 2x equivale a PS4.",
+    "The most video memory the game may use in all. With less, textures keep fewer detail levels and can look blurry. Too little and the environment may not load. Auto takes what the graphics driver offers.": "La memoria de video máxima que puede usar el juego en total. Con menos, las texturas conservan menos niveles de detalle y pueden verse borrosas. Con muy poca, puede que el entorno no cargue. Auto usa lo que ofrece el controlador gráfico."
   }
 }

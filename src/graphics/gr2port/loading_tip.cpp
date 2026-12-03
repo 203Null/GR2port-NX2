@@ -22,12 +22,6 @@ using namespace MenuKit;
 // void FUN_016ff6d0(icon): draws the loading icon.
 constexpr Hooks::Entry IconDraw{0x16ff6d0, 6, Hooks::FramePrologueR14};
 
-// char* FUN_0150bf70(style, key, buffer, size): fills a style from the key's record and returns
-// the record's text.
-constexpr VAddr FillStyleFunction = 0x150bf70;
-// void FUN_0150c110(0, 0, matrix, style, text): queues a text, in pixels of the 1920x1080 canvas.
-constexpr VAddr DrawTextFunction = 0x150c110;
-
 // The icon's state, as its draw tests it. Frames is negative while the icon is idle.
 constexpr u64 IconPhase = 0x58;
 constexpr u64 IconFrames = 0x5c;
@@ -39,28 +33,6 @@ constexpr char TipKey[] = "gr2port_tip_loading";
 constexpr char ModelKey[] = "ui_loading_01";
 constexpr char English[] = "TIP: if the display looks blurry, make sure the monitor resolution "
                            "setting in System Menu > Graphics matches your monitor resolution";
-
-// The game's text style, as the icon's draw sets it up.
-struct alignas(16) TextStyle {
-    u64 magic = 0x73636667;
-    s32 alignment = 4;
-    float box_width = 300.0f;
-    float line = 1.0f;
-    std::array<u8, 0x2c> unused{};
-    std::array<float, 4> color{1.0f, 1.0f, 1.0f, 1.0f};
-    float opacity = 1.0f;
-    float size = 1.2f;
-    std::array<float, 3> edge{};
-    float edge_opacity = 1.0f;
-    s32 edge_kind = 2;
-    u32 tail = 0;
-};
-static_assert(sizeof(TextStyle) == 0x70);
-
-using FillStyle = const char* PS4_SYSV_ABI (*)(TextStyle* style, const char* key, char* buffer,
-                                               s32 size);
-using DrawText = void PS4_SYSV_ABI (*)(const float* width, const float* height, const float* matrix,
-                                       TextStyle* style, const char* text);
 
 std::mutex g_record_mutex;
 std::vector<u8> g_record;
@@ -85,17 +57,13 @@ bool g_started = false;
 void DrawTip() {
     TextStyle style;
     std::array<char, 0x300> buffer{};
-    const char* const text =
-        Call<FillStyle>(FillStyleFunction)(&style, TipKey, buffer.data(), buffer.size());
-    if (text == buffer.data()) {
+    const char* const text = FillStyle(style, TipKey, buffer);
+    if (text == nullptr) {
         return;
     }
     style.alignment = CentredText;
     style.box_width = 0.0f;
-    alignas(16) const std::array<float, 16> matrix{TipScale, 0.0f, 0.0f, 0.0f, 0.0f, TipScale,
-                                                   0.0f,     0.0f, 0.0f, 0.0f, 1.0f, 0.0f,
-                                                   TipX,     TipY, 0.0f, 0.0f};
-    Call<DrawText>(DrawTextFunction)(nullptr, nullptr, matrix.data(), &style, text);
+    QueueText(style, text, TipX, TipY, TipScale);
 }
 
 // After each frame's draw of the icon: a new answer from the title menu makes the tip due, and the

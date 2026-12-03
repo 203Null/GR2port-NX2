@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <cstring>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -84,6 +85,24 @@ struct alignas(32) Node {
 };
 static_assert(sizeof(Node) == 0xe0);
 
+/// The game's text style, as its text draws take it. FillStyle sets the font, size and colours of
+/// a key's record; the alignment and the box's width stay the caller's.
+struct alignas(16) TextStyle {
+    u64 magic = 0x73636667;
+    s32 alignment = 4;
+    float box_width = 300.0f;
+    float line = 1.0f;
+    std::array<u8, 0x2c> unused{};
+    std::array<float, 4> color{1.0f, 1.0f, 1.0f, 1.0f};
+    float opacity = 1.0f;
+    float size = 1.2f;
+    std::array<float, 3> edge{};
+    float edge_opacity = 1.0f;
+    s32 edge_kind = 2;
+    u32 tail = 0;
+};
+static_assert(sizeof(TextStyle) == 0x70);
+
 /// Keeps the base the game's executable loaded at; Game takes addresses from it.
 void SetBase(VAddr module_base);
 
@@ -152,5 +171,16 @@ bool Playing(u64 handle, size_t track_index, size_t animation);
 
 /// Index of the node with the name hash in a clip's resource, or NoNode.
 u32 FindNode(u64 clip, u32 hash);
+
+/// Fills style from the record of key and returns the record's text, or nullptr when the game has
+/// no record of key.
+const char* FillStyle(TextStyle& style, const char* key, std::span<char> buffer);
+
+/// The width and height text takes in style, in pixels of the 1920 x 1080 canvas at scale 1. A
+/// style with a box no wider than the text gives the box's width. Lines break only at '\n'.
+std::array<float, 2> MeasureText(TextStyle& style, const char* text);
+
+/// Queues text in style for the frame, scaled, at the canvas pixel x, y.
+void QueueText(TextStyle& style, const char* text, float x, float y, float scale);
 
 } // namespace Gr2Port::MenuKit
