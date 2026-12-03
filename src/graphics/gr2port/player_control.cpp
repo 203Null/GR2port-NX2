@@ -23,8 +23,9 @@ constexpr Hooks::Entry Controls{0x8f6430, 6, Hooks::FramePrologue};
 // The Controls option's control type, an int, 0 to 4 for Type A to Type E.
 constexpr VAddr ControlType = 0x1f2cab8;
 
-// The player's gravity style in the controls, a u32: 0 Normal, 1 Lunar, 2 Jupiter.
-constexpr u64 StyleOffset = 0x5548;
+// The player's gravity style in the controls, a u32: 0 Normal, 1 Lunar, 2 Jupiter. The controls
+// write a change to + 0x5548 and move it here in the same frame, setting + 0x5548 to 3.
+constexpr u64 StyleOffset = 0x5540;
 
 // The Controller Sensitivity sliders' values, floats from 0 to 2 with 1 by default: the sliders'
 // places, 0 to 100, times 0.02.
