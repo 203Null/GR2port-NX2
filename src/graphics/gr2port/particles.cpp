@@ -325,28 +325,35 @@ vk::DescriptorSet g_copy_set;
 
 // With half_resolution_particles, the passes after the fog draw at half the scene's size: the
 // draws blend premultiplied colour into g_half_color, whose alpha keeps the share of the scene that
-// shows through, tested against g_half_depth; then one draw blends the target over the scene.
+// shows through, tested against g_half_depth, which those that write the depth write, while they
+// read its copy from before them; then one draw blends the target over the scene, and another
+// moves the depth they wrote into the scene's.
 bool g_half = false;
 // Without the distortion setting, the distortion passes (12 and 16) are left out.
 bool g_distortion = true;
 std::array<Pipeline, ShapeCount * ProgramCount> g_half_draws;
 Pipeline g_half_effect;
-// The particle_half program's two passes, chosen by its push constant.
+// The particle_half program's passes, chosen by its push constant.
 constexpr u32 HalfDownsample = 0;
 constexpr u32 HalfComposite = 1;
+constexpr u32 HalfDepthMerge = 2;
 Pipeline g_half_downsample;
 Pipeline g_half_composite;
+Pipeline g_half_depth_merge;
 // As g_half_composite, as the first draw of a rendering of the draws at full size, whose depth it
 // leaves alone.
 Pipeline g_half_composite_in_draws;
 vk::DescriptorSetLayout g_half_layout;
 vk::DescriptorPool g_half_pool;
-// As g_draw_set, with the half depth; and the scene's depth and the half colour for the passes.
+// As g_draw_set, with the half depth's copy; and the scene's depth, the half colour and the half
+// depth for the passes.
 vk::DescriptorSet g_half_set;
 vk::DescriptorSet g_downsample_set;
 vk::DescriptorSet g_composite_set;
+vk::DescriptorSet g_merge_set;
 Image g_half_color;
 Image g_half_depth;
+Image g_half_depth_copy;
 
 Image g_curves;
 Image g_background;
@@ -602,6 +609,15 @@ void Build() {
                                         .push_constant_bytes = sizeof(u32),
                                         .set_layouts = half_sets,
                                     });
+        batch.Add(g_half_depth_merge, {
+                                          .vertex = FULLSCREEN_VERT,
+                                          .fragment = PARTICLE_HALF_FRAG,
+                                          .depth = g_depth_format,
+                                          .depth_test = true,
+                                          .depth_compare = vk::CompareOp::eGreaterOrEqual,
+                                          .push_constant_bytes = sizeof(u32),
+                                          .set_layouts = half_sets,
+                                      });
         batch.Add(g_half_composite_in_draws, {
                                                  .vertex = FULLSCREEN_VERT,
                                                  .fragment = PARTICLE_HALF_FRAG,
@@ -1354,7 +1370,8 @@ void DrawHalfPass(vk::CommandBuffer cmd, const Pipeline& pipeline, vk::Descripto
 }
 
 // Outside rendering: writes the half depth from the scene's depth, which is readable, or an
-// attachment when attached is set and is left one.
+// attachment when attached is set and is left one, and the half depth's copy, which the half draws
+// read while those that write the depth write the half depth; leaves the half depth an attachment.
 void DownsampleDepth(vk::CommandBuffer cmd, const Image& depth, bool attached) {
     const auto& dl = g_device->dispatch;
     constexpr auto Fragment = vk::PipelineStageFlagBits2::eFragmentShader;
@@ -1395,15 +1412,23 @@ void DownsampleDepth(vk::CommandBuffer cmd, const Image& depth, bool attached) {
         {.renderArea = {{0, 0}, extent}, .layerCount = 1, .pDepthAttachment = &target}, dl);
     DrawHalfPass(cmd, g_half_downsample, g_downsample_set, HalfDownsample, extent);
     cmd.endRendering(dl);
-    const std::array<vk::ImageMemoryBarrier2, 2> after{{
+    constexpr auto Copy = vk::PipelineStageFlagBits2::eCopy;
+    const std::array<vk::ImageMemoryBarrier2, 3> after{{
         {.srcStageMask = Tests,
          .srcAccessMask = vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
-         .dstStageMask = Tests | Fragment,
-         .dstAccessMask = vk::AccessFlagBits2::eDepthStencilAttachmentRead |
-                          vk::AccessFlagBits2::eShaderSampledRead,
+         .dstStageMask = Copy,
+         .dstAccessMask = vk::AccessFlagBits2::eTransferRead,
          .oldLayout = Attachment,
-         .newLayout = ReadOnly,
+         .newLayout = vk::ImageLayout::eTransferSrcOptimal,
          .image = g_half_depth.image,
+         .subresourceRange = DepthRange},
+        // The last half draws read the copy.
+        {.srcStageMask = Fragment,
+         .dstStageMask = Copy,
+         .dstAccessMask = vk::AccessFlagBits2::eTransferWrite,
+         .oldLayout = vk::ImageLayout::eUndefined,
+         .newLayout = vk::ImageLayout::eTransferDstOptimal,
+         .image = g_half_depth_copy.image,
          .subresourceRange = DepthRange},
         {.srcStageMask = Fragment,
          .dstStageMask = Tests,
@@ -1414,11 +1439,68 @@ void DownsampleDepth(vk::CommandBuffer cmd, const Image& depth, bool attached) {
          .subresourceRange = DepthRange},
     }};
     cmd.pipelineBarrier2(
-        {.imageMemoryBarrierCount = attached ? 2u : 1u, .pImageMemoryBarriers = after.data()}, dl);
+        {.imageMemoryBarrierCount = attached ? 3u : 2u, .pImageMemoryBarriers = after.data()}, dl);
+    constexpr vk::ImageSubresourceLayers DepthLayers{vk::ImageAspectFlagBits::eDepth, 0, 0, 1};
+    const vk::ImageCopy region{
+        .srcSubresource = DepthLayers,
+        .dstSubresource = DepthLayers,
+        .extent = {extent.width, extent.height, 1},
+    };
+    cmd.copyImage(g_half_depth.image, vk::ImageLayout::eTransferSrcOptimal, g_half_depth_copy.image,
+                  vk::ImageLayout::eTransferDstOptimal, region, dl);
+    const std::array<vk::ImageMemoryBarrier2, 2> copied{{
+        {.srcStageMask = Copy,
+         .srcAccessMask = vk::AccessFlagBits2::eTransferRead,
+         .dstStageMask = Tests,
+         .dstAccessMask = Writes,
+         .oldLayout = vk::ImageLayout::eTransferSrcOptimal,
+         .newLayout = Attachment,
+         .image = g_half_depth.image,
+         .subresourceRange = DepthRange},
+        {.srcStageMask = Copy,
+         .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
+         .dstStageMask = Fragment,
+         .dstAccessMask = vk::AccessFlagBits2::eShaderSampledRead,
+         .oldLayout = vk::ImageLayout::eTransferDstOptimal,
+         .newLayout = ReadOnly,
+         .image = g_half_depth_copy.image,
+         .subresourceRange = DepthRange},
+    }};
+    cmd.pipelineBarrier2({.imageMemoryBarrierCount = static_cast<u32>(copied.size()),
+                          .pImageMemoryBarriers = copied.data()},
+                         dl);
+}
+
+// Outside rendering, after the half draws, with the scene's depth an attachment: moves the depth
+// they wrote into the scene's where it lies nearer, which every pass after them reads.
+void MergeHalfDepth(vk::CommandBuffer cmd, const Image& depth, vk::Extent2D extent) {
+    const auto& dl = g_device->dispatch;
+    const vk::ImageMemoryBarrier2 written{
+        .srcStageMask = vk::PipelineStageFlagBits2::eEarlyFragmentTests |
+                        vk::PipelineStageFlagBits2::eLateFragmentTests,
+        .srcAccessMask = vk::AccessFlagBits2::eDepthStencilAttachmentWrite,
+        .dstStageMask = vk::PipelineStageFlagBits2::eFragmentShader,
+        .dstAccessMask = vk::AccessFlagBits2::eShaderSampledRead,
+        .oldLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal,
+        .newLayout = vk::ImageLayout::eDepthStencilReadOnlyOptimal,
+        .image = g_half_depth.image,
+        .subresourceRange = DepthRange,
+    };
+    cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &written}, dl);
+    const vk::RenderingAttachmentInfo target{
+        .imageView = depth.view,
+        .imageLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal,
+        .loadOp = vk::AttachmentLoadOp::eLoad,
+        .storeOp = vk::AttachmentStoreOp::eStore,
+    };
+    cmd.beginRendering(
+        {.renderArea = {{0, 0}, extent}, .layerCount = 1, .pDepthAttachment = &target}, dl);
+    DrawHalfPass(cmd, g_half_depth_merge, g_merge_set, HalfDepthMerge, extent);
+    cmd.endRendering(dl);
 }
 
 // Outside rendering: clears the half target and begins its rendering, tested against the half
-// depth, with the scene's viewport at half its size.
+// depth, which the draws that write the depth write, with the scene's viewport at half its size.
 void BeginHalf(vk::CommandBuffer cmd, vk::Extent2D extent) {
     const auto& dl = g_device->dispatch;
     // The last composite sampled the target.
@@ -1443,9 +1525,9 @@ void BeginHalf(vk::CommandBuffer cmd, vk::Extent2D extent) {
     };
     const vk::RenderingAttachmentInfo depth{
         .imageView = g_half_depth.view,
-        .imageLayout = vk::ImageLayout::eDepthStencilReadOnlyOptimal,
+        .imageLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal,
         .loadOp = vk::AttachmentLoadOp::eLoad,
-        .storeOp = vk::AttachmentStoreOp::eNone,
+        .storeOp = vk::AttachmentStoreOp::eStore,
     };
     const vk::Extent2D half = g_half_color.extent;
     cmd.beginRendering({.renderArea = {{0, 0}, half},
@@ -1631,11 +1713,11 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format, vk::Fo
         const std::array<vk::DescriptorPoolSize, 3> half_sizes{{
             {Sampled, 4},
             {Sampler, 2},
-            {vk::DescriptorType::eCombinedImageSampler, 2},
+            {vk::DescriptorType::eCombinedImageSampler, 3},
         }};
         g_half_pool =
             device.device
-                .createDescriptorPool({.maxSets = 3,
+                .createDescriptorPool({.maxSets = 4,
                                        .poolSizeCount = static_cast<u32>(half_sizes.size()),
                                        .pPoolSizes = half_sizes.data()},
                                       nullptr, dl)
@@ -1643,7 +1725,7 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format, vk::Fo
         if (!g_half_layout || !g_half_pool) {
             return false;
         }
-        const std::array half_layouts{g_draw_layout, g_half_layout, g_half_layout};
+        const std::array half_layouts{g_draw_layout, g_half_layout, g_half_layout, g_half_layout};
         const auto [half_result, half_sets] = device.device.allocateDescriptorSets(
             {.descriptorPool = g_half_pool,
              .descriptorSetCount = static_cast<u32>(half_layouts.size()),
@@ -1655,6 +1737,7 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format, vk::Fo
         g_half_set = half_sets[0];
         g_downsample_set = half_sets[1];
         g_composite_set = half_sets[2];
+        g_merge_set = half_sets[3];
         WriteSampledImage(g_half_set, 0, g_curves.view, vk::ImageLayout::eGeneral);
     }
     StartPipelineBuild(Build);
@@ -1699,13 +1782,21 @@ bool Resize(vk::ImageView depth, vk::ImageView albedo, vk::Extent2D extent) {
         g_memory->Destroy(g_half_depth);
         g_half_depth = g_memory->CreateImage(g_depth_format, half,
                                              vk::ImageUsageFlagBits::eDepthStencilAttachment |
-                                                 vk::ImageUsageFlagBits::eSampled,
+                                                 vk::ImageUsageFlagBits::eSampled |
+                                                 vk::ImageUsageFlagBits::eTransferSrc,
                                              vk::ImageAspectFlagBits::eDepth);
-        if (!g_half_color.image || !g_half_depth.image) {
+        g_memory->Destroy(g_half_depth_copy);
+        g_half_depth_copy = g_memory->CreateImage(g_depth_format, half,
+                                                  vk::ImageUsageFlagBits::eSampled |
+                                                      vk::ImageUsageFlagBits::eTransferDst,
+                                                  vk::ImageAspectFlagBits::eDepth);
+        if (!g_half_color.image || !g_half_depth.image || !g_half_depth_copy.image) {
             return false;
         }
-        WriteSampledImage(g_half_set, 2, g_half_depth.view,
+        WriteSampledImage(g_half_set, 2, g_half_depth_copy.view,
                           vk::ImageLayout::eDepthStencilReadOnlyOptimal);
+        WriteCombinedImage(g_merge_set, g_half_depth.view,
+                           vk::ImageLayout::eDepthStencilReadOnlyOptimal);
         WriteSampledImage(g_half_set, 5, g_background.view,
                           vk::ImageLayout::eShaderReadOnlyOptimal);
         if (fog) {
@@ -2241,11 +2332,13 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
     }
     const vk::DescriptorSet set = writes_depth ? g_copy_set : g_draw_set;
     u32 bound = ~0u;
-    // At half size, the draws that leave the depth alone go to the half target, which is blended
-    // over the scene before a draw at full size and before the scene's copy, keeping the order.
+    // At half size, the draws go to the half target, which is blended over the scene before the
+    // scene's copy and at the end, keeping the order; the depth they write moves into the scene's.
     const bool half = g_half && group == Group::AfterFog;
     bool half_begun = false;
-    // The half depth is made before the first half draw, and again after a draw writes the depth.
+    bool half_wrote = false;
+    // The half depth is made before the first half draw, and again after a draw at full size writes
+    // the depth.
     bool half_depth_stale = true;
     const auto composite_half = [&] {
         if (half_begun) {
@@ -2261,7 +2354,8 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
             return;
         }
         const bool depth_write = run.write != 0 && run.tested != 0;
-        const bool to_half = half && !depth_write;
+        const bool to_half = half;
+        half_wrote = half_wrote || (to_half && depth_write);
         if (to_half && !half_begun) {
             if (begun) {
                 cmd.endRendering(dl);
@@ -2351,7 +2445,7 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
             cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0,
                               sizeof(push), &push, dl);
         }
-        SetRunState(cmd, run, writes_depth && !to_half);
+        SetRunState(cmd, run, writes_depth);
         DrawRun(cmd, header.room, run, buffer, offset);
     };
     const auto drawn = [](u32 mode) { return g_distortion || (mode != 12 && mode != 16); };
@@ -2387,6 +2481,9 @@ void RecordDraws(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
         cmd.endRendering(dl);
     }
     composite_half();
+    if (half_wrote) {
+        MergeHalfDepth(cmd, depth, extent);
+    }
     if (writes_depth) {
         constexpr auto Tests = vk::PipelineStageFlagBits2::eEarlyFragmentTests |
                                vk::PipelineStageFlagBits2::eLateFragmentTests;

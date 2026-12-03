@@ -3,11 +3,13 @@
 
 #version 460
 
-// The scene's depth, or the half target's colour.
+// The scene's depth, the half target's colour, or the half depth.
 layout(set = 0, binding = 0) uniform sampler2D source;
 
+// The pass: Downsample, Composite or MergeDepth (particles.cpp's HalfDownsample, HalfComposite and
+// HalfDepthMerge).
 layout(push_constant) uniform Constants {
-    uint composite;
+    uint pass;
 };
 
 layout(location = 0) out vec4 color;
@@ -43,9 +45,17 @@ void Composite() {
     color = mix(mix(c00, c10, weight.x), mix(c01, c11, weight.x), weight.y);
 }
 
+// The half depth under the pixel, which the depth test keeps only where a particle drew nearer
+// than the scene: elsewhere it holds the farthest of the scene's 2x2 pixels.
+void MergeDepth() {
+    gl_FragDepth = texelFetch(source, ivec2(gl_FragCoord.xy) / 2, 0).r;
+}
+
 void main() {
-    if (composite != 0u) {
+    if (pass == 1u) {
         Composite();
+    } else if (pass == 2u) {
+        MergeDepth();
     } else {
         Downsample();
     }
