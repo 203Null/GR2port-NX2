@@ -334,8 +334,10 @@ struct UpscalerChoice {
 // The upscalers the row lists: those this build offers (Settings::Offered), DLSS on NVIDIA GPUs,
 // XeSS on Windows, and SGSR 2.
 std::vector<UpscalerChoice> UpscalerChoices() {
-    std::vector<UpscalerChoice> choices{{Settings::Upscaler::Off, "Off"},
-                                        {Settings::Upscaler::Fsr3, "FSR 3.1"}};
+    std::vector<UpscalerChoice> choices{{Settings::Upscaler::Off, "Off"}};
+    if (Settings::Offered(Settings::Upscaler::Fsr3)) {
+        choices.push_back({Settings::Upscaler::Fsr3, "FSR 3.1"});
+    }
     if (Settings::Offered(Settings::Upscaler::Fsr4)) {
         choices.push_back({Settings::Upscaler::Fsr4, "FSR 4"});
     }
@@ -407,7 +409,7 @@ constexpr std::array<Quality, 3> OcclusionQualities{Quality::Original, Quality::
 constexpr std::array<Quality, 3> BlurQualities{Quality::Original, Quality::Low, Quality::Off};
 constexpr std::array<u32, 5> AnisotropyLevels{0, 2, 4, 8, 16};
 
-const std::array<Setting, 37> Table{{
+const auto Table = std::to_array<Setting>({
     {"Preset",
      [](const Values&) {
          Names names;
@@ -617,8 +619,10 @@ const std::array<Setting, 37> Table{{
      [](Values& values, int choice) {
          values.graphics.upscale_sharpening = Settings::UpscaleSharpeningLevels[choice];
      }},
+#ifndef __ANDROID__
     // Off, then the FSR 3.1 versions this build offers, in the order of
-    // Settings::FrameGenerationVersion: only the last can be left out. Off keeps the version.
+    // Settings::FrameGenerationVersion: only the last can be left out. Off keeps the version. The
+    // Android build has no frame generation.
     {"Frame Generation",
      [](const Values&) {
          return Settings::Offered(Settings::FrameGenerationVersion::Fsr316)
@@ -637,6 +641,7 @@ const std::array<Setting, 37> Table{{
                  static_cast<Settings::FrameGenerationVersion>(choice - 1);
          }
      }},
+#endif
     {"Low Latency",
      [](const Values&) {
          Names names;
@@ -743,7 +748,7 @@ const std::array<Setting, 37> Table{{
      [](Values& values, int choice) {
          values.game.frame_rate = GamePatches::FrameRates[choice].fps;
      }},
-}};
+});
 
 // The name of the setting's choice in values, and the count of choices to cycle through.
 std::string NameOf(const Setting& setting, const Values& values) {

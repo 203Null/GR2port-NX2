@@ -159,21 +159,32 @@ enum class FrameGenerationVersion : u32 {
 
 /// Whether this build offers an upscaler. The macOS and Android builds leave out FSR 4, whose
 /// shaders take derivatives in compute shaders that their GPUs' drivers lack (KosmicKrisp, the
-/// Retroid Pocket 6's Adreno driver), and DLSS, which needs NVIDIA's driver. A setting of one of
-/// them reads as FSR 3.1 there.
+/// Retroid Pocket 6's Adreno driver), and DLSS, which needs NVIDIA's driver. The Android build
+/// leaves out FSR 3.1 too, for SGSR 2.
 constexpr bool Offered([[maybe_unused]] Upscaler upscaler) {
-#if defined(__APPLE__) || defined(__ANDROID__)
+#if defined(__ANDROID__)
+    return upscaler != Upscaler::Fsr4 && upscaler != Upscaler::Dlss && upscaler != Upscaler::Fsr3;
+#elif defined(__APPLE__)
     return upscaler != Upscaler::Fsr4 && upscaler != Upscaler::Dlss;
 #else
     return true;
 #endif
 }
 
-/// Whether this build offers a frame generation version. The macOS and Android builds leave out
-/// FSR 3.1.6, whose shaders take derivatives in compute shaders; a setting of it reads as FSR 3.1.4
-/// there.
+/// The upscaler a setting of one this build does not offer reads as.
+#ifdef __ANDROID__
+inline constexpr Upscaler OfferedFallback = Upscaler::Sgsr2;
+#else
+inline constexpr Upscaler OfferedFallback = Upscaler::Fsr3;
+#endif
+
+/// Whether this build offers a frame generation version. The macOS build leaves out FSR 3.1.6,
+/// whose shaders take derivatives in compute shaders; a setting of it reads as FSR 3.1.4 there. The
+/// Android build has no frame generation.
 constexpr bool Offered([[maybe_unused]] FrameGenerationVersion version) {
-#if defined(__APPLE__) || defined(__ANDROID__)
+#if defined(__ANDROID__)
+    return false;
+#elif defined(__APPLE__)
     return version != FrameGenerationVersion::Fsr316;
 #else
     return true;
