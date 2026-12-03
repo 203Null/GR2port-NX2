@@ -6,7 +6,7 @@
 // table.
 
 // gl_VertexIndex, unless the program defines VERTEX_INDEX first: a compute program, which has none,
-// such as contour_edges.comp.
+// such as contour_edges.comp, or a program of MergedDraws' merged draws.
 #ifndef VERTEX_INDEX
 #define VERTEX_INDEX uint(gl_VertexIndex)
 #endif

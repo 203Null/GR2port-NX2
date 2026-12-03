@@ -8,7 +8,7 @@
 #include "common/logging/log.h"
 #include "graphics/gr2port/look.h"
 #include "graphics/gr2port/memory.h"
-#include "graphics/gr2port/meshes.h"
+#include "graphics/gr2port/merged_draws.h"
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/scene.h"
 #include "graphics/gr2port/settings.h"
@@ -756,9 +756,8 @@ namespace {
 
 // The game's bloom passes 0 and 1b: the scene's depth at the bloom's size, then the televisions'
 // glow added into target where that depth shows them, which leaves target for the blur to read.
-void RecordGlow(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_address,
-                vk::Buffer buffer, u64 offset, const Image& target,
-                const GlowDraws& character_glow) {
+void RecordGlow(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_address, u32 slot,
+                const Image& target, const GlowDraws& character_glow) {
     const u32 count = header.draw_commands[static_cast<u32>(Scene::DrawList::VisionGlow)];
     const u32 characters = header.draw_commands[static_cast<u32>(Scene::DrawList::CharacterGlow)];
     if ((count == 0 && characters == 0) || !g_glow_depth.image) {
@@ -831,12 +830,7 @@ void RecordGlow(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_a
                                {}, dl);
         cmd.pushConstants(g_glow.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
                           &push, dl);
-        cmd.bindIndexBuffer(Meshes::IndexBuffer(), 0, vk::IndexType::eUint16, dl);
-        const u32 first = Scene::FirstCommand(header, Scene::DrawList::VisionGlow);
-        cmd.drawIndexedIndirect(buffer,
-                                offset + Scene::CommandsOffset(header.room) +
-                                    u64{first} * sizeof(Scene::Command),
-                                count, sizeof(Scene::Command), dl);
+        MergedDraws::Draw(cmd, Scene::DrawList::VisionGlow, slot);
     }
     // The game draws category 9 after 25.
     if (characters != 0) {
@@ -852,8 +846,8 @@ void RecordGlow(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_a
 
 } // namespace
 
-void RecordBloom(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_address,
-                 vk::Buffer buffer, u64 offset, const GlowDraws& character_glow) {
+void RecordBloom(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_address, u32 slot,
+                 const GlowDraws& character_glow) {
     const auto& dl = g_device->dispatch;
     const u32 bloom = header.bloom;
     if (!g_bloom_cleared) {
@@ -887,7 +881,7 @@ void RecordBloom(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_
                         1.0f / static_cast<float>(g_extent.height)},
     };
     BloomPass(cmd, g_bloom[current], g_extract, g_extract_set, &extract, sizeof(extract));
-    RecordGlow(cmd, header, packet_address, buffer, offset, g_bloom[current], character_glow);
+    RecordGlow(cmd, header, packet_address, slot, g_bloom[current], character_glow);
     const vk::Extent2D size = g_bloom[current].extent;
     const BlurPush across{
         .grade = grade,

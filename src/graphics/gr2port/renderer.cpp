@@ -47,6 +47,7 @@
 #include "graphics/gr2port/look.h"
 #include "graphics/gr2port/low_latency.h"
 #include "graphics/gr2port/memory.h"
+#include "graphics/gr2port/merged_draws.h"
 #include "graphics/gr2port/meshes.h"
 #include "graphics/gr2port/motion_blur.h"
 #include "graphics/gr2port/movies.h"
@@ -365,11 +366,11 @@ private:
     void LogLight(const SceneRing::Packet& packet);
     void DrawCharacters(vk::CommandBuffer cmd, Scene::DrawList list, const Pipeline& pipeline,
                         std::span<const vk::DescriptorSet> sets, const Scene::Header& header,
-                        const SceneRing::Packet& packet, u64 offset, vk::Extent2D extent,
+                        const SceneRing::Packet& packet, vk::Extent2D extent,
                         bool glow_pass = false);
     void MeasureMotion(const SceneRing::Packet& packet);
     void RecordCharacterMotion(vk::CommandBuffer cmd, const Scene::Header& header,
-                               const SceneRing::Packet& packet, u64 offset, vk::Extent2D extent);
+                               const SceneRing::Packet& packet, vk::Extent2D extent);
     void RecordSnapshot(vk::CommandBuffer cmd, vk::Image image);
     void SaveSnapshot();
     void Report();
@@ -546,8 +547,8 @@ bool Thread::Init() {
         !Glass::Start(d, *memory, Look::SceneFormat, DepthFormat) ||
         !SelfTranslucent::Start(d, *memory) ||
         !Particles::Start(d, *memory, Look::SceneFormat, DepthFormat) ||
-        !PointLights::Start(d, *memory) || !ShadowTrace::Start(d, *memory) ||
-        !MotionBlur::Start(d, *memory, Look::SceneFormat) ||
+        !PointLights::Start(d, *memory) || !MergedDraws::Start(d, *memory) ||
+        !ShadowTrace::Start(d, *memory) || !MotionBlur::Start(d, *memory, Look::SceneFormat) ||
         !Effects::Start(d, Look::SceneFormat, DepthFormat) ||
         !Enemies::Start(d, Look::SceneFormat, DepthFormat) ||
         !CharacterGlass::Start(d, Look::SceneFormat, DepthFormat) ||
@@ -858,8 +859,7 @@ bool Thread::SizeScene(const Scene::Header& header, const u8* packet) {
 // the bloom's glow draws when glow_pass is set.
 void Thread::DrawCharacters(vk::CommandBuffer cmd, Scene::DrawList list, const Pipeline& pipeline,
                             std::span<const vk::DescriptorSet> sets, const Scene::Header& header,
-                            const SceneRing::Packet& packet, u64 offset, vk::Extent2D extent,
-                            bool glow_pass) {
+                            const SceneRing::Packet& packet, vk::Extent2D extent, bool glow_pass) {
     const auto& dl = d.dispatch;
     const u32 count = header.draw_commands[static_cast<u32>(list)];
     if (count == 0) {
@@ -889,11 +889,7 @@ void Thread::DrawCharacters(vk::CommandBuffer cmd, Scene::DrawList list, const P
     cmd.setScissor(0, scissor, dl);
     cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
                       &push, dl);
-    cmd.bindIndexBuffer(Meshes::IndexBuffer(), 0, vk::IndexType::eUint16, dl);
-    cmd.drawIndexedIndirect(scene_slots[packet.slot].buffer,
-                            offset + Scene::CommandsOffset(header.room) +
-                                u64{Scene::FirstCommand(header, list)} * sizeof(Scene::Command),
-                            count, sizeof(Scene::Command), dl);
+    MergedDraws::Draw(cmd, list, packet.slot);
 }
 
 void Thread::ReadTimes(u32 slot_index) {
@@ -1197,8 +1193,7 @@ void Thread::MeasureMotion(const SceneRing::Packet& packet) {
 // upscaler and frame generation: the vertices keep their clip positions in the packet frame's half
 // of the clip history and read the last frame's from the other half.
 void Thread::RecordCharacterMotion(vk::CommandBuffer cmd, const Scene::Header& header,
-                                   const SceneRing::Packet& packet, u64 offset,
-                                   vk::Extent2D extent) {
+                                   const SceneRing::Packet& packet, vk::Extent2D extent) {
     const auto& dl = d.dispatch;
     constexpr auto Compute = vk::PipelineStageFlagBits2::eComputeShader;
     constexpr auto Vertex = vk::PipelineStageFlagBits2::eVertexShader;
@@ -1237,7 +1232,7 @@ void Thread::RecordCharacterMotion(vk::CommandBuffer cmd, const Scene::Header& h
                        dl);
     const std::array depth_sets{Textures::Set()};
     DrawCharacters(cmd, Scene::DrawList::Character, character_motion_pipeline, depth_sets, header,
-                   packet, offset, extent);
+                   packet, extent);
     cmd.endRendering(dl);
     ImageBarrier(d, cmd, Velocity::CharacterMotionImage(), vk::ImageLayout::eColorAttachmentOptimal,
                  vk::ImageLayout::eShaderReadOnlyOptimal, Output,
@@ -1386,26 +1381,26 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
             {.renderArea = {{0, 0}, extent}, .layerCount = 1, .pDepthAttachment = &characters}, dl);
         const std::array depth_sets{Textures::Set()};
         DrawCharacters(cmd, Scene::DrawList::Lambert, lambert_depth_pipeline, depth_sets, header,
-                       packet, offset, extent);
+                       packet, extent);
         Enemies::RecordDepth(cmd, header, packet.address, scene_slots[packet.slot].buffer, offset,
                              extent);
         // The screens' depth takes the interiors' pipeline: the same vertex program and state.
         DrawCharacters(cmd, Scene::DrawList::Vision, interior_depth_pipeline, depth_sets, header,
-                       packet, offset, extent);
+                       packet, extent);
         // With its motion measured, the Character list draws last, in a pass of its own.
         if (!Velocity::CharacterMotion()) {
             DrawCharacters(cmd, Scene::DrawList::Character, character_depth_pipeline, depth_sets,
-                           header, packet, offset, extent);
+                           header, packet, extent);
         }
         DrawCharacters(cmd, Scene::DrawList::Interior, interior_depth_pipeline, depth_sets, header,
-                       packet, offset, extent);
+                       packet, extent);
         cmd.endRendering(dl);
         if (Velocity::CharacterMotion()) {
             ImageBarrier(d, cmd, character_depth.image,
                          vk::ImageLayout::eDepthStencilAttachmentOptimal,
                          vk::ImageLayout::eDepthStencilAttachmentOptimal, depth_tests, depth_writes,
                          depth_tests, depth_writes, vk::ImageAspectFlagBits::eDepth);
-            RecordCharacterMotion(cmd, header, packet, offset, extent);
+            RecordCharacterMotion(cmd, header, packet, extent);
         }
         ImageBarrier(d, cmd, character_depth.image, vk::ImageLayout::eDepthStencilAttachmentOptimal,
                      vk::ImageLayout::eDepthStencilReadOnlyOptimal, depth_tests, depth_writes,
@@ -1500,17 +1495,16 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Characters, rendering);
         const std::array sets{Textures::Set(), Shadows::Set(), SelfTranslucent::Set()};
         DrawCharacters(cmd, Scene::DrawList::Lambert, lambert_pipeline, sets, header, packet,
-                       offset, extent);
+                       extent);
         PassTimes::Mark(cmd, PassTimes::Pass::Lambert);
         Enemies::RecordForward(cmd, header, packet.address, scene_slots[packet.slot].buffer, offset,
                                extent);
         PassTimes::Mark(cmd, PassTimes::Pass::EnemiesForward);
-        DrawCharacters(cmd, Scene::DrawList::Vision, vision_pipeline, sets, header, packet, offset,
-                       extent);
+        DrawCharacters(cmd, Scene::DrawList::Vision, vision_pipeline, sets, header, packet, extent);
         DrawCharacters(cmd, Scene::DrawList::Character, character_pipeline, sets, header, packet,
-                       offset, extent);
+                       extent);
         DrawCharacters(cmd, Scene::DrawList::Interior, interior_pipeline, sets, header, packet,
-                       offset, extent);
+                       extent);
         PassTimes::Mark(cmd, PassTimes::Pass::Characters);
     }
     if (header.sky != 0) {
@@ -1671,10 +1665,10 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     }
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Bloom);
     const std::array glow_sets{Textures::Set(), Shadows::Set(), SelfTranslucent::Set()};
-    Look::RecordBloom(cmd, header, packet.address, scene_slots[packet.slot].buffer, offset,
+    Look::RecordBloom(cmd, header, packet.address, packet.slot,
                       [&](vk::CommandBuffer glow_cmd, vk::Extent2D glow_extent) {
                           DrawCharacters(glow_cmd, Scene::DrawList::CharacterGlow,
-                                         character_glow_pipeline, glow_sets, header, packet, offset,
+                                         character_glow_pipeline, glow_sets, header, packet,
                                          glow_extent, true);
                       });
     PassTimes::Mark(cmd, PassTimes::Pass::Bloom);
@@ -1740,6 +1734,7 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
     Textures::Update(cmd, frame, frame - FramesInFlight);
     Deformers::Update(cmd, frame, frame - FramesInFlight, header.frame);
     LogScene(header, packet);
+    MergedDraws::Record(cmd, header, packet.data, packet.slot);
     // Each slot is a buffer of its own, where its packet starts.
     const u64 offset = 0;
     Ui::Prepare(cmd, header, packet.data, frame);

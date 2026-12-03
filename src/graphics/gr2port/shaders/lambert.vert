@@ -4,6 +4,10 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
 
+// MergedDraws draws each list as one draw, whose indices hold their draw's record in the upper 16
+// bits and the vertex in the lower.
+#define VERTEX_INDEX (uint(gl_VertexIndex) & 0xffffu)
+#define DRAW_RECORD (uint(gl_VertexIndex) >> 16)
 #include "scene.glsl"
 #include "vertex.glsl"
 
@@ -24,19 +28,19 @@ layout(location = 5) flat out uint draw_index;
 // all from the model's space.
 void main() {
     Draws draws = scene_draws;
-    draw_index = gl_BaseInstance;
-    const Address vertices = draws.draws[gl_BaseInstance].vertices;
-    const uint stride = draws.draws[gl_BaseInstance].stride;
-    const uint bones = draws.draws[gl_BaseInstance].bones;
-    const Address skin = draws.draws[gl_BaseInstance].skin;
-    const Address palette = draws.draws[gl_BaseInstance].palette;
+    draw_index = DRAW_RECORD;
+    const Address vertices = draws.draws[DRAW_RECORD].vertices;
+    const uint stride = draws.draws[DRAW_RECORD].stride;
+    const uint bones = draws.draws[DRAW_RECORD].bones;
+    const Address skin = draws.draws[DRAW_RECORD].skin;
+    const Address palette = draws.draws[DRAW_RECORD].palette;
     // A blanked record, or constants past the character table, draws nothing.
     if (!Loadable(vertices, bones, skin, palette) ||
-        draws.draws[gl_BaseInstance].material - 1u >= character_room) {
+        draws.draws[DRAW_RECORD].material - 1u >= character_room) {
         gl_Position = vec4(0.0);
         return;
     }
-    const vec3 unskinned = LoadPosition(vertices, stride, draws.draws[gl_BaseInstance].position);
+    const vec3 unskinned = LoadPosition(vertices, stride, draws.draws[DRAW_RECORD].position);
 #ifdef SPEEDUPS
     // The position and the normal take one blend of the bones.
     BlendedBones blended;
@@ -48,18 +52,18 @@ void main() {
     const vec4 model =
         vec4(bones != 0u ? SkinPosition(unskinned, skin, palette, bones) : unskinned, 1.0);
 #endif
-    vec4 clip = draws.draws[gl_BaseInstance].world_view_projection * model;
+    vec4 clip = draws.draws[DRAW_RECORD].world_view_projection * model;
     // OpenGL depth, -w near to w far, to reverse depth, 1 near to 0 far.
     clip.z = 0.5 * (clip.w - clip.z);
     gl_Position = clip;
 
-    const uint index = draws.draws[gl_BaseInstance].material - 1u;
+    const uint index = draws.draws[DRAW_RECORD].material - 1u;
     LambertConstants m =
         LambertConstants(AddressAt(Address(scene_characters), index, CharacterBytes));
     for (uint cascade = 0u; cascade < 3u; cascade++) {
         shadow_clip[cascade] = m.shadow_projection[cascade] * model;
     }
-    const uint normal_element = draws.draws[gl_BaseInstance].normal;
+    const uint normal_element = draws.draws[DRAW_RECORD].normal;
     const vec3 normal = (normal_element >> 8) != 0u ? LoadNormal(vertices, stride, normal_element)
                                                     : vec3(0.0, 0.0, 1.0);
 #ifdef SPEEDUPS
@@ -67,5 +71,5 @@ void main() {
 #else
     model_normal = bones != 0u ? SkinDirection(normal, skin, palette, bones) : normal;
 #endif
-    texcoord = LoadTexcoord(vertices, stride, draws.draws[gl_BaseInstance].texcoord);
+    texcoord = LoadTexcoord(vertices, stride, draws.draws[DRAW_RECORD].texcoord);
 }

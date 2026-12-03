@@ -64,10 +64,10 @@ void RecordSky(vk::CommandBuffer cmd, u64 packet_address);
 void RecordMeter(vk::CommandBuffer cmd, u64 packet_address);
 
 /// Outside rendering, with the scene's colour and depth readable: draws the game's bloom when the
-/// header's bloom flags say it runs, with the glow draws of the packet at packet_address, which is
-/// at offset in buffer, and the characters' glow by character_glow.
-void RecordBloom(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_address,
-                 vk::Buffer buffer, u64 offset, const GlowDraws& character_glow);
+/// header's bloom flags say it runs, with the glow draws of the packet at packet_address, in scene
+/// ring slot slot, and the characters' glow by character_glow.
+void RecordBloom(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_address, u32 slot,
+                 const GlowDraws& character_glow);
 
 /// Outside rendering, with the scene's colour readable, after the bloom: tonemaps the scene and
 /// runs the game's antialias program on the result.

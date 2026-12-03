@@ -1,0 +1,47 @@
+// SPDX-FileCopyrightText: Copyright 2026 GR2port
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#version 460
+#extension GL_GOOGLE_include_directive : require
+
+#include "address.glsl"
+
+// A workgroup to a draw: writes its 16-bit indices into the merged list as 32-bit indices, with the
+// draw's record in the upper 16 bits.
+layout(local_size_x = 64) in;
+
+layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer MeshIndices {
+    uint words[];
+};
+
+layout(buffer_reference, std430, buffer_reference_align = 4) writeonly buffer MergedIndices {
+    uint indices[];
+};
+
+// As merged_draws.cpp's MergedDraw.
+struct MergedDraw {
+    uint first_index;
+    uint index_count;
+    uint merged;
+    uint record;
+};
+
+layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer MergedDrawList {
+    MergedDraw draws[];
+};
+
+layout(push_constant) uniform Constants {
+    // The meshes' 16-bit indices, the draws, and the merged list.
+    Address mesh_indices;
+    Address draws;
+    Address merged;
+};
+
+void main() {
+    const MergedDraw draw = MergedDrawList(draws).draws[gl_WorkGroupID.x];
+    for (uint i = gl_LocalInvocationID.x; i < draw.index_count; i += gl_WorkGroupSize.x) {
+        const uint at = draw.first_index + i;
+        const uint index = MeshIndices(mesh_indices).words[at >> 1] >> ((at & 1u) * 16u) & 0xffffu;
+        MergedIndices(merged).indices[draw.merged + i] = draw.record << 16 | index;
+    }
+}

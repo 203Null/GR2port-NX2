@@ -73,6 +73,8 @@ target_sources(gr2port PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/memory.h
     ${CMAKE_CURRENT_LIST_DIR}/menu_kit.cpp
     ${CMAKE_CURRENT_LIST_DIR}/menu_kit.h
+    ${CMAKE_CURRENT_LIST_DIR}/merged_draws.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/merged_draws.h
     ${CMAKE_CURRENT_LIST_DIR}/meshes.cpp
     ${CMAKE_CURRENT_LIST_DIR}/meshes.h
     ${CMAKE_CURRENT_LIST_DIR}/metaballs.cpp
@@ -279,6 +281,7 @@ gr2port_add_shader(character_depth.frag character_depth_motion_frag -DCHARACTER_
 gr2port_add_shader(interior.frag interior_frag)
 gr2port_add_shader(lambert.vert lambert_vert)
 gr2port_add_shader(lambert.vert lambert_speedups_vert -DSPEEDUPS)
+gr2port_add_shader(merged_draws.comp merged_draws_comp)
 gr2port_add_shader(lambert.frag lambert_frag)
 gr2port_add_shader(vision.frag vision_frag)
 gr2port_add_shader(bloom_depth.frag bloom_depth_frag)

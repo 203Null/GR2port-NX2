@@ -55,6 +55,8 @@ using Features13 = vk::PhysicalDeviceVulkan13Features;
 constexpr std::array Needs10{
     Need<Features10>{"multiDrawIndirect", &Features10::multiDrawIndirect},
     Need<Features10>{"drawIndirectFirstInstance", &Features10::drawIndirectFirstInstance},
+    // MergedDraws' indices hold their draw's record in the upper 16 bits.
+    Need<Features10>{"fullDrawIndexUint32", &Features10::fullDrawIndexUint32},
     Need<Features10>{"samplerAnisotropy", &Features10::samplerAnisotropy},
     Need<Features10>{"textureCompressionBC", &Features10::textureCompressionBC},
 };
