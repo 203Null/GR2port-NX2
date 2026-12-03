@@ -3211,7 +3211,8 @@ private:
         out.mask = handle(MainMask);
         out.hatching = (flags & MainFlagNoHatching) == 0 ? hatching : 0;
         out.flags = (layered ? Scene::MaterialLayered : 0) |
-                    ((flags & MainFlagGradation) != 0 ? Scene::MaterialGradation : 0);
+                    ((flags & MainFlagGradation) != 0 ? Scene::MaterialGradation : 0) |
+                    ((flags & MainFlagCull) == 0 ? Scene::MaterialTwoSided : 0);
         return ++header.materials;
     }
 

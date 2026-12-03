@@ -477,6 +477,7 @@ const uint MaterialGradation = 2u;
 const uint MaterialLayers = 4u;
 const uint MaterialGem = 8u;
 const uint MaterialRooms = 16u;
+const uint MaterialTwoSided = 32u;
 
 layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Materials {
     Material materials[];

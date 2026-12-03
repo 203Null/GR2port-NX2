@@ -21,6 +21,11 @@ layout(location = 3) out vec4 vertex_color;
 layout(location = 4) out vec3 gradation;
 layout(location = 5) flat out uint draw_index;
 
+// The closest the eye counts as to a surface's plane in the parallax direction, in metres: the
+// least of 0.25, 0.5 and 1 that clears the slices on the Lei Colmosna marketplace dome by eye.
+// Closer, the game's 1 / dot grows without bound and the walk smears the texture into slices.
+const float ParallaxEyeDistance = 0.25;
+
 #ifdef SPEEDUPS
 // The elements of a vertex read whole (WholeVertexStride), or one at a time.
 #define VERTEX_ELEMENT(Whole, Load, element)                                                      \
@@ -106,6 +111,14 @@ void main() {
     const uint material = draws.draws[gl_BaseInstance].material;
 #endif
     texcoord = vec4(material != 0u ? uv : transform.xy + transform.zw * uv, 0.0, 0.0);
+#ifdef SPEEDUPS
+    const uint flags = material != 0u ? material_flags : 0u;
+#else
+    uint flags = 0u;
+    if (material != 0u) {
+        flags = scene_materials.materials[material - 1u].flags;
+    }
+#endif
 
 #ifndef SPEEDUPS
     const uint normal_element = draws.draws[gl_BaseInstance].normal;
@@ -133,7 +146,13 @@ void main() {
 #endif
         tangent = vec4(normalize(mat3(world_view) * turned), t.w);
         const vec3 eye = normalize(view_position);
-        const float facing = 1.0 / dot(normal, eye);
+        // The eye counts as at least ParallaxEyeDistance from the surface's plane, and in front of
+        // it on a draw that culls back faces: every triangle such a draw shows faces the eye.
+        const float least = ParallaxEyeDistance / length(view_position);
+        const float cosine = dot(normal, eye);
+        const float facing = 1.0 / ((flags & MaterialTwoSided) != 0u && cosine > 0.0
+                                        ? max(cosine, least)
+                                        : min(cosine, -least));
         texcoord.zw = 0.1 * facing *
                       vec2(dot(tangent.xyz, eye), t.w * dot(eye, cross(normal, tangent.xyz)));
     }
@@ -144,14 +163,6 @@ void main() {
                        ? VERTEX_ELEMENT(WholeVertexColor, LoadVertexColor, color_element)
                        : vec4(1.0);
     gradation = vec3(1.0);
-#ifdef SPEEDUPS
-    const uint flags = material != 0u ? material_flags : 0u;
-#else
-    uint flags = 0u;
-    if (material != 0u) {
-        flags = scene_materials.materials[material - 1u].flags;
-    }
-#endif
     // The pixels of a material with one of these flags read the gradation.
     if ((flags & (MaterialGradation | MaterialGem | MaterialRooms)) != 0u) {
 #ifndef SPEEDUPS
