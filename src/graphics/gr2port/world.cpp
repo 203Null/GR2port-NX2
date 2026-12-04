@@ -72,7 +72,7 @@ struct FramePush {
 constexpr vk::Format LinesFormat = vk::Format::eR16G16B16A16Sfloat;
 constexpr u32 LineImages = 2;
 constexpr s32 LineFrames = 26;
-constexpr u32 LinesGroupPixels = 8;
+constexpr u32 LinesGroupPixels = 16;
 // The occlusion's depth levels 1 to 5, as the mips of one half-size image.
 constexpr vk::Format DepthLevelFormat = vk::Format::eR32Sfloat;
 constexpr u32 DepthLevels = 5;
