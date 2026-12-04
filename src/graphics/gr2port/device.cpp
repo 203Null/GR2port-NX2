@@ -32,6 +32,7 @@
 #include "graphics/gr2port/catcher_marks.h"
 #include "graphics/gr2port/device.h"
 #include "graphics/gr2port/graphics_menu.h"
+#include "graphics/gr2port/intel_barriers.h"
 #include "graphics/gr2port/intel_indirect.h"
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/settings.h"
@@ -741,6 +742,7 @@ bool CreateDevice(SDL_Window* window, Device& d) {
             .get<vk::PhysicalDeviceDriverProperties>();
     d.driver_id = driver.driverID;
     IntelIndirect::Install(d);
+    IntelBarriers::Install(d);
     if (Catcher::On) {
         Catcher::Marks::Install(d);
         Catcher::Counts::Install(d);
