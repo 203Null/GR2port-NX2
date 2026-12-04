@@ -1869,10 +1869,13 @@ bool Resize(vk::ImageView depth, vk::ImageView albedo, vk::Extent2D extent) {
                                                  vk::ImageUsageFlagBits::eTransferSrc,
                                              vk::ImageAspectFlagBits::eDepth);
         g_memory->Destroy(g_half_depth_copy);
-        g_half_depth_copy = g_memory->CreateImage(g_depth_format, half,
-                                                  vk::ImageUsageFlagBits::eSampled |
-                                                      vk::ImageUsageFlagBits::eTransferDst,
-                                                  vk::ImageAspectFlagBits::eDepth);
+        // The draws read the copy in the depth read-only layout, which only an image with the
+        // attachment usage may take.
+        g_half_depth_copy = g_memory->CreateImage(
+            g_depth_format, half,
+            vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferDst |
+                vk::ImageUsageFlagBits::eDepthStencilAttachment,
+            vk::ImageAspectFlagBits::eDepth);
         if (!g_half_color.image || !g_half_depth.image || !g_half_depth_copy.image) {
             return false;
         }
