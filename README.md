@@ -65,7 +65,7 @@ Generally, a GPU with **Vulkan 1.3** support is required. For NVIDIA GPUs, a GPU
 
 **Included Features for Gravity Rush 2**
 - Support for 2 GB VRAM GPUs
-- Support for older/weaker GPU architectures with fewer features (Intel iris Xe)
+- Support for older/weaker GPU architectures with fewer features (Intel UHD, Intel Iris Xe)
 - Support for Intel CPUs as old as Sandy Bridge (no AVX2, BMI1, F16C, MOVBE)
 - Support for AMD CPUs as old as Bulldozer (no AVX2, BMI1, F16C, MOVBE) 
 - Fully game region-agnostic (Asia, Europe, USA, Japan regions all supported); **update v1.11 is required**.
