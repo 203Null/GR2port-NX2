@@ -22,6 +22,10 @@ namespace Gr2Port::Metaballs {
 /// After Textures::Start: creates the pipelines.
 bool Start(const Device& device, Memory& memory, vk::Format depth_format);
 
+/// Render thread, after the device is lost and before Start runs again on a new one: drops the
+/// mask and the blur's image unmade, as they vanish with the device.
+void DeviceGone();
+
 /// With the GPU idle: creates the mask and the blur's image at extent; normal is the world's
 /// normal surface.
 bool Resize(vk::Extent2D extent, vk::ImageView normal);

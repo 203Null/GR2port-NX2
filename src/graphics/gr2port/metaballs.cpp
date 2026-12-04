@@ -172,6 +172,11 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format) {
     return true;
 }
 
+void DeviceGone() {
+    g_mask = {};
+    g_temporary = {};
+}
+
 bool Resize(vk::Extent2D extent, vk::ImageView normal) {
     g_extent = extent;
     g_memory->Destroy(g_mask);

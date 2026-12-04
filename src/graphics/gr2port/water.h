@@ -19,6 +19,11 @@ namespace Gr2Port::Water {
 /// its own thread, since the programs are large. The draws stay off until it is ready.
 bool Start(const Device& device, Memory& memory, vk::Format scene_format, vk::Format depth_format);
 
+/// Render thread, after the device is lost and before Start runs again on a new one: drops the
+/// depth's copy unmade, as it vanishes with the device, and keeps the draws off until the new
+/// pipeline is built.
+void DeviceGone();
+
 /// With the GPU idle: creates the depth's copy at extent, and points the programs at background.
 bool Resize(vk::Extent2D extent, vk::ImageView background);
 

@@ -49,8 +49,13 @@ void LogInstance(const Device& device);
 /// With the device: logs the picked GPU in full, and the system around the process.
 void LogDevice(const Device& device);
 
-/// Render thread, once: starts the thread that watches the GPU, the render thread and the game.
+/// Render thread, for each device: starts the thread that watches the GPU, the render thread and
+/// the game.
 void Start(Memory& memory);
+
+/// Render thread, after the device is lost and before Start runs again on a new one: waits until
+/// the watch ends and drops the probe's objects of the lost device.
+void DeviceGone();
 
 /// Render thread: a frame begins; the time since the last one ended was spent waiting for it.
 void BeginFrame(const Scene::Header& header);

@@ -122,6 +122,16 @@ bool Start(const Device& device, Memory& memory) {
     return static_cast<bool>(g_pipeline.pipeline);
 }
 
+void DeviceGone() {
+    g_image = {};
+    g_motion = {};
+    g_character_motion_image = {};
+    g_clip_history = {};
+    g_clip_room.store(Scene::ClipHistoryVertices, std::memory_order_relaxed);
+    g_clip_retry = 0;
+    g_old_clip_histories.clear();
+}
+
 bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_depth) {
     g_memory->Destroy(g_image);
     g_image =

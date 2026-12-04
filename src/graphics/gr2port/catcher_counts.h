@@ -27,8 +27,12 @@ u32 PushBytes(u32 bytes);
 /// With the device made, catcher on: the device's pipeline binds go through the counts.
 void Install(Device& device);
 
-/// Render thread, once, catcher on: makes the counts' buffer.
+/// Render thread, catcher on, on each new device: makes the counts' buffer.
 void Start(Memory& memory);
+
+/// Render thread, catcher on, after the device is lost and before Start runs again on a new one:
+/// forgets the lost device's pipelines, which are dropped unmade, and the counts its buffer held.
+void DeviceGone();
 
 /// A pipeline made from a catcher build: each bind of it sets its counts' address.
 void Counting(const Pipeline& pipeline, vk::ShaderStageFlags stages);

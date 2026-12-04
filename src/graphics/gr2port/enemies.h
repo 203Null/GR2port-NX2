@@ -13,6 +13,10 @@ namespace Gr2Port::Enemies {
 /// thread. The draws stay off until they are ready.
 bool Start(const Device& device, vk::Format scene_format, vk::Format depth_format);
 
+/// Render thread, after the device is lost and before Start runs again on a new one: keeps the
+/// draws off until the new pipelines are built.
+void DeviceGone();
+
 /// Inside the characters' depth rendering: draws the enemies' depth from the packet at address,
 /// which is at offset in buffer.
 void RecordDepth(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,

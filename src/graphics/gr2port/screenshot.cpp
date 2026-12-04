@@ -186,4 +186,9 @@ void Collect(u32 slot) {
          g_extent, NextPath());
 }
 
+void DeviceGone() {
+    g_buffer = {};
+    g_slot = NoSlot;
+}
+
 } // namespace Gr2Port::Screenshot

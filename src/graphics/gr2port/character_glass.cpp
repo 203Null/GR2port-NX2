@@ -91,6 +91,10 @@ bool Start(const Device& device, vk::Format scene_format, vk::Format depth_forma
     return true;
 }
 
+void DeviceGone() {
+    g_ready.store(false, std::memory_order_relaxed);
+}
+
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* data, u64 address,
             vk::Buffer buffer, u64 offset, vk::Extent2D extent) {
     const u32 count = header.character_glass;

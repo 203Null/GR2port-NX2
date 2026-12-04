@@ -522,6 +522,11 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format) {
     return g_enabled;
 }
 
+void DeviceGone() {
+    g_cleared = false;
+    g_noise_source = {};
+}
+
 void Resize(vk::ImageView depth, vk::ImageView scene, vk::ImageView behind) {
     if (!g_enabled) {
         return;

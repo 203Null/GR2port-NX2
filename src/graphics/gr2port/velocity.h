@@ -16,6 +16,11 @@ namespace Gr2Port::Velocity {
 /// Creates the pipeline.
 bool Start(const Device& device, Memory& memory);
 
+/// Render thread, after the device is lost and before Start runs again on a new one: drops the
+/// images and the clip histories unmade, as they vanish with the device, and gives the history its
+/// first room again.
+void DeviceGone();
+
 /// With the GPU idle: creates the image at extent, to fill from the scene's and the characters'
 /// depth.
 bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_depth);

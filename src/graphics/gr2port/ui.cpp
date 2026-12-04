@@ -652,6 +652,14 @@ bool Start(const Device& device, Memory& memory) {
     return true;
 }
 
+void DeviceGone() {
+    g_images = {};
+    g_gains = {};
+    g_copy = {};
+    g_pipelines.clear();
+    g_present = {};
+}
+
 bool FitsScreen() {
     return g_fit_ui;
 }

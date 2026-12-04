@@ -16,6 +16,10 @@ namespace Gr2Port::ShadowTrace {
 /// After PointLights::Start: creates the set and the pipeline.
 bool Start(const Device& device, Memory& memory);
 
+/// Render thread, after the device is lost and before Start runs again on a new one: drops the
+/// shadow image unmade, as it vanishes with the device.
+void DeviceGone();
+
 /// With the GPU idle: creates the shadow image at extent; depth is the scene's, read in the
 /// depth read-only layout.
 bool Resize(vk::Extent2D extent, vk::ImageView depth);

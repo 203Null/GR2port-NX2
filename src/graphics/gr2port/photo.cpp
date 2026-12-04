@@ -106,6 +106,11 @@ void Collect(u32 slot) {
              g_extent.height);
 }
 
+void DeviceGone() {
+    g_buffer = {};
+    g_slot = NoSlot;
+}
+
 bool Read(std::vector<u8>& pixels, u32& width, u32& height, u32& pitch) {
     std::unique_lock lock{g_mutex};
     if (!g_delivered_cv.wait_for(lock, ReadWait, [] { return g_delivered > g_taken; })) {

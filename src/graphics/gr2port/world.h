@@ -30,6 +30,10 @@ inline constexpr std::array<vk::Format, 3> SurfaceFormats{
 /// After Textures::Start and Shadows::Start: creates the pipelines and the surfaces' set.
 bool Start(const Device& device, Memory& memory, vk::Format depth_format, vk::Format scene_format);
 
+/// Render thread, after the device is lost and before Start runs again on a new one: drops the
+/// images of the lost device unmade, for Resize to make new ones.
+void DeviceGone();
+
 /// With the GPU idle: creates the surface images at extent. depth is the scene's depth, for the
 /// light pass to sample; character_depth holds the characters' depth alone, for the occlusion.
 bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_depth);

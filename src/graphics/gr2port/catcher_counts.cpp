@@ -127,6 +127,13 @@ void Start(Memory& memory) {
                                         : "count nothing: their buffer failed");
 }
 
+void DeviceGone() {
+    // The new buffer's counts start at 0.
+    g_read = {};
+    const std::scoped_lock lock{g_mutex};
+    g_counting.clear();
+}
+
 void Counting(const Pipeline& pipeline, vk::ShaderStageFlags stages) {
     if (!Catcher::On || !pipeline.pipeline) {
         return;

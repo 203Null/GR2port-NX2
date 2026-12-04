@@ -257,6 +257,40 @@ void Release(u32 slot) {
     g_renderer_moved.notify_one();
 }
 
+void Hold() {
+    std::unique_lock lock{g_mutex};
+    for (;;) {
+        bool writing = false;
+        for (Slot& slot : g_slots) {
+            if (slot.state == State::Writing) {
+                writing = true;
+            } else {
+                slot.state = State::InUse;
+            }
+        }
+        if (!writing) {
+            return;
+        }
+        // Publish takes the lock before it stores the frame, so the frame read here is older.
+        const u64 published = g_published.load(std::memory_order_acquire);
+        lock.unlock();
+        g_published.wait(published, std::memory_order_acquire);
+        lock.lock();
+    }
+}
+
+void Resume(const std::array<Memory, Slots>& memories) {
+    {
+        std::scoped_lock lock{g_mutex};
+        for (u32 i = 0; i < Slots; i++) {
+            g_slots[i].memory = memories[i];
+            g_slots[i].generation++;
+            g_slots[i].state = State::Free;
+        }
+    }
+    g_renderer_moved.notify_one();
+}
+
 u32 Outgrown(Scene::Room& room) {
     const Scene::Room wanted = Wanted();
     std::scoped_lock lock{g_mutex};

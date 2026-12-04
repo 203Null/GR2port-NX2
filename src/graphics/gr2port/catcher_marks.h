@@ -25,9 +25,14 @@ namespace Gr2Port::Catcher::Marks {
 /// draws and dispatches, go through the marks from here on.
 void Install(Device& device);
 
-/// Render thread, once, catcher on: makes the marks' buffer. The render thread's draws and
-/// dispatches are marked from here on.
+/// Render thread, catcher on, on each new device: makes the marks' buffer. The render thread's
+/// draws and dispatches are marked from here on.
 void Start(Memory& memory);
+
+/// Render thread, catcher on, after the device is lost and before Start runs again on a new one:
+/// forgets the lost device's shader modules and pipelines, which are dropped unmade, drops the
+/// marks' buffer, and stops marking until Start.
+void DeviceGone();
 
 /// Any thread, while the GPU stalls: the last calls the GPU finished and reached, in a line.
 std::string DescribeProgress();

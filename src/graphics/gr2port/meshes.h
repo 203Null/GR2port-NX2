@@ -127,6 +127,11 @@ void Prefetch(VAddr shape);
 /// Render thread: creates the shared index buffer.
 bool Start(const Device& device, Memory& memory);
 
+/// Render thread, after the device is lost and before Start runs again on a new one: drops the
+/// buffers of the lost device unmade and queues every shape of the game for a copy from its data
+/// again.
+void DeviceGone();
+
 /// Render thread, before the frame's draws: records the copies of up to a frame's budget of new
 /// shapes into cmd, and frees the meshes of unloaded models once the frames that may draw them
 /// are done. Frames up to completed are done on the GPU.

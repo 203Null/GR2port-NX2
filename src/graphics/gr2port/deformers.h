@@ -46,6 +46,11 @@ Copy Get(VAddr vertex_buffer, VAddr shape, const Meshes::Mesh& mesh, u64 frame,
 /// grid.
 bool Start(const Device& device, Memory& memory);
 
+/// Render thread, after the device is lost and before Start runs again on a new one, with the
+/// capture held: drops the outgrown blended vertices unmade, as they vanish with the device, and
+/// forgets every instance's copy, so the next Get registers it again.
+void DeviceGone();
+
 /// Render thread, before the frame's draws: records the copies that fill new instances' copies,
 /// and frees the copies of instances unused for a while once the frames that may draw them are
 /// done. Frames up to completed are done on the GPU; game_frame is the packet's frame.

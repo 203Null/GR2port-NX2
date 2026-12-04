@@ -21,6 +21,10 @@ namespace Gr2Port::Contours {
 /// the outlines' draws.
 bool Start(const Device& device, Memory& memory, vk::Format color_format, vk::Format depth_format);
 
+/// Render thread, after the device is lost and before Start runs again on a new one: drops the
+/// buffers of the lost device unmade, with their room, for Start and Hold to make new ones.
+void DeviceGone();
+
 /// Outside a rendering, after the deformers: marks the edges of the packet's outlines that give a
 /// ribbon. With the experimental speedups it lists the ribbons and counts them into the draws,
 /// from the packet's draws in buffer at offset.

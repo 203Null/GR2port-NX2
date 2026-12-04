@@ -24,6 +24,10 @@ namespace Gr2Port::FrameGeneration {
 /// starts, so every pipeline goes into the pipeline cache.
 void Start(const Device& device, Memory& memory, vk::Extent2D render, vk::Extent2D picture);
 
+/// Render thread, after the device is lost and the paced presents are done, before Start runs
+/// again on a new one: frees the lost device's contexts and images and drops its other objects.
+void DeviceGone();
+
 /// Whether the context was made: the velocity pass then writes the motion it reads.
 bool Made();
 

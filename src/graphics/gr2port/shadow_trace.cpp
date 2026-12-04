@@ -78,6 +78,10 @@ bool Start(const Device& device, Memory& memory) {
     return static_cast<bool>(g_pipeline.pipeline);
 }
 
+void DeviceGone() {
+    g_image = {};
+}
+
 bool Resize(vk::Extent2D extent, vk::ImageView depth) {
     g_memory->Destroy(g_image);
     g_image = g_memory->CreateImage(Format, extent,

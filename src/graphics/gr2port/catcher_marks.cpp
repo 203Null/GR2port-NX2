@@ -838,11 +838,23 @@ void Start(Memory& memory) {
                                        : "no draw marks: the device lacks VK_AMD_buffer_marker");
 }
 
+void DeviceGone() {
+    {
+        const std::scoped_lock lock{g_mutex};
+        g_modules.clear();
+        g_pipelines.clear();
+        g_tables.clear();
+    }
+    t_marking = false;
+    const std::scoped_lock lock{g_calls_mutex};
+    g_marks = {};
+}
+
 std::string DescribeProgress() {
+    const std::scoped_lock lock{g_calls_mutex};
     if (g_marks.mapped == nullptr) {
         return "no draw marks";
     }
-    const std::scoped_lock lock{g_calls_mutex};
     const u32 finished = Latest(Slots);
     const u32 reached = Latest(0);
     return fmt::format("draw marks: of {} calls recorded the GPU finished {}; it reached {}",

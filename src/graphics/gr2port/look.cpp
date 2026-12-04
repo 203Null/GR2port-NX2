@@ -548,6 +548,21 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format) {
            g_glow_depth_copy.pipeline && g_glow.pipeline && g_antialias_constants.mapped != nullptr;
 }
 
+void DeviceGone() {
+    g_scene = {};
+    g_toned = {};
+    g_antialiased = {};
+    g_antialiased_read = {};
+    g_bloom = {};
+    g_glow_depth = {};
+    g_composite = {};
+    g_fused_composite = {};
+    g_composite_hdr = {};
+    g_picture_format = vk::Format::eUndefined;
+    g_meter_cleared = false;
+    g_decode_ready = false;
+}
+
 void Choose(bool bloom, bool antialiasing, u32 sharpening) {
     // The tonemap adds the last bloom, so a bloom that stops leaves its images clear.
     if (g_bloom_enabled && !bloom) {

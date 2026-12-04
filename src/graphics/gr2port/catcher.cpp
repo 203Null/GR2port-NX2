@@ -188,9 +188,10 @@ std::mutex g_watch_mutex;
 std::vector<std::string> g_watch_lines;
 std::atomic<u32> g_watch_count{0};
 std::thread g_watch;
+// Set from the watch's start until it ends.
+std::atomic<bool> g_watching{false};
 // When the watch last ran, for the thread that watches it.
 std::atomic<s64> g_watch_beat{0};
-std::thread g_guard;
 std::atomic<u32> g_closer_looks{0};
 // The history's entries, and the lines a report prints of it.
 constexpr size_t Events = 256;
@@ -207,6 +208,15 @@ size_t g_event_next = 0;
 size_t g_event_count = 0;
 // The device, for the probe.
 const Device* g_device = nullptr;
+// The probe's objects, made at its first use on each device.
+struct ProbeObjects {
+    vk::CommandPool pool;
+    vk::CommandBuffer cmd;
+    vk::Fence fence;
+    Buffer target;
+    bool pending = false;
+};
+ProbeObjects g_probe;
 // When the process began, for the times on the catcher's lines.
 const Clock::time_point g_began = Clock::now();
 // The times the driver answered the render thread's wait with "not yet" since the wait began.
@@ -515,11 +525,7 @@ std::string Probe() {
     if (d == nullptr || !d->probe_queue || g_memory == nullptr) {
         return "the GPU has no second queue to probe it with";
     }
-    static vk::CommandPool pool;
-    static vk::CommandBuffer cmd;
-    static vk::Fence fence;
-    static Buffer target;
-    static bool pending = false;
+    auto& [pool, cmd, fence, target, pending] = g_probe;
     const auto& dl = d->dispatch;
     constexpr u64 TargetBytes = 64;
     if (!pool) {
@@ -767,6 +773,8 @@ void Watch() {
             }
         }
     }
+    g_watching = false;
+    g_watching.notify_all();
 }
 
 std::string DescribeKept(const Kept& kept) {
@@ -972,15 +980,23 @@ void Start(Memory& memory) {
     g_call_since.store(Ticks(g_since));
     Test::Start(memory);
     Beat();
+    g_lost = false;
+    g_watching = true;
     g_watch = std::thread{Watch};
     g_watch.detach();
-    g_guard = std::thread{Guard};
-    g_guard.detach();
+    static std::once_flag guarded;
+    std::call_once(guarded, [] { std::thread{Guard}.detach(); });
     System::StartSampling();
     LOG_INFO(Render_Vulkan,
              "GR2port catcher: the watch looks every {} ms at a frame the GPU has had for {} ms, "
              "and logs one it has had for {} ms",
              Tick.count(), FirstLook.count(), FirstStall.count());
+}
+
+void DeviceGone() {
+    g_lost = true;
+    g_watching.wait(true);
+    g_probe = {};
 }
 
 void WaitAnswered() {

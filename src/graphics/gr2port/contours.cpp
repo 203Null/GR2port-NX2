@@ -176,6 +176,15 @@ bool Start(const Device& device, Memory& memory, vk::Format color_format, vk::Fo
     return buffers && g_edges.pipeline && g_pipeline.pipeline;
 }
 
+void DeviceGone() {
+    g_masks = {};
+    g_ribbons = {};
+    g_draws = {};
+    g_triangle_room = 0;
+    g_contour_room = 0;
+    g_old.clear();
+}
+
 void RecordEdges(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,
                  u64 offset) {
     if (header.contour_triangles == 0) {

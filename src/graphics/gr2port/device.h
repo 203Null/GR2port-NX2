@@ -84,6 +84,12 @@ void ImageBarrier(const Device& device, vk::CommandBuffer cmd, vk::Image image,
 /// to the surface.
 bool CreateDevice(SDL_Window* window, Device& device);
 
+/// After the device is lost, with no object being made and Memory's destroyed: destroys every
+/// other object made through the dispatch and not destroyed, then the device, and makes a new
+/// device on the same GPU, for the instance and surface it keeps. The driver keeps what an object
+/// holds when its device is destroyed with it alive. False when none is made.
+bool RemakeDevice(Device& device);
+
 #ifdef __ANDROID__
 /// Whether window has another native window than the one the surface was made for. Android takes
 /// the native window away while the app is in the background and makes another when it returns;

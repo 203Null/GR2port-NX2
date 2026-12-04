@@ -237,6 +237,13 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format) {
            g_blur_low.pipeline && g_copy.pipeline;
 }
 
+void DeviceGone() {
+    g_compressed = {};
+    g_tile_max = {};
+    g_neighbor_max = {};
+    g_second = {};
+}
+
 void Choose(bool low) {
     g_low = low;
 }

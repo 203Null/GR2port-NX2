@@ -202,6 +202,7 @@ Buffer Memory::CreateBuffer(u64 size, vk::BufferUsageFlags usage, Placement plac
     buffer.address = d.device.getBufferAddress({.buffer = buffer.buffer}, d.dispatch);
     DeviceLost::AddBuffer(buffer.address, size, where, buffer.mapped,
                           reinterpret_cast<u64>(static_cast<VkBuffer>(buffer.buffer)));
+    Track(buffer.allocation, {.buffer = buffer.buffer});
     return buffer;
 }
 
@@ -308,6 +309,8 @@ bool Memory::Reserve(u64 bytes) {
 void Memory::Destroy(Buffer& buffer) {
     if (buffer.allocation != nullptr) {
         DeviceLost::RemoveBuffer(buffer.address);
+        std::scoped_lock lock{live_mutex};
+        live.erase(buffer.allocation);
         vmaDestroyBuffer(allocator, buffer.buffer, buffer.allocation);
     }
     buffer = {};
@@ -351,6 +354,7 @@ Image Memory::CreateImage(vk::Format format, vk::Extent2D extent, vk::ImageUsage
         .subresourceRange = {aspect, 0, levels, 0, layers},
     };
     image.view = d.device.createImageView(view_info, nullptr, d.dispatch).value;
+    Track(image.allocation, {.image = image.image, .view = image.view});
     return image;
 }
 
@@ -384,6 +388,7 @@ Image Memory::CreateVolume(vk::Format format, vk::Extent3D extent, vk::ImageUsag
         .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
     };
     image.view = d.device.createImageView(view_info, nullptr, d.dispatch).value;
+    Track(image.allocation, {.image = image.image, .view = image.view});
     return image;
 }
 
@@ -417,6 +422,7 @@ Image Memory::CreateTexture(vk::Format format, vk::Extent2D extent, u32 levels,
         .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, levels, 0, layers},
     };
     image.view = d.device.createImageView(view_info, nullptr, d.dispatch).value;
+    Track(image.allocation, {.image = image.image, .view = image.view});
     return image;
 }
 
@@ -450,9 +456,33 @@ void Memory::Destroy(Image& image) {
         d.device.destroyImageView(image.view, nullptr, d.dispatch);
     }
     if (image.allocation != nullptr) {
+        std::scoped_lock lock{live_mutex};
+        live.erase(image.allocation);
         vmaDestroyImage(allocator, image.image, image.allocation);
     }
     image = {};
+}
+
+void Memory::Track(VmaAllocation allocation, const Live& made) {
+    std::scoped_lock lock{live_mutex};
+    live.emplace(allocation, made);
+}
+
+void Memory::DestroyAll() {
+    std::scoped_lock lock{live_mutex};
+    for (const auto& [allocation, made] : live) {
+        if (made.view) {
+            d.device.destroyImageView(made.view, nullptr, d.dispatch);
+        }
+        if (made.image) {
+            vmaDestroyImage(allocator, made.image, allocation);
+        } else {
+            vmaDestroyBuffer(allocator, made.buffer, allocation);
+        }
+    }
+    live.clear();
+    vmaDestroyAllocator(allocator);
+    allocator = nullptr;
 }
 
 } // namespace Gr2Port

@@ -5,9 +5,12 @@
 #include <array>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_set>
+#include <utility>
 #include <vector>
 
 #ifdef __APPLE__
@@ -517,34 +520,102 @@ bool RemakeSurface(SDL_Window* window, Device& d) {
 }
 #endif
 
-bool CreateDevice(SDL_Window* window, Device& d) {
-    if (!CreateInstance(d)) {
-        return false;
-    }
-    VkSurfaceKHR surface = VK_NULL_HANDLE;
-#ifdef __APPLE__
-    // SDL makes the surface's view and its Metal layer, which macOS shows only when the main
-    // thread makes them: a layer from a thread without a run loop never reaches the screen, and
-    // the window stays black while the frames are presented.
-    SurfaceRequest request{window, d.instance, VK_NULL_HANDLE, false};
-    const bool made =
-        SDL_RunOnMainThread(&CreateSurfaceOnMainThread, &request, true) && request.made;
-    surface = request.surface;
-#elif defined(__ANDROID__)
-    const bool made = MakeAndroidSurface(window, d, surface);
-#else
-    const bool made = SDL_Vulkan_CreateSurface(window, d.instance, nullptr, &surface);
-#endif
-    if (!made) {
-        LOG_ERROR(Render_Vulkan, "GR2port: no surface: {}", SDL_GetError());
-        return false;
-    }
-    d.surface = surface;
-    if (!PickGpu(d)) {
-        LOG_ERROR(Render_Vulkan, "GR2port: no GPU has what the renderer needs");
-        return false;
+namespace {
+
+// The objects of a kind made through the device's dispatch and not destroyed. Buffers, images and
+// memory are Memory's.
+std::mutex g_objects_mutex;
+
+template <typename Handle>
+struct Objects {
+    using Destroy = void(VKAPI_PTR*)(VkDevice, Handle, const VkAllocationCallbacks*);
+    static inline Destroy destroy = nullptr;
+    static inline std::unordered_set<Handle> live;
+
+    static void VKAPI_CALL Gone(VkDevice device, Handle handle,
+                                const VkAllocationCallbacks* allocator) {
+        {
+            std::scoped_lock lock{g_objects_mutex};
+            live.erase(handle);
+        }
+        destroy(device, handle, allocator);
     }
 
+    static void DestroyLeft(VkDevice device) {
+        for (const Handle handle : live) {
+            destroy(device, handle, nullptr);
+        }
+        live.clear();
+    }
+};
+
+template <typename Handle, typename Info>
+VkResult(VKAPI_PTR* g_create)(VkDevice, const Info*, const VkAllocationCallbacks*,
+                              Handle*) = nullptr;
+
+template <typename Handle, typename Info>
+VkResult VKAPI_CALL Made(VkDevice device, const Info* info, const VkAllocationCallbacks* allocator,
+                         Handle* handle) {
+    const VkResult result = g_create<Handle, Info>(device, info, allocator, handle);
+    if (result == VK_SUCCESS) {
+        std::scoped_lock lock{g_objects_mutex};
+        Objects<Handle>::live.insert(*handle);
+    }
+    return result;
+}
+
+template <typename Info>
+VkResult(VKAPI_PTR* g_create_pipelines)(VkDevice, VkPipelineCache, u32, const Info*,
+                                        const VkAllocationCallbacks*, VkPipeline*) = nullptr;
+
+// A failed call leaves null the pipelines it did not make.
+template <typename Info>
+VkResult VKAPI_CALL MadePipelines(VkDevice device, VkPipelineCache cache, u32 count,
+                                  const Info* infos, const VkAllocationCallbacks* allocator,
+                                  VkPipeline* pipelines) {
+    const VkResult result =
+        g_create_pipelines<Info>(device, cache, count, infos, allocator, pipelines);
+    std::scoped_lock lock{g_objects_mutex};
+    for (u32 i = 0; i < count; i++) {
+        if (pipelines[i] != VK_NULL_HANDLE) {
+            Objects<VkPipeline>::live.insert(pipelines[i]);
+        }
+    }
+    return result;
+}
+
+template <typename Handle, typename Info>
+void Hook(VkResult(VKAPI_PTR*& create)(VkDevice, const Info*, const VkAllocationCallbacks*,
+                                       Handle*),
+          void(VKAPI_PTR*& destroy)(VkDevice, Handle, const VkAllocationCallbacks*)) {
+    g_create<Handle, Info> = std::exchange(create, Made<Handle, Info>);
+    Objects<Handle>::destroy = std::exchange(destroy, Objects<Handle>::Gone);
+}
+
+// Notes the objects the device's calls make and destroy, of the kinds the renderer makes outside
+// Memory.
+void HookObjects(Device& d) {
+    auto& dl = d.dispatch;
+    g_create_pipelines<VkGraphicsPipelineCreateInfo> =
+        std::exchange(dl.vkCreateGraphicsPipelines, MadePipelines<VkGraphicsPipelineCreateInfo>);
+    g_create_pipelines<VkComputePipelineCreateInfo> =
+        std::exchange(dl.vkCreateComputePipelines, MadePipelines<VkComputePipelineCreateInfo>);
+    Objects<VkPipeline>::destroy = std::exchange(dl.vkDestroyPipeline, Objects<VkPipeline>::Gone);
+    Hook(dl.vkCreatePipelineLayout, dl.vkDestroyPipelineLayout);
+    Hook(dl.vkCreateDescriptorSetLayout, dl.vkDestroyDescriptorSetLayout);
+    Hook(dl.vkCreateDescriptorPool, dl.vkDestroyDescriptorPool);
+    Hook(dl.vkCreateSampler, dl.vkDestroySampler);
+    Hook(dl.vkCreateImageView, dl.vkDestroyImageView);
+    Hook(dl.vkCreateCommandPool, dl.vkDestroyCommandPool);
+    Hook(dl.vkCreateFence, dl.vkDestroyFence);
+    Hook(dl.vkCreateSemaphore, dl.vkDestroySemaphore);
+    Hook(dl.vkCreateQueryPool, dl.vkDestroyQueryPool);
+    Hook(dl.vkCreatePipelineCache, dl.vkDestroyPipelineCache);
+}
+
+// Makes the device on the GPU picked, with its queues, the hooks into its calls and the
+// pipeline cache.
+bool MakeDevice(Device& d) {
     vk::PhysicalDeviceVulkan13Features features13;
     vk::PhysicalDeviceVulkan12Features features12{.pNext = &features13};
     vk::PhysicalDeviceVulkan11Features features11{.pNext = &features12};
@@ -741,6 +812,7 @@ bool CreateDevice(SDL_Window* window, Device& d) {
                 d.dispatch)
             .get<vk::PhysicalDeviceDriverProperties>();
     d.driver_id = driver.driverID;
+    HookObjects(d);
     IntelIndirect::Install(d);
     IntelBarriers::Install(d);
     if (Catcher::On) {
@@ -780,6 +852,61 @@ bool CreateDevice(SDL_Window* window, Device& d) {
     }
     LoadPipelineCache(d, setup);
     return true;
+}
+
+} // namespace
+
+bool CreateDevice(SDL_Window* window, Device& d) {
+    if (!CreateInstance(d)) {
+        return false;
+    }
+    VkSurfaceKHR surface = VK_NULL_HANDLE;
+#ifdef __APPLE__
+    // SDL makes the surface's view and its Metal layer, which macOS shows only when the main
+    // thread makes them: a layer from a thread without a run loop never reaches the screen, and
+    // the window stays black while the frames are presented.
+    SurfaceRequest request{window, d.instance, VK_NULL_HANDLE, false};
+    const bool made =
+        SDL_RunOnMainThread(&CreateSurfaceOnMainThread, &request, true) && request.made;
+    surface = request.surface;
+#elif defined(__ANDROID__)
+    const bool made = MakeAndroidSurface(window, d, surface);
+#else
+    const bool made = SDL_Vulkan_CreateSurface(window, d.instance, nullptr, &surface);
+#endif
+    if (!made) {
+        LOG_ERROR(Render_Vulkan, "GR2port: no surface: {}", SDL_GetError());
+        return false;
+    }
+    d.surface = surface;
+    if (!PickGpu(d)) {
+        LOG_ERROR(Render_Vulkan, "GR2port: no GPU has what the renderer needs");
+        return false;
+    }
+    return MakeDevice(d);
+}
+
+bool RemakeDevice(Device& d) {
+    {
+        std::scoped_lock lock{g_objects_mutex};
+        Objects<VkPipeline>::DestroyLeft(d.device);
+        Objects<VkPipelineLayout>::DestroyLeft(d.device);
+        Objects<VkDescriptorSetLayout>::DestroyLeft(d.device);
+        Objects<VkDescriptorPool>::DestroyLeft(d.device);
+        Objects<VkSampler>::DestroyLeft(d.device);
+        Objects<VkImageView>::DestroyLeft(d.device);
+        Objects<VkCommandPool>::DestroyLeft(d.device);
+        Objects<VkFence>::DestroyLeft(d.device);
+        Objects<VkSemaphore>::DestroyLeft(d.device);
+        Objects<VkQueryPool>::DestroyLeft(d.device);
+        Objects<VkPipelineCache>::DestroyLeft(d.device);
+    }
+    d.device.destroy(nullptr, d.dispatch);
+    d.device = nullptr;
+    d.probe_queue = nullptr;
+    d.present_queue = nullptr;
+    d.pipeline_cache = nullptr;
+    return MakeDevice(d);
 }
 
 } // namespace Gr2Port

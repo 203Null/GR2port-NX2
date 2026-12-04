@@ -136,6 +136,10 @@ bool Start(const Device& device, Memory& memory) {
     return static_cast<bool>(g_pipeline.pipeline);
 }
 
+void DeviceGone() {
+    g_slots = {};
+}
+
 void Record(vk::CommandBuffer cmd, const Scene::Header& header,
             const SceneRing::Commands& packet_commands, u32 slot_index) {
     const auto& dl = g_device->dispatch;

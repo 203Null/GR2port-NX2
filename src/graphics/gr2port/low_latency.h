@@ -24,6 +24,11 @@ namespace Gr2Port::LowLatency {
 /// Render thread, once the device is made.
 void Start(const Device& device);
 
+/// Render thread, after the device is lost and before Start runs again on a new one: turns low
+/// latency off and drops the lost device's swapchain and semaphore, after any call of the game's
+/// threads into the driver returns. Start and Choose turn it on again.
+void DeviceGone();
+
 /// Any thread: whether the GPU has mode.
 bool Has(Settings::LowLatency mode);
 

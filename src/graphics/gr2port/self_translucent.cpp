@@ -85,6 +85,12 @@ bool Start(const Device& device, Memory& memory) {
     return static_cast<bool>(g_pipeline.pipeline);
 }
 
+void DeviceGone() {
+    g_color = {};
+    g_depth = {};
+    g_depth_read = nullptr;
+}
+
 bool Resize(vk::Extent2D extent) {
     const auto& dl = g_device->dispatch;
     if (g_depth_read) {

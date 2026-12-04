@@ -140,6 +140,10 @@ Progress Poll(u32 slot) {
         return progress;
     }
     const u64 written = g_written[slot].load(std::memory_order_relaxed);
+    // The slot's marks are reset when its first frame begins.
+    if (written == 0) {
+        return progress;
+    }
     progress.game_frame = g_game_frame[slot].load(std::memory_order_relaxed);
     std::array<std::array<u64, 2>, Marks> marks{};
     const vk::Result result = g_device->device.getQueryPoolResults(
@@ -188,7 +192,7 @@ void Start(const Device& device, u32 slots) {
     g_pending.resize(slots);
     Clear();
     g_start = std::chrono::steady_clock::now();
-    if (!Common::DebugFiles()) {
+    if (g_file != nullptr || !Common::DebugFiles()) {
         return;
     }
     const auto path =
@@ -203,6 +207,14 @@ void Start(const Device& device, u32 slots) {
         }
         line += '\n';
         std::fputs(line.c_str(), g_file);
+    }
+}
+
+void DeviceGone() {
+    g_pool = nullptr;
+    g_pending.clear();
+    for (std::atomic<u64>& written : g_written) {
+        written.store(0, std::memory_order_relaxed);
     }
 }
 

@@ -22,6 +22,10 @@ namespace Gr2Port::MergedDraws {
 /// Creates the program that merges the lists.
 bool Start(const Device& device, Memory& memory);
 
+/// Render thread, after the device is lost and before Start runs again on a new one: drops the
+/// slots' buffers unmade, as they vanish with the device, so Record makes them anew.
+void DeviceGone();
+
 /// Outside rendering, before the passes that draw the lists: merges the lists of packet_commands,
 /// those of the packet in scene ring slot slot.
 void Record(vk::CommandBuffer cmd, const Scene::Header& header,

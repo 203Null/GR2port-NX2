@@ -28,4 +28,8 @@ void Record(Memory& memory, vk::CommandBuffer cmd, const Scene::Header& header, 
 /// On the render thread, once the slot's commands have run: saves the screenshot they copied.
 void Collect(u32 slot);
 
+/// On the render thread, after the device is lost and before the renderer starts again on a new
+/// one: drops the lost device's buffer and the copy it was to receive.
+void DeviceGone();
+
 } // namespace Gr2Port::Screenshot

@@ -29,6 +29,7 @@
 #include "graphics/gr2port/capture_math.h"
 #include "graphics/gr2port/catcher.h"
 #include "graphics/gr2port/catcher_counts.h"
+#include "graphics/gr2port/catcher_marks.h"
 #include "graphics/gr2port/catcher_note.h"
 #include "graphics/gr2port/catcher_test.h"
 #include "graphics/gr2port/character_glass.h"
@@ -49,6 +50,7 @@
 #include "graphics/gr2port/low_latency.h"
 #include "graphics/gr2port/memory.h"
 #include "graphics/gr2port/merged_draws.h"
+#include "graphics/gr2port/metaballs.h"
 #include "graphics/gr2port/meshes.h"
 #include "graphics/gr2port/motion_blur.h"
 #include "graphics/gr2port/movies.h"
@@ -114,6 +116,14 @@ vk::Result WaitFence(const Device& d, vk::Fence fence) {
     }
     return answer;
 }
+
+// Waits until the GPU is idle. False when it is not, as when the device is lost.
+bool WaitIdle(const Device& d) {
+    const vk::Result result = d.device.waitIdle(d.dispatch);
+    DeviceLost::Check(d, result, "the wait for an idle GPU");
+    return result == vk::Result::eSuccess;
+}
+
 // GPU timestamps per frame: the start, after the uploads, after the deformers, after each cascade,
 // after the fog's cells, the surfaces, the lines, the occlusion, the light, the forward draws, the
 // fog's apply, the meter and the bloom, and the end.
@@ -352,6 +362,10 @@ public:
 
 private:
     bool Init();
+    // Makes the renderer's objects on the device d holds; first at the start, when the splash
+    // shows meanwhile, else after a lost device.
+    bool Make(bool first);
+    bool Rebuild();
     void Frame(const SceneRing::Packet& packet);
     void RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Header& header,
                      const SceneRing::Packet& packet, u64 offset, u64 game_frames, float game_step);
@@ -470,6 +484,10 @@ bool Thread::Init() {
         return false;
     }
     start_step = "setting up the renderer";
+    return Make(true);
+}
+
+bool Thread::Make(bool first) {
     const auto& dl = d.dispatch;
     for (Slot& slot : slots) {
         slot.pool = d.device
@@ -511,8 +529,10 @@ bool Thread::Init() {
     gpu_device = gpu.deviceID;
     // The window shows the game's boot picture while the pipelines below are built.
     swapchain = std::make_unique<Swapchain>(d);
-    Splash::Show(d, *memory, *swapchain, slots[0].pool, slots[0].commands, slots[0].done,
-                 slots[0].acquired);
+    if (first) {
+        Splash::Show(d, *memory, *swapchain, slots[0].pool, slots[0].commands, slots[0].done,
+                     slots[0].acquired);
+    }
     // The slots start with the room of the game's frame at its own level of detail and grow
     // when a frame wants more (GrowSlots).
     constexpr Scene::Room room = Scene::StartRoom;
@@ -692,12 +712,90 @@ bool Thread::Init() {
         (Velocity::CharacterMotion() && !character_motion_pipeline.pipeline)) {
         return false;
     }
+    std::array<SceneRing::Memory, SceneRing::Slots> slot_memory;
     for (u32 slot = 0; slot < SceneRing::Slots; slot++) {
-        SceneRing::Attach(slot,
-                          {scene_slots[slot].mapped, scene_slots[slot].address, Scene::StartRoom});
+        slot_memory[slot] = {scene_slots[slot].mapped, scene_slots[slot].address, Scene::StartRoom};
+        if (first) {
+            SceneRing::Attach(slot, slot_memory[slot]);
+        }
+    }
+    if (!first) {
+        SceneRing::Resume(slot_memory);
     }
     needs_swapchain = true;
     SavePipelineCache(d);
+    return true;
+}
+
+// Each part drops the objects of the lost device, Memory and RemakeDevice destroy them, and the
+// renderer makes them all again on a new device, while the game's frames are skipped.
+bool Thread::Rebuild() {
+    const auto began = std::chrono::steady_clock::now();
+    LOG_WARNING(Render_Vulkan, "GR2port: the device is lost; the renderer makes it again");
+    SceneRing::Hold();
+    (void)FrameGeneration::WaitPresents(0);
+    WaitForPipelineBuilds();
+    // The catcher's watch reads the others' state until it ends.
+    if (Catcher::On) {
+        Catcher::DeviceGone();
+        Catcher::Marks::DeviceGone();
+        Catcher::Counts::DeviceGone();
+    }
+    LowLatency::DeviceGone();
+    Upscaler::DeviceGone();
+    FrameGeneration::DeviceGone();
+    Textures::DeviceGone();
+    Meshes::DeviceGone();
+    Deformers::DeviceGone();
+    World::DeviceGone();
+    Metaballs::DeviceGone();
+    Shadows::DeviceGone();
+    Ui::DeviceGone();
+    ImGuiRelay::DeviceGone();
+    Look::DeviceGone();
+    Contours::DeviceGone();
+    Fog::DeviceGone();
+    Glass::DeviceGone();
+    Effects::DeviceGone();
+    Enemies::DeviceGone();
+    CharacterGlass::DeviceGone();
+    Water::DeviceGone();
+    PointLights::DeviceGone();
+    MergedDraws::DeviceGone();
+    ShadowTrace::DeviceGone();
+    MotionBlur::DeviceGone();
+    SelfTranslucent::DeviceGone();
+    Velocity::DeviceGone();
+    Particles::DeviceGone();
+    PassTimes::DeviceGone();
+    Screenshot::DeviceGone();
+    Photo::DeviceGone();
+    DeviceLost::DeviceGone();
+    swapchain->Release();
+    memory->DestroyAll();
+    memory.reset();
+    scene_slots = {};
+    snapshot = {};
+    depth = {};
+    character_depth = {};
+    slots = {};
+    timestamps = nullptr;
+    scene_extent = {};
+    render_extent = {};
+    refused_extent = {};
+    next = 0;
+    held_back = 0;
+    camera_drawn = false;
+    kept_clip_frame = 0;
+    swapchain_size = {};
+    if (!RemakeDevice(d) || !Make(false)) {
+        LOG_ERROR(Render_Vulkan, "GR2port: the renderer could not make its device again");
+        return false;
+    }
+    LOG_WARNING(Render_Vulkan, "GR2port: the renderer made its device again in {} ms",
+                std::chrono::duration_cast<std::chrono::milliseconds>(
+                    std::chrono::steady_clock::now() - began)
+                    .count());
     return true;
 }
 
@@ -708,7 +806,7 @@ bool Thread::Recreate() {
     const Window::Size size = Window::PixelSize();
     swapchain_size = size;
     (void)FrameGeneration::WaitPresents(0);
-    if (d.device.waitIdle(d.dispatch) != vk::Result::eSuccess) {
+    if (!WaitIdle(d)) {
         return false;
     }
 #ifdef __ANDROID__
@@ -747,7 +845,7 @@ void Thread::TakeSettings() {
     }
     const Settings::Values live = Live(started, Settings::Get());
     needs_swapchain = !FrameGeneration::WaitPresents(0) || needs_swapchain;
-    if (d.device.waitIdle(d.dispatch) != vk::Result::eSuccess) {
+    if (!WaitIdle(d)) {
         return;
     }
     Settings::Graphics now = live.graphics;
@@ -788,7 +886,7 @@ void Thread::TakeSettings() {
 // Makes the scene's images for a picture of output. When one is not made, the scene has none.
 bool Thread::ResizeScene(vk::Extent2D output) {
     needs_swapchain = !FrameGeneration::WaitPresents(0) || needs_swapchain;
-    if (d.device.waitIdle(d.dispatch) != vk::Result::eSuccess) {
+    if (!WaitIdle(d)) {
         return false;
     }
     scene_extent = vk::Extent2D{};
@@ -2001,6 +2099,10 @@ void Thread::Frame(const SceneRing::Packet& packet) {
     }
     const auto wait_start = std::chrono::steady_clock::now();
     DeviceLost::Check(d, WaitFence(d, slot.done), "the wait for an earlier frame");
+    if (DeviceLost::Lost()) {
+        SceneRing::Release(packet.slot);
+        return;
+    }
     const auto wait_end = std::chrono::steady_clock::now();
     Velocity::FreeClipHistories(frame - FramesInFlight);
     Contours::Free(frame - FramesInFlight);
@@ -2458,6 +2560,9 @@ void Thread::Run() {
         PublishStats();
         if (stats.frames >= ReportFrames) {
             Report();
+        }
+        if (DeviceLost::Lost() && !Rebuild()) {
+            return;
         }
     }
 }

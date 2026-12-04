@@ -81,8 +81,9 @@ bool Crumbs(std::array<u32, static_cast<u32>(Pass::Count)>& crumbs);
 /// Whether the log at path, the last run's, reports a lost device.
 bool LastRunLost(const std::filesystem::path& path);
 
-/// Render thread, once: keeps memory for the report and, with the trace on, makes the buffer the
-/// GPU writes its passes into. frames_in_flight frames keep their packets until they are done.
+/// Render thread, for each device: keeps memory for the report and, with the trace on, makes the
+/// buffer the GPU writes its passes into. frames_in_flight frames keep their packets until they
+/// are done.
 void Start(const Device& device, Memory& memory, u32 frames_in_flight);
 
 /// Any thread: a buffer the GPU reads by address exists from here on, or is freed. mapped is the
@@ -124,7 +125,15 @@ void Submitted();
 /// programs draw from as words.
 void ReportStall();
 
-/// Given the result of call: when it says the device is lost, logs the report, once.
+/// Given the result of call: when it says the device is lost, logs the report, once per device.
 void Check(const Device& device, vk::Result result, std::string_view call);
+
+/// Any thread: a check found the device lost since the last DeviceGone.
+bool Lost();
+
+/// Render thread, after the device is lost and before Start runs again on a new one: forgets the
+/// lost device's buffers and the frames' packets, which vanish with it. A later loss is reported
+/// again.
+void DeviceGone();
 
 } // namespace Gr2Port::DeviceLost

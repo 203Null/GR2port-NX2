@@ -20,6 +20,12 @@ namespace Gr2Port::Particles {
 /// since the programs are large. The system stays off until they are ready.
 bool Start(const Device& device, Memory& memory, vk::Format scene_format, vk::Format depth_format);
 
+/// Render thread, after the device is lost and before Start runs again on a new one: drops what
+/// Resize and the frames made unmade, as it vanishes with the device, keeps the system off until
+/// the new pipelines are built, and has the next frames make the pool and copy the library, the
+/// noise and the curves the atlas held.
+void DeviceGone();
+
 /// Any thread: takes a copy of a curve for the atlas: columns columns of the game's 64 rows, at
 /// texels with pitch texels a row, for the descriptions from destination on.
 void QueueCurve(u32 destination, u32 columns, VAddr texels, u32 pitch);

@@ -561,6 +561,16 @@ void Start(const Device& device, Memory& memory, vk::Extent2D render, vk::Extent
     Make(render, picture);
 }
 
+void DeviceGone() {
+    Free();
+    g_runs = false;
+    g_sampler = nullptr;
+    g_layout = nullptr;
+    g_pool = nullptr;
+    g_set = nullptr;
+    g_depth_pass = {};
+}
+
 bool Made() {
     return g_context_316 != nullptr || g_context != nullptr;
 }

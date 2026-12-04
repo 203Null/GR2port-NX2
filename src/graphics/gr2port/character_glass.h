@@ -13,6 +13,10 @@ namespace Gr2Port::CharacterGlass {
 /// The draws stay off until they are ready.
 bool Start(const Device& device, vk::Format scene_format, vk::Format depth_format);
 
+/// Render thread, after the device is lost and before Start runs again on a new one: keeps the
+/// draws off until the new pipelines are built.
+void DeviceGone();
+
 /// Inside the forward rendering into the scene's colour and depth, after the sky: draws the
 /// packet's G_CH_Glass draws in the game's order. The packet is at address and at offset in
 /// buffer; data is its memory.

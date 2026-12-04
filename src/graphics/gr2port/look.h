@@ -42,6 +42,11 @@ using GlowDraws = std::function<void(vk::CommandBuffer cmd, vk::Extent2D extent)
 /// After Textures::Start: creates the pipelines and the meter. depth_format is the scene's.
 bool Start(const Device& device, Memory& memory, vk::Format depth_format);
 
+/// Render thread, after the device is lost and before Start runs again on a new one: drops the
+/// images and picture pipelines of the lost device unmade, for Resize to make new ones, and has the
+/// first frame clear the new meter and fill the new decode image.
+void DeviceGone();
+
 /// Render thread, between frames: whether the bloom and the antialiasing run, and how strongly
 /// the upscaled picture is sharpened, in percent.
 void Choose(bool bloom, bool antialiasing, u32 sharpening);

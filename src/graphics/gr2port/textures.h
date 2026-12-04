@@ -75,6 +75,11 @@ void SetExternal(u32 handle, vk::ImageView view);
 /// Render thread: creates the texture array, its sampler and the detile pipelines.
 bool Start(const Device& device, Memory& memory);
 
+/// Render thread, after the device is lost and before Start runs again on a new one: drops the
+/// images, buffers and samplers of the lost device unmade, once the worker is done with their
+/// staging memory, and queues every texture of the game for an upload from its data again.
+void DeviceGone();
+
 /// Render thread, before the frame's draws: records into cmd the conversions of new textures and
 /// the level changes streaming chose, and frees images once the frames that may sample them are
 /// done. Frames up to completed are done on the GPU. Never waits: a worker thread copies the

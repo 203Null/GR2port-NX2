@@ -20,6 +20,10 @@ namespace Gr2Port::Fog {
 /// shadow pass does not run and the sun lights every cell.
 bool Start(const Device& device, Memory& memory, vk::Format scene_format);
 
+/// Render thread, after the device is lost and before Start runs again on a new one: has the first
+/// frame clear the volumes Start makes and copy the game's noise into them again.
+void DeviceGone();
+
 /// Render thread, between frames: whether the sun's shadow pass runs.
 void Choose(bool sun_shadow);
 

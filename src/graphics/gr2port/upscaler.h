@@ -52,6 +52,10 @@ bool Start(const Device& device, Memory& memory, vk::Extent2D picture);
 /// With the GPU idle: frees the context and the images.
 void Stop();
 
+/// Render thread, after the device is lost and before Start runs again on a new one: frees the
+/// lost device's context and images as Stop does. DLSS and XeSS stay off from here on.
+void DeviceGone();
+
 /// Whether an upscaler replaces the game's antialiasing.
 bool Active();
 

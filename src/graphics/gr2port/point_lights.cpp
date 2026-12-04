@@ -42,6 +42,10 @@ bool Start(const Device& device, Memory& memory) {
     return g_pipeline.pipeline && g_grid.buffer;
 }
 
+void DeviceGone() {
+    g_grid_cleared = false;
+}
+
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, u64 address) {
     const auto& dl = g_device->dispatch;
     // Every cell's list is empty (~0) until the first build, for the passes that read the grid

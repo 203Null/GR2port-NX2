@@ -221,6 +221,9 @@ bool g_remake = false;
 // XeSS: whether the context is initialized for the sizes.
 bool g_xess_ready = false;
 
+// A device was lost in this run. DLSS and XeSS start once per run, on the first device only.
+bool g_device_gone = false;
+
 const char* Name(Settings::Upscaler upscaler) {
     switch (upscaler) {
     case Settings::Upscaler::Fsr3:
@@ -1313,6 +1316,14 @@ bool Start(const Device& device, Memory& memory, vk::Extent2D picture) {
     if (graphics.upscaler == Settings::Upscaler::Off) {
         return true;
     }
+    if (g_device_gone && (graphics.upscaler == Settings::Upscaler::Dlss ||
+                          graphics.upscaler == Settings::Upscaler::Xess)) {
+        LOG_WARNING(Render_Vulkan,
+                    "GR2port upscaler: {} does not start again after a lost device; the game's "
+                    "antialiasing runs",
+                    Name(graphics.upscaler));
+        return true;
+    }
     Gr2Fsr3::SetDispatcher(device.dispatch);
     Gr2Fsr3::SetPipelineCache(static_cast<VkPipelineCache>(device.pipeline_cache));
     const vk::PhysicalDeviceFeatures features = device.gpu.getFeatures(device.dispatch);
@@ -1436,6 +1447,11 @@ void Stop() {
     }
     Gr2Fsr3::XessDestroy();
     Sgsr2::Stop();
+}
+
+void DeviceGone() {
+    Stop();
+    g_device_gone = true;
 }
 
 bool Active() {

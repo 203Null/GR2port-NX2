@@ -461,6 +461,14 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format, vk::Fo
            g_depth_level_pipeline.pipeline && Metaballs::Start(device, memory, depth_format);
 }
 
+void DeviceGone() {
+    g_surfaces = {};
+    g_lines = {};
+    g_occlusion = {};
+    g_depth_levels = {};
+    g_depth_level_views = {};
+}
+
 void Choose(bool decals) {
     g_draw_decals = decals;
 }

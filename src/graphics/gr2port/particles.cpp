@@ -486,6 +486,8 @@ std::vector<u8> g_curve_texels;
 Buffer g_curve_staging;
 u64 g_curve_copied_frame = 0;
 u64 g_curves_copied = 0;
+// The curves copied into the atlas, in its layout, for a new device's atlas to start from.
+std::vector<u8> g_curve_atlas;
 Buffer g_alive_copy;
 u64 g_alive_frame = 0;
 u32 g_alive_pool = 0;
@@ -1040,6 +1042,7 @@ void CopyCurves(vk::CommandBuffer cmd) {
     }
     g_curve_copied_frame = g_frames;
     std::memcpy(g_curve_staging.mapped, texels.data(), texels.size());
+    g_curve_atlas.resize(CurveStagingBytes);
     std::vector<vk::BufferImageCopy> regions;
     for (const QueuedCurve& curve : curves) {
         for (u32 column = 0; column < curve.columns;) {
@@ -1056,6 +1059,14 @@ void CopyCurves(vk::CommandBuffer cmd) {
                     .imageOffset = {static_cast<s32>(x), static_cast<s32>(block * CurveRows), 0},
                     .imageExtent = {columns, CurveRows, 1},
                 });
+                for (u32 row = 0; row < CurveRows; row++) {
+                    std::memcpy(g_curve_atlas.data() +
+                                    ((u64{block} * CurveRows + row) * CurveExtent.width + x) *
+                                        CurveTexelBytes,
+                                texels.data() + curve.offset +
+                                    (u64{row} * curve.columns + column) * CurveTexelBytes,
+                                columns * CurveTexelBytes);
+                }
             }
             column += columns;
         }
@@ -1827,6 +1838,27 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format, vk::Fo
     return true;
 }
 
+void DeviceGone() {
+    g_ready.store(false, std::memory_order_relaxed);
+    g_background = {};
+    g_depth_copy = {};
+    g_half_color = {};
+    g_half_depth = {};
+    g_half_depth_copy = {};
+    g_color_copy = {};
+    g_color_copy_size = {};
+    g_color_dispatch = {};
+    g_collision = {};
+    g_collision_size = {};
+    g_compactions = {};
+    g_pool_ready = false;
+    g_curves_ready = false;
+    g_noise_copied = false;
+    g_generation = 0;
+    g_copied_frame = 0;
+    g_alive_frame = 0;
+}
+
 bool Resize(vk::ImageView depth, vk::ImageView albedo, vk::Extent2D extent) {
     g_memory->Destroy(g_background);
     g_background = g_memory->CreateImage(g_scene_format, extent,
@@ -1985,7 +2017,8 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
         ClearCollision(cmd);
     }
     if (!g_curves_ready) {
-        // The first frame leaves the curve atlas in its only layout.
+        // The first frame leaves the curve atlas in its only layout, holding the curves a lost
+        // device's atlas held.
         g_curves_ready = true;
         const vk::ImageMemoryBarrier2 layout{
             .dstStageMask = vk::PipelineStageFlagBits2::eAllCommands,
@@ -1996,10 +2029,21 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
             .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
         };
         cmd.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &layout}, dl);
-        cmd.clearColorImage(g_curves.image, vk::ImageLayout::eGeneral,
-                            vk::ClearColorValue{.float32 = std::array<float, 4>{}},
-                            vk::ImageSubresourceRange{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
-                            dl);
+        if (g_curve_atlas.empty()) {
+            cmd.clearColorImage(
+                g_curves.image, vk::ImageLayout::eGeneral,
+                vk::ClearColorValue{.float32 = std::array<float, 4>{}},
+                vk::ImageSubresourceRange{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1}, dl);
+        } else {
+            g_curve_copied_frame = g_frames;
+            std::memcpy(g_curve_staging.mapped, g_curve_atlas.data(), g_curve_atlas.size());
+            const vk::BufferImageCopy region{
+                .imageSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
+                .imageExtent = {CurveExtent.width, CurveExtent.height, 1},
+            };
+            cmd.copyBufferToImage(g_curve_staging.buffer, g_curves.image,
+                                  vk::ImageLayout::eGeneral, region, dl);
+        }
         FullBarrier(cmd);
     }
     if (!g_pool_ready) {

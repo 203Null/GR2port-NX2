@@ -203,6 +203,10 @@ bool Start(const Device& device, vk::Format scene_format, vk::Format depth_forma
     return true;
 }
 
+void DeviceGone() {
+    g_ready.store(false, std::memory_order_relaxed);
+}
+
 void RecordDepth(vk::CommandBuffer cmd, const Scene::Header& header, u64 address, vk::Buffer buffer,
                  u64 offset, vk::Extent2D extent) {
     const std::array sets{Textures::Set()};

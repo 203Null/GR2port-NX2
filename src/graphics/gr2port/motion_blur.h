@@ -17,6 +17,10 @@ namespace Gr2Port::MotionBlur {
 /// two.
 bool Start(const Device& device, Memory& memory, vk::Format scene_format);
 
+/// Render thread, after the device is lost and before Start runs again on a new one: drops the
+/// images unmade, as they vanish with the device.
+void DeviceGone();
+
 /// Render thread, between frames: whether the blur is motion blur Low's. With an upscaler on, it
 /// always is.
 void Choose(bool low);

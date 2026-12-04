@@ -24,6 +24,11 @@ inline constexpr vk::Format GainFormat = vk::Format::eR16G16B16A16Sfloat;
 /// After Textures::Start: creates the samplers.
 bool Start(const Device& device, Memory& memory);
 
+/// Render thread, after the device is lost and before Start runs again on a new one: drops the
+/// targets, the gain images, the picture's copy and the pipelines of the lost device unmade.
+/// Prepare and the frames' draws make them again and give their texture handles the new views.
+void DeviceGone();
+
 /// After Start: whether the screen drawing keeps its 16:9 shape in the middle of the screen, as the
 /// chosen aspect asks and the device allows. Otherwise a screen that is not 16:9 stretches it.
 bool FitsScreen();

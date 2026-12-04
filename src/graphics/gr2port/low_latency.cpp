@@ -39,7 +39,8 @@ constexpr std::chrono::milliseconds LongestWait{100};
 const Device* g_device = nullptr;
 std::atomic<Setting> g_mode{Setting::Off};
 
-// Reflex's sleep and markers name the swapchain, which the render thread replaces.
+// Reflex's sleep and markers name the swapchain, which the render thread replaces, and the calls
+// to the driver take the device, which the render thread replaces after a loss.
 std::shared_mutex g_swapchain_mutex;
 vk::SwapchainKHR g_swapchain;
 vk::Semaphore g_sleep;
@@ -110,18 +111,15 @@ void Marker(vk::LatencyMarkerNV marker, u64 frame) {
 
 // Reflex's sleep: the driver signals the semaphore when the frame should start.
 void ReflexSleep() {
-    u64 value = 0;
-    {
-        std::shared_lock lock{g_swapchain_mutex};
-        if (!g_swapchain) {
-            return;
-        }
-        value = ++g_sleep_value;
-        const vk::Result slept = g_device->device.latencySleepNV(
-            g_swapchain, {.signalSemaphore = g_sleep, .value = value}, g_device->dispatch);
-        if (slept != vk::Result::eSuccess) {
-            return;
-        }
+    std::shared_lock lock{g_swapchain_mutex};
+    if (!g_swapchain) {
+        return;
+    }
+    const u64 value = ++g_sleep_value;
+    const vk::Result slept = g_device->device.latencySleepNV(
+        g_swapchain, {.signalSemaphore = g_sleep, .value = value}, g_device->dispatch);
+    if (slept != vk::Result::eSuccess) {
+        return;
     }
     const vk::SemaphoreWaitInfo wait{
         .semaphoreCount = 1,
@@ -134,6 +132,10 @@ void ReflexSleep() {
 }
 
 void AntiLag(vk::AntiLagStageAMD stage, u64 frame) {
+    std::shared_lock lock{g_swapchain_mutex};
+    if (g_mode.load(std::memory_order_relaxed) != Setting::AntiLag2) {
+        return;
+    }
     const vk::AntiLagPresentationInfoAMD presentation{.stage = stage, .frameIndex = frame};
     g_device->device.antiLagUpdateAMD(
         {.mode = vk::AntiLagModeAMD::eOn, .maxFPS = 0, .pPresentationInfo = &presentation},
@@ -213,6 +215,13 @@ void Start(const Device& device) {
     if (result == vk::Result::eSuccess) {
         g_sleep = semaphore;
     }
+}
+
+void DeviceGone() {
+    std::unique_lock lock{g_swapchain_mutex};
+    g_mode = Setting::Off;
+    g_swapchain = nullptr;
+    g_sleep = nullptr;
 }
 
 bool Has(Setting mode) {

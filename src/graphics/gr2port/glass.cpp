@@ -205,6 +205,10 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format, vk::Fo
     return g_refracting.pipeline && g_blending[0].pipeline && g_blending[1].pipeline;
 }
 
+void DeviceGone() {
+    g_behind = {};
+}
+
 void Choose(bool refraction) {
     g_refraction = refraction;
 }

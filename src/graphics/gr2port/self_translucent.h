@@ -20,6 +20,10 @@ inline constexpr vk::Format DepthFormat = vk::Format::eD32SfloatS8Uint;
 /// Creates the set and the pipeline.
 bool Start(const Device& device, Memory& memory);
 
+/// Render thread, after the device is lost and before Start runs again on a new one: drops the
+/// targets unmade, as they vanish with the device.
+void DeviceGone();
+
 /// With the GPU idle: makes the targets at extent.
 bool Resize(vk::Extent2D extent);
 

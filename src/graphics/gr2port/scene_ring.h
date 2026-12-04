@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <array>
 #include <chrono>
 #include <vector>
 
@@ -93,6 +94,14 @@ bool Take(u64 seen, Packet& packet);
 
 /// Render thread: the GPU no longer reads slot.
 void Release(u32 slot);
+
+/// Render thread, after the device is lost: holds every slot, once the draw thread has published
+/// the packet it writes, and drops their packets. Until Resume the draw thread writes no packet
+/// and its frames are skipped.
+void Hold();
+
+/// Render thread, after Hold: gives the slots memory, free for the draw thread's next frames.
+void Resume(const std::array<Memory, Slots>& memories);
 
 /// Render thread: the free slot with the least room of those with less than the frames want, or
 /// Slots. room is the room it wants: in each count the more of its own and the frames'.

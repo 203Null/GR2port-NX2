@@ -483,6 +483,14 @@ bool Start(const Device& device, Memory& memory) {
     return true;
 }
 
+void DeviceGone() {
+    g_pipeline = {};
+    g_resident.clear();
+    g_retired.clear();
+    g_free_handles.clear();
+    g_slots = {};
+}
+
 bool Resize(vk::Format window_format, float hdr_white) {
     DestroyPipeline(*g_device, g_pipeline);
     g_hdr_white = hdr_white;

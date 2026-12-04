@@ -34,6 +34,10 @@ inline bool Budgeted(const Device& device) {
 /// a budget, what measures it for frames_in_flight frame slots.
 bool Start(const Device& device, Memory& memory, u32 frames_in_flight);
 
+/// Render thread, after the device is lost and before Start runs again on a new one: drops the
+/// maps of the lost device unmade, for Start to make new ones.
+void DeviceGone();
+
 /// Render thread, with the GPU idle: takes a shadow quality. Its casters draw unless it is Off,
 /// into maps of its sizes, made again when they differ. False when the maps have no memory; the
 /// cascades then stay as they were.

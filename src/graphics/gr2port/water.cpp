@@ -124,6 +124,11 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format, vk::Fo
     return true;
 }
 
+void DeviceGone() {
+    g_ready.store(false, std::memory_order_relaxed);
+    g_depth_copy = {};
+}
+
 bool Resize(vk::Extent2D extent, vk::ImageView background) {
     g_memory->Destroy(g_depth_copy);
     g_depth_copy = g_memory->CreateImage(g_depth_format, extent,

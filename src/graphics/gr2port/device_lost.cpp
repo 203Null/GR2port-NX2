@@ -101,7 +101,7 @@ struct Field {
 };
 
 std::atomic<u64> g_frame{0};
-bool g_reported = false;
+std::atomic<bool> g_lost{false};
 bool g_armed = false;
 std::string g_reason;
 // GR2PORT_CHECK_ADDRESSES in the environment checks every frame's addresses as it is recorded.
@@ -814,10 +814,9 @@ void ReportStall() {
 }
 
 void Check(const Device& device, vk::Result result, std::string_view call) {
-    if (result != vk::Result::eErrorDeviceLost || g_reported) {
+    if (result != vk::Result::eErrorDeviceLost || g_lost.exchange(true)) {
         return;
     }
-    g_reported = true;
     const u64 frame = g_frame.load(std::memory_order_relaxed);
     LOG_ERROR(Render_Vulkan, "{}", LossLine);
     const double since =
@@ -839,6 +838,22 @@ void Check(const Device& device, vk::Result result, std::string_view call) {
     Common::Log::Flush();
     ReportPackets(frame);
     Common::Log::Flush();
+}
+
+bool Lost() {
+    return g_lost.load();
+}
+
+void DeviceGone() {
+    g_crumbs = {};
+    const std::scoped_lock lock{g_buffers_mutex};
+    g_buffers.clear();
+    g_freed_count = 0;
+    g_ranges_stale = true;
+    for (FrameNote& note : g_frames) {
+        note.packet = nullptr;
+    }
+    g_lost = false;
 }
 
 } // namespace Gr2Port::DeviceLost

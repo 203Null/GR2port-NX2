@@ -350,6 +350,12 @@ bool Start(const Device& device, Memory& memory, u32 frames_in_flight) {
     return true;
 }
 
+void DeviceGone() {
+    g_maps = {};
+    g_last_map = {};
+    g_layers = {};
+}
+
 void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,
             vk::Buffer buffer, u64 offset, vk::QueryPool timestamps, u32 first_query, u32 slot,
             u32 scene_slot) {

@@ -46,6 +46,11 @@ bool WarpBack();
 /// Render thread, after Textures::Start.
 bool Start(const Device& device, Memory& memory);
 
+/// Render thread, after the device is lost and before Start runs again on a new one: drops the
+/// pipeline, images and buffers of the lost device unmade, with the texture handles Start hands
+/// out again. Update then uploads the textures from their pixels and gives them their handles.
+void DeviceGone();
+
 /// Render thread: the pipeline for the window's format. hdr_white is 0 for an SDR window, else the
 /// HDR window's paper white in units of 10000 nits.
 bool Resize(vk::Format window_format, float hdr_white);

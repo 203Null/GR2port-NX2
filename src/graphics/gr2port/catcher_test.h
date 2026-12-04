@@ -18,7 +18,7 @@ class Memory;
 // catcher reads the variable only when it is on.
 namespace Gr2Port::Catcher::Test {
 
-/// Render thread, once.
+/// Render thread, on each new device. The fault comes once a run.
 void Start(Memory& memory);
 
 /// The game's draw thread, as each of its frames begins.

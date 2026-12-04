@@ -314,6 +314,10 @@ bool Start(const Device& device, vk::Format scene_format, vk::Format depth_forma
     return true;
 }
 
+void DeviceGone() {
+    g_ready.store(false, std::memory_order_relaxed);
+}
+
 void Resize(vk::ImageView depth, vk::ImageView background) {
     const vk::DescriptorImageInfo depth_info{
         .imageView = depth,

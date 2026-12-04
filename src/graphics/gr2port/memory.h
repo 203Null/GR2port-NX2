@@ -4,9 +4,11 @@
 #pragma once
 
 #include <atomic>
+#include <mutex>
 #include <source_location>
 #include <span>
 #include <string>
+#include <unordered_map>
 
 #include "graphics/gr2port/device.h"
 
@@ -100,7 +102,19 @@ public:
                         vk::ComponentMapping mapping, bool cube = false, bool dedicated = false);
     void Destroy(Image& image);
 
+    /// After the device is lost, with no buffer or image being made: destroys every buffer and
+    /// image made here and not destroyed, with its view, and then the allocator. The driver keeps
+    /// what each holds when its device is destroyed with it alive.
+    void DestroyAll();
+
 private:
+    struct Live {
+        vk::Buffer buffer;
+        vk::Image image;
+        vk::ImageView view;
+    };
+    /// Notes a buffer or image made, by its allocation, for DestroyAll.
+    void Track(VmaAllocation allocation, const Live& made);
     /// The memory types an allocation of bytes may take, or 0 for any: an integrated GPU's
     /// heaps beside its largest are left out while their budgets lack the room.
     u32 TypesWithRoom(u64 bytes);
@@ -123,6 +137,9 @@ private:
     u64 reserved = 0;
     bool logged_full = false;
     std::atomic<bool> logged_failure = false;
+    /// The buffers and images made and not destroyed.
+    std::mutex live_mutex;
+    std::unordered_map<VmaAllocation, Live> live;
 };
 
 } // namespace Gr2Port

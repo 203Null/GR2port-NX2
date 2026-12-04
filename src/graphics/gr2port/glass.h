@@ -23,6 +23,10 @@ namespace Gr2Port::Glass {
 /// without, and takes the setting's choice.
 bool Start(const Device& device, Memory& memory, vk::Format scene_format, vk::Format depth_format);
 
+/// Render thread, after the device is lost and before Start runs again on a new one: drops the
+/// scene's copy of the lost device unmade, for Resize to make a new one.
+void DeviceGone();
+
 /// Render thread, between frames: whether the panes refract the scene's copy.
 void Choose(bool refraction);
 

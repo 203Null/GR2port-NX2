@@ -843,6 +843,31 @@ bool Start(const Device& device, Memory& memory) {
     return true;
 }
 
+void DeviceGone() {
+    for (Resident& resident : g_resident) {
+        resident = {};
+    }
+    g_staging.clear();
+    g_evictions.clear();
+    g_free_indices.clear();
+    g_stats = {};
+    std::scoped_lock lock{g_mutex};
+    for (const Retiring& r : g_retiring) {
+        g_free.push_back(r.handle);
+    }
+    g_retiring.clear();
+    // Every shape of the game is copied again from its data.
+    g_pending.clear();
+    for (u32 handle = 0; handle < g_unused; handle++) {
+        Mesh& mesh = g_meshes[handle];
+        mesh.ready.store(false, std::memory_order_relaxed);
+        mesh.eviction.store(Kept, std::memory_order_relaxed);
+        if (mesh.shape.load(std::memory_order_relaxed) != 0) {
+            g_pending.push_back(handle);
+        }
+    }
+}
+
 // A static mesh's simpler copy for the far shadow cascade (Mesh::shadow_chunks): each vertex
 // takes the place of the first vertex in its cell of a grid of ShadowCell, and the triangles with
 // two corners in one cell drop out. None for a mesh it would not shorten by an eighth, or with an

@@ -2077,9 +2077,46 @@ bool Start(const Device& device, Memory& memory) {
         .pImageInfo = white.data(),
     };
     device.device.updateDescriptorSets(write, {}, device.dispatch);
-    g_worker = new Worker;
-    std::thread{Work}.detach();
+    if (g_worker == nullptr) {
+        g_worker = new Worker;
+        std::thread{Work}.detach();
+    }
     return true;
+}
+
+void DeviceGone() {
+    // The worker copies into the staging mappings of the uploads' jobs until it marks them.
+    for (const Upload& upload : g_uploads) {
+        while (upload.job->state.load(std::memory_order_acquire) == Queued) {
+            std::this_thread::yield();
+        }
+    }
+    g_uploads.clear();
+    g_staging.clear();
+    g_replaced.clear();
+    g_sampler = vk::Sampler{};
+    g_clamp_sampler = vk::Sampler{};
+    g_white_cleared = false;
+    g_resident.fill({});
+    g_residency.fill({});
+    g_refreshed.fill(0);
+    g_movie_handles.fill(0);
+    g_in_flight = 0;
+    g_allocated = 0;
+    g_stats = {};
+    std::scoped_lock lock{g_mutex};
+    for (const Retiring& r : g_retiring) {
+        g_free.push_back(r.handle);
+    }
+    g_retiring.clear();
+    // Every texture of the game is uploaded again from its data.
+    g_pending.clear();
+    for (u32 handle = 1; handle < g_unused; handle++) {
+        g_sampled[handle].ready.store(false, std::memory_order_relaxed);
+        if (g_sampled[handle].object.load(std::memory_order_relaxed) != 0) {
+            g_pending.push_back(handle);
+        }
+    }
 }
 
 void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {

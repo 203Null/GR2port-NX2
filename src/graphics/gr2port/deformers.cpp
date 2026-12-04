@@ -314,6 +314,25 @@ bool Start(const Device& device, Memory& memory) {
            g_soft_body_write.pipeline && g_arena.buffer && g_grid.buffer;
 }
 
+void DeviceGone() {
+    {
+        std::scoped_lock lock{g_mutex};
+        g_free.clear();
+        g_unused = 0;
+        g_pending.clear();
+        g_free_ranges.clear();
+        for (Instance& instance : g_instances) {
+            instance.object.store(0, std::memory_order_release);
+        }
+    }
+    g_blended_address.store(0, std::memory_order_release);
+    g_old_blended.clear();
+    g_blended_named = 0;
+    g_live.clear();
+    g_retiring.clear();
+    g_stats = {};
+}
+
 void Update(vk::CommandBuffer cmd, u64 frame, u64 completed, u64 game_frame) {
     const auto& dl = g_device->dispatch;
     Retire(frame, completed, game_frame);

@@ -92,8 +92,12 @@ struct Progress {
 const char* Name(Pass pass);
 
 /// Creates the query pool for slots frame slots and, with --debug-files, opens the file of every
-/// frame's times.
+/// frame's times, once per run.
 void Start(const Device& device, u32 slots);
+
+/// Render thread, after the device is lost and before Start runs again on a new one: drops the
+/// lost device's query pool and the frames whose times it held.
+void DeviceGone();
 
 /// Any thread, without waiting for the GPU: its progress with the frame in slot.
 Progress Poll(u32 slot);
