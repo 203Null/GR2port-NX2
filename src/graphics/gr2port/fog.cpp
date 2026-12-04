@@ -560,7 +560,7 @@ void RecordVolumes(vk::CommandBuffer cmd, const Scene::Header& header, u64 addre
     cmd.pushConstants(g_cells_pipeline.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(cells),
                       &cells, dl);
     cmd.dispatch(Groups(g_cells_extent.width, GroupSize), Groups(g_cells_extent.height, GroupSize),
-                 g_cells_extent.depth, dl);
+                 Groups(g_cells_extent.depth, GroupSize), dl);
     PassTimes::Mark(cmd, PassTimes::Pass::FogDensity);
     if (g_sun_shadow && (header.fog & Scene::FogShadow) != 0) {
         g_shadows ^= 1;
