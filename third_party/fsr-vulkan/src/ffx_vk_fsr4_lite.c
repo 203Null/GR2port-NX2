@@ -447,11 +447,13 @@ static VkResult queryRequiredFeatures(FfxFsr4VkContext* c)
     c->computeDerivativesSupported = hasDerivatives &&
         derivatives.computeDerivativeGroupLinear;
 
-    /* Every pass asks for 32-wide subgroups where the device allows it, and otherwise runs at the
-     * device's width with the same results: the only subgroup operations are the pre-pass's quad
-     * swaps, whose quads are four consecutive invocations at any width. */
+    /* Every pass asks for 32-wide subgroups where the device runs none narrower, and otherwise
+     * runs at the device's width with the same results: the only subgroup operations are the
+     * pre-pass's quad swaps, whose quads are four consecutive invocations at any width. A device
+     * that also runs 8 or 16 wide splits its registers across 32 lanes at 32: on Intel UHD (Gen11)
+     * the model passes then spill, run 3 to 6 times longer and take minutes to compile. */
     c->subgroup32Supported = features13.subgroupSizeControl &&
-        properties13.minSubgroupSize <= 32u && properties13.maxSubgroupSize >= 32u &&
+        properties13.minSubgroupSize == 32u &&
         (properties13.requiredSubgroupSizeStages & VK_SHADER_STAGE_COMPUTE_BIT) != 0;
     if (!c->fp16Supported || !c->dotProductSupported || !c->computeDerivativesSupported ||
         !features2.features.shaderStorageImageExtendedFormats ||
