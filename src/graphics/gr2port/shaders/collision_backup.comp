@@ -6,7 +6,7 @@
 #version 460
 #extension GL_EXT_buffer_reference : require
 
-layout(local_size_x = 10, local_size_y = 10) in;
+layout(local_size_x = 32, local_size_y = 32) in;
 
 layout(set = 0, binding = 0) uniform texture2D input_texture;
 layout(set = 0, binding = 1) uniform sampler input_sampler;
@@ -21,7 +21,7 @@ layout(push_constant) uniform Push {
 };
 
 void main() {
-    const uvec2 pixel = gl_WorkGroupID.xy * 10u + gl_LocalInvocationID.xy;
+    const uvec2 pixel = gl_GlobalInvocationID.xy;
     const vec4 size = constants.size;
     const ivec2 limit = ivec2(size.xy);
     if (int(pixel.y) >= limit.y || int(pixel.x) >= limit.x) {

@@ -2263,8 +2263,9 @@ void RecordCollision(vk::CommandBuffer cmd, const Image& depth) {
                   vk::AccessFlagBits2::eShaderSampledRead);
     // The last frame's move program read the copy.
     FullBarrier(cmd);
-    // The game's program runs groups of 10 by 10 pixels.
-    constexpr u32 GroupPixels = 10;
+    // The game's program runs groups of 10 by 10 pixels. Larger groups copy the same pixels in
+    // less time: a group has a cost of its own.
+    constexpr u32 GroupPixels = 32;
     const u64 size = g_collision_size.address;
     cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_collision_backup.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_collision_backup.layout, 0,
