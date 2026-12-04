@@ -37,11 +37,28 @@ layout(push_constant) uniform Constants {
     Address merged;
 };
 
+// A lane writes two indices a turn. A draw whose indices start a word reads each pair in one word.
 void main() {
     const MergedDraw draw = MergedDrawList(draws).draws[gl_WorkGroupID.x];
-    for (uint i = gl_LocalInvocationID.x; i < draw.index_count; i += gl_WorkGroupSize.x) {
-        const uint at = draw.first_index + i;
-        const uint index = MeshIndices(mesh_indices).words[at >> 1] >> ((at & 1u) * 16u) & 0xffffu;
-        MergedIndices(merged).indices[draw.merged + i] = draw.record << 16 | index;
+    const uint record = draw.record << 16;
+    const uint first_word = draw.first_index >> 1;
+    const bool aligned = (draw.first_index & 1u) == 0u;
+    for (uint i = 2u * gl_LocalInvocationID.x; i < draw.index_count; i += 2u * gl_WorkGroupSize.x) {
+        const uint word = MeshIndices(mesh_indices).words[first_word + (i >> 1)];
+        uint low;
+        uint high;
+        if (aligned) {
+            low = word & 0xffffu;
+            high = word >> 16;
+        } else {
+            low = word >> 16;
+            high = i + 1u < draw.index_count
+                       ? MeshIndices(mesh_indices).words[first_word + (i >> 1) + 1u] & 0xffffu
+                       : 0u;
+        }
+        MergedIndices(merged).indices[draw.merged + i] = record | low;
+        if (i + 1u < draw.index_count) {
+            MergedIndices(merged).indices[draw.merged + i + 1u] = record | high;
+        }
     }
 }
