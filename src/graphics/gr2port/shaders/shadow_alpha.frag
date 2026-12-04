@@ -15,7 +15,8 @@ layout(location = 3) flat in float fade;
 // The game's caster program: the fragments its screen door shuts while a prop fades let the light
 // through, and so do texels with less alpha than the caster's reference.
 void main() {
-    if (ScreenDoorShut(fade) || Sample(texture_index, texcoord).a < alpha_reference) {
+    const float alpha = Sample(texture_index, texcoord).a;
+    if (ScreenDoorShut(fade) || alpha < alpha_reference) {
         discard;
     }
 }

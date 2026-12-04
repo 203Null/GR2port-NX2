@@ -25,44 +25,44 @@ layout(location = 2) out vec4 color2;
 void main() {
     ParticleDraw draw = Draw();
     // The pixel stays where its alpha reaches the game's dither noise.
-    if (!(DitherNoise(GamePosition(draw), 1.0 - gl_FragCoord.z) > attr4.z)) {
-        ParticleMaterial material = Material();
-        // Back faces turn the normal by its sign bits.
-        const uvec3 turn = uvec3(gl_FrontFacing ? 0u : 0x80000000u);
-        const vec3 normal = Normalized(uintBitsToFloat(floatBitsToUint(attr3.xyz) ^ turn));
-        const vec2 place = ParallaxPlace(material, NormalPlace(material, attr1.xy),
-                                         material.pixel_constants[Parallax] * attr1.zw, normal.z);
-        const vec2 mesh_place = MeshPlaceAt(material, place);
-        const vec4 color =
-            SampleMap(material, ColorMap, MapPlace(material, ColorTransform, mesh_place));
-        if (!(material.pixel_constants[PunchThrough] > color.a)) {
-            const vec4 mask =
-                SampleMap(material, MaskMap, MapPlace(material, MaskTransform, mesh_place));
-            const vec3 map_normal =
-                2.0 * SampleNormalMap(material, vec2(LowBitCleared(place.x), place.y)).xyz +
-                -1.0;
-            const vec2 packed_normal = PackNormal(FrameNormal(map_normal, attr0, normal));
-            const float red = HalfOverlay(material.pixel_constants[ColorScale] * color.r, attr2.x,
-                                          attr3.w);
-            const float green =
-                FusedHalfOverlay(material.pixel_constants[ColorScale + 1u], attr2.y * color.g,
-                                 attr4.x);
-            const float blue =
-                FusedHalfOverlay(material.pixel_constants[ColorScale + 2u], attr2.z * color.b,
-                                 attr4.y);
-            const vec4 values = vec4(material.pixel_constants[Values],
-                                     material.pixel_constants[Values + 1u],
-                                     material.pixel_constants[Values + 2u],
-                                     material.pixel_constants[Values + 3u]) *
-                                mask;
-
-            color0 = vec4(unpackHalf2x16(packHalf2x16(vec2(red, green))),
-                          unpackHalf2x16(packHalf2x16(vec2(blue, 1.0))));
-            color1 = vec4(unpackHalf2x16(packHalf2x16(packed_normal)), 0.0, 0.0);
-            color2 = vec4(unpackHalf2x16(packHalf2x16(values.xy)),
-                          unpackHalf2x16(packHalf2x16(values.zw)));
-            return;
-        }
+    if (DitherNoise(GamePosition(draw), 1.0 - gl_FragCoord.z) > attr4.z) {
+        discard;
     }
-    discard;
+    ParticleMaterial material = Material();
+    // Back faces turn the normal by its sign bits.
+    const uvec3 turn = uvec3(gl_FrontFacing ? 0u : 0x80000000u);
+    const vec3 normal = Normalized(uintBitsToFloat(floatBitsToUint(attr3.xyz) ^ turn));
+    const vec2 place = ParallaxPlace(material, NormalPlace(material, attr1.xy),
+                                     material.pixel_constants[Parallax] * attr1.zw, normal.z);
+    const vec2 mesh_place = MeshPlaceAt(material, place);
+    const vec4 color =
+        SampleMap(material, ColorMap, MapPlace(material, ColorTransform, mesh_place));
+    if (material.pixel_constants[PunchThrough] > color.a) {
+        discard;
+    }
+    const vec4 mask =
+        SampleMap(material, MaskMap, MapPlace(material, MaskTransform, mesh_place));
+    const vec3 map_normal =
+        2.0 * SampleNormalMap(material, vec2(LowBitCleared(place.x), place.y)).xyz +
+        -1.0;
+    const vec2 packed_normal = PackNormal(FrameNormal(map_normal, attr0, normal));
+    const float red = HalfOverlay(material.pixel_constants[ColorScale] * color.r, attr2.x,
+                                  attr3.w);
+    const float green =
+        FusedHalfOverlay(material.pixel_constants[ColorScale + 1u], attr2.y * color.g,
+                         attr4.x);
+    const float blue =
+        FusedHalfOverlay(material.pixel_constants[ColorScale + 2u], attr2.z * color.b,
+                         attr4.y);
+    const vec4 values = vec4(material.pixel_constants[Values],
+                             material.pixel_constants[Values + 1u],
+                             material.pixel_constants[Values + 2u],
+                             material.pixel_constants[Values + 3u]) *
+                        mask;
+
+    color0 = vec4(unpackHalf2x16(packHalf2x16(vec2(red, green))),
+                  unpackHalf2x16(packHalf2x16(vec2(blue, 1.0))));
+    color1 = vec4(unpackHalf2x16(packHalf2x16(packed_normal)), 0.0, 0.0);
+    color2 = vec4(unpackHalf2x16(packHalf2x16(values.xy)),
+                  unpackHalf2x16(packHalf2x16(values.zw)));
 }

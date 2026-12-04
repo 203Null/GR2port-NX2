@@ -200,12 +200,14 @@ void WriteRooms(uint index, uint color_handle, vec3 color_scale, vec3 n) {
     const vec4 plane = table.rooms[index].plane;
     const uint plane_map = table.rooms[index].plane_map;
     const float to_plane = -plane.z / dot(ray, model_normal);
+    const vec3 hit = position + to_plane * ray;
+    const float across = abs(model_normal.x) < abs(model_normal.y) ? hit.x : hit.z;
+    const vec2 plane_uv = vec2(plane.x + plane.w * across, plane.y - plane.w * hit.y) +
+                          0.1 * distortion * tangent_normal.xy;
+    // The sheet is sampled outside the plane's test, which changes from pixel to pixel: a sample's
+    // derivatives must not read the coordinates of a quad's pixels that skip it.
+    const vec4 sheet = Sample(plane_map, plane_uv);
     if (plane_map != 0u && lattice.w * leave > to_plane) {
-        const vec3 hit = position + to_plane * ray;
-        const float across = abs(model_normal.x) < abs(model_normal.y) ? hit.x : hit.z;
-        const vec2 plane_uv = vec2(plane.x + plane.w * across, plane.y - plane.w * hit.y) +
-                              0.1 * distortion * tangent_normal.xy;
-        const vec4 sheet = Sample(plane_map, plane_uv);
         room = vec4(mix(room.rgb, sheet.rgb, sheet.a), room.a * (1.0 - sheet.a));
     }
     const vec4 color = Sample(color_handle, uv);

@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // The noise of the game's dithered alpha, from 0 to 1: a hash of the pixel's place and depth. The
-// game's programs discard a pixel whose alpha is below its noise.
+// game's programs discard a pixel whose alpha is below its noise. Each program discards before it
+// samples: in a branch that differs within a 2x2 quad, Intel's derivatives read the stale
+// coordinates of the quad's dropped pixels.
 float DitherNoise(vec2 position, float depth) {
     float seed = uintBitsToFloat(0x3d9df94au) * position.x;
     seed = position.y * uintBitsToFloat(0x3c118d6bu) + seed;

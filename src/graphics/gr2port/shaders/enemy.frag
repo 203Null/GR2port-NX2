@@ -39,29 +39,29 @@ void main() {
     const vec2 texcoord2 = attr6.zw;
     const vec2 texcoord3 = attr7.xy;
     // The pixel stays where u_f2PunchThrough.y reaches the game's dither noise.
-    if (!(body.constants[PunchThrough + 1u] <
-          DitherNoise(gl_FragCoord.xy, body.constants[PunchThrough]))) {
-        const vec2 distortion = Distortion(body, distortion_handle, texcoord3);
-        const InnerLayer inner = Inner(body, inner_handle, Normalized(attr1.xyz), attr5.yzw,
-                                       attr2, attr1.w, distortion, texcoord0);
-        const vec4 normal_map = textureLod(
-            sampler2D(textures[nonuniformEXT(normal_handle & TextureSlotMask)], texture_sampler),
-            Pair(body, NormalUVRepeat) * texcoord0 + Pair(body, NormalUVOffset), 0.0);
-        const vec3 surface = Normalized(
-            ViewSurface(body.constants[ColorScaleNormal], normal_map.rgb, attr0, attr3.xyz));
-        vec3 color = SurfaceColor(body, Normalized(vec3(attr4.zw, attr5.x)), surface.z);
-        if ((floatBitsToUint(body.constants[Flags]) & FlagLit) != 0u) {
-            color = LitColor(body, color, surface, vec3(attr3.w, attr4.xy));
-        }
-        const AddLayer added = Added(body, add_handle, add2_handle, inner.alpha, distortion,
-                                     texcoord2, texcoord3);
-        // The pixel stays where its alpha reaches u_fAlphaRef.
-        if (!(body.constants[AlphaRef] > added.alpha)) {
-            color = FinalColor(body, color, added, inner, normal_map.a);
-            color0 = vec4(unpackHalf2x16(packHalf2x16(color.rg)),
-                          unpackHalf2x16(packHalf2x16(vec2(color.b, 1.0))));
-            return;
-        }
+    if (body.constants[PunchThrough + 1u] <
+        DitherNoise(gl_FragCoord.xy, body.constants[PunchThrough])) {
+        discard;
     }
-    discard;
+    const vec2 distortion = Distortion(body, distortion_handle, texcoord3);
+    const InnerLayer inner = Inner(body, inner_handle, Normalized(attr1.xyz), attr5.yzw,
+                                   attr2, attr1.w, distortion, texcoord0);
+    const vec4 normal_map = textureLod(
+        sampler2D(textures[nonuniformEXT(normal_handle & TextureSlotMask)], texture_sampler),
+        Pair(body, NormalUVRepeat) * texcoord0 + Pair(body, NormalUVOffset), 0.0);
+    const vec3 surface = Normalized(
+        ViewSurface(body.constants[ColorScaleNormal], normal_map.rgb, attr0, attr3.xyz));
+    vec3 color = SurfaceColor(body, Normalized(vec3(attr4.zw, attr5.x)), surface.z);
+    if ((floatBitsToUint(body.constants[Flags]) & FlagLit) != 0u) {
+        color = LitColor(body, color, surface, vec3(attr3.w, attr4.xy));
+    }
+    const AddLayer added = Added(body, add_handle, add2_handle, inner.alpha, distortion,
+                                 texcoord2, texcoord3);
+    // The pixel stays where its alpha reaches u_fAlphaRef.
+    if (body.constants[AlphaRef] > added.alpha) {
+        discard;
+    }
+    color = FinalColor(body, color, added, inner, normal_map.a);
+    color0 = vec4(unpackHalf2x16(packHalf2x16(color.rg)),
+                  unpackHalf2x16(packHalf2x16(vec2(color.b, 1.0))));
 }
