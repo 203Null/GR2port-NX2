@@ -24,6 +24,10 @@ layout(location = 2) out vec4 texcoord;
 layout(location = 3) out vec4 vertex_color;
 layout(location = 4) out vec3 gradation;
 layout(location = 5) flat out uint draw_index;
+// The draw's material, its flags and its texture, and its colour scale: what the pixel program
+// would otherwise wait for its record to load before it reads the material.
+layout(location = 6) flat out uvec4 draw_words;
+layout(location = 7) flat out vec4 draw_color_scale;
 
 // The closest the eye counts as to a surface's plane in the parallax direction, in metres: the
 // least of 0.25, 0.5 and 1 that clears the slices on the Lei Colmosna marketplace dome by eye.
@@ -123,6 +127,8 @@ void main() {
         flags = scene_materials.materials[material - 1u].flags;
     }
 #endif
+    draw_words = uvec4(material, flags, draws.draws[DRAW_RECORD].texture, 0u);
+    draw_color_scale = draws.draws[DRAW_RECORD].color_scale;
 
 #ifndef SPEEDUPS
     const uint normal_element = draws.draws[DRAW_RECORD].normal;

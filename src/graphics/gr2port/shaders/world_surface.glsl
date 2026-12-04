@@ -30,6 +30,9 @@ layout(location = 2) in vec4 texcoord;
 layout(location = 3) in vec4 vertex_color;
 layout(location = 4) in vec3 gradation;
 layout(location = 5) flat in uint draw_index;
+// world.vert's: the draw's material, its flags and its texture, and its colour scale.
+layout(location = 6) flat in uvec4 draw_words;
+layout(location = 7) flat in vec4 draw_color_scale;
 
 layout(location = 0) out vec4 g_albedo;
 layout(location = 1) out vec2 g_normal;
@@ -214,11 +217,11 @@ void WriteRooms(uint index, uint color_handle, vec3 color_scale, vec3 n) {
 }
 
 // The game's G2_BG_Main pixel programs without their velocity, one program for all their variants.
-void Shade(uint draw) {
+void Shade(uvec4 words, vec4 color_scale) {
     const float facing_sign = gl_FrontFacing ? 1.0 : -1.0;
-    const uint material_index = scene_draws.draws[draw].material;
-    const uint color_handle = scene_draws.draws[draw].texture;
-    const vec4 color_scale = scene_draws.draws[draw].color_scale;
+    const uint material_index = words.x;
+    const uint flags = words.y;
+    const uint color_handle = words.z;
     const float length_squared = dot(normal, normal);
     // A mesh without normals faces the eye.
     vec3 n = length_squared > 0.0 ? normal * inversesqrt(length_squared) * facing_sign
@@ -236,19 +239,19 @@ void Shade(uint draw) {
     }
     const uint index = material_index - 1u;
     Materials table = scene_materials;
-    if ((table.materials[index].flags & MaterialLayers) != 0u) {
+    if ((flags & MaterialLayers) != 0u) {
         WriteLayers(table.materials[index].layer_material, table.materials[index].hatching, n);
         return;
     }
-    if ((table.materials[index].flags & MaterialGem) != 0u) {
+    if ((flags & MaterialGem) != 0u) {
         WriteGem(table.materials[index].layer_material, n);
         return;
     }
-    if ((table.materials[index].flags & MaterialRooms) != 0u) {
+    if ((flags & MaterialRooms) != 0u) {
         WriteRooms(table.materials[index].layer_material, color_handle, color_scale.rgb, n);
         return;
     }
-    const bool layered = (table.materials[index].flags & MaterialLayered) != 0u;
+    const bool layered = (flags & MaterialLayered) != 0u;
     const float weight = layered ? vertex_color.a : 1.0;
     const uint normal_map = table.materials[index].normal_map;
     const vec4 normal_transform = table.materials[index].normal_transform;
@@ -303,7 +306,7 @@ void Shade(uint draw) {
         }
         albedo *= vertex_color.rgb;
     }
-    if ((table.materials[index].flags & MaterialGradation) != 0u) {
+    if ((flags & MaterialGradation) != 0u) {
         albedo = Gradate(albedo);
     }
     const float repeat = table.materials[index].hatching_repeat;
@@ -318,11 +321,13 @@ void Shade(uint draw) {
 void main() {
     for (uint turn = 0u; turn < gl_SubgroupSize; turn++) {
         const uint draw = subgroupBroadcastFirst(draw_index);
+        const uvec4 words = subgroupBroadcastFirst(draw_words);
+        const vec4 color_scale = subgroupBroadcastFirst(draw_color_scale);
         if (draw == draw_index) {
-            Shade(draw);
+            Shade(words, color_scale);
             return;
         }
     }
     CatcherCountLanes(CountWorldTurns)
-    Shade(draw_index);
+    Shade(draw_words, draw_color_scale);
 }
