@@ -21,7 +21,7 @@ GR2port executes the x86-64 instructions in the Gravity Rush 2 game executable n
 <b>
   
 To reiterate, the game's render passes are **NOT EMULATED OR STATICALLY RECOMPILED IN ANY SHAPE OR FORM** - they were completely rewritten.
-Each frame, GR2port takes the game's scene at the start of its frame graph and draws it on its own render thread, so it never builds or translates per-draw PS4 GPU commands. The 2D screen drawing (menus, HUD, text, movies and photos) is read the same way, from the game's own 2D draw items, and drawn by the same renderer. **The CPU overhead of the native renderer was measured as only 0.8ms in frame time**. 
+Each frame, GR2port takes the game's scene at the start of its frame graph and draws it on its own render thread, so it never builds or translates per-draw PS4 GPU commands. The 2D draws (menus, HUD, text, movies and photos) are read from the game's own 2D draw items and drawn by the same renderer. **The CPU overhead of the native renderer was measured as only 0.8ms in frame time**. 
 
 <b>
 
@@ -78,7 +78,7 @@ Generally, a GPU with **Vulkan 1.3** support is required. For NVIDIA GPUs, a GPU
 - Fully customizable graphics presets
 - graphics settings to hide HUD, gravity meter, and crosshair
 - In-game exit to desktop button below return to title
-- Graphics Settings page in the pause menu's System Menu, with changes applied live where the renderer allows
+- Graphics Settings page in the pause menu's System Menu, with changes applied live when possible
 - Field of view setting: 80% to 150% of the game's own angle
 - Right stick tilts menus, the title screen and comics when the pad has no gyro (or there is no pad)
 - Trophy list in game (F1, or L3 + R3 on a pad)
