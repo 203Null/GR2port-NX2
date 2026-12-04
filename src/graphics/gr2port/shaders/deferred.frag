@@ -183,21 +183,38 @@ vec3 Radiance(vec3 direction, float lod) {
                      light.ibl_blend);
 }
 
-// What the occluders leave of the ambient light at a position.
+// What an occluder leaves of the ambient light at a position.
+float OccluderTerm(vec4 sphere, vec3 position, float strength) {
+    const vec3 offset = position - sphere.xyz;
+    const float along = dot(light.occluder_direction.xyz, offset);
+    const float outside = dot(offset, offset) - sphere.w * sphere.w;
+    const float clear = along > 0.0
+                            ? (outside >= -0.0001 ? 1.0 : 0.0)
+                            : clamp(light.occluder_penumbra / along * (along * along - outside),
+                                    0.0, 1.0);
+    const float blocked =
+        max(0.8 - clear, 0.0) * (1.0 - min(light.occluder_range * abs(along), 1.0));
+    return 1.0 - blocked * strength;
+}
+
+// What the occluders leave of the ambient light at a position. Their spheres load four at a time,
+// which then shade in order.
 float OccluderShade(vec3 position, float strength) {
     float shade = 1.0;
-    for (uint i = 0u; i < min(light.occluders, MaxOccluders); i++) {
-        const vec4 sphere = light.occluder_spheres[i];
-        const vec3 offset = position - sphere.xyz;
-        const float along = dot(light.occluder_direction.xyz, offset);
-        const float outside = dot(offset, offset) - sphere.w * sphere.w;
-        const float clear = along > 0.0
-                                ? (outside >= -0.0001 ? 1.0 : 0.0)
-                                : clamp(light.occluder_penumbra / along * (along * along - outside),
-                                        0.0, 1.0);
-        const float blocked = max(0.8 - clear, 0.0) *
-                              (1.0 - min(light.occluder_range * abs(along), 1.0));
-        shade *= 1.0 - blocked * strength;
+    const uint count = min(light.occluders, MaxOccluders);
+    uint i = 0u;
+    for (; i + 4u <= count; i += 4u) {
+        const vec4 first = light.occluder_spheres[i];
+        const vec4 second = light.occluder_spheres[i + 1u];
+        const vec4 third = light.occluder_spheres[i + 2u];
+        const vec4 fourth = light.occluder_spheres[i + 3u];
+        shade *= OccluderTerm(first, position, strength);
+        shade *= OccluderTerm(second, position, strength);
+        shade *= OccluderTerm(third, position, strength);
+        shade *= OccluderTerm(fourth, position, strength);
+    }
+    for (; i < count; i++) {
+        shade *= OccluderTerm(light.occluder_spheres[i], position, strength);
     }
     return shade;
 }
