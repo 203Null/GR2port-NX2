@@ -2,6 +2,7 @@
   "name": "Français (Canada)",
   "base": 2,
   "strings": {
+    "Import save?\n{0}\n\nYour current save folder will be backed up.": "Importer la sauvegarde?\n{0}\n\nVotre dossier de sauvegarde actuel sera conservé en copie de secours.",
     "n/a": "s. o.",
     "Right Alt": "Alt Car",
     "No key was pressed; {0} keeps its key.": "Aucune touche pressée; {0} garde sa touche.",

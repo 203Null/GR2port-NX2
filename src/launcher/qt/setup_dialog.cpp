@@ -58,6 +58,7 @@
 #include "launcher/qt/text.h"
 #include "launcher/qt/trophy_viewer.h"
 #include "launcher/qt/video_card.h"
+#include "launcher/save_import.h"
 
 #include "graphics/gr2port/settings.h"
 
@@ -126,12 +127,13 @@ constexpr Area AvatarChooseButton{338, 252, 448, 274};
 constexpr Area GameFolderGroup{18, 88, 577, 146};
 constexpr int GameFolderTop = 111;
 constexpr Area BrowseButton{477, 110, 565, 133};
-constexpr Area UserFolderGroup{18, 156, 577, 262};
+constexpr Area UserFolderGroup{18, 156, 577, 258};
 constexpr int PortableTop = 177;
 constexpr int GlobalTop = 219;
 constexpr int FolderPathInset = 18;
 constexpr int FolderPathDrop = 18;
-constexpr int PathsNoteTop = 274;
+constexpr int PathsNoteTop = 262;
+constexpr Area ImportSaveButton{18, 281, 288, 304};
 // The whole read of the game's archives below them: its button with a note beside it, then a
 // line for each archive, which a timer keeps up with the read.
 constexpr Area VerifyGroup{18, 310, 577, 424};
@@ -1991,6 +1993,41 @@ void ToggleWholeRead(Dialog& dialog) {
     UpdateWholeRead(dialog, false);
 }
 
+// Asks for a shadPS4 or GR2fork folder and, on the player's word, puts the saves found from it
+// in the place of GR2port's, which stay beside them.
+void ImportSave(const Dialog& dialog) {
+    const QString folder = QFileDialog::getExistingDirectory(
+        dialog.window, Tr("Choose your shadPS4 or GR2fork folder"));
+    if (folder.isEmpty()) {
+        return;
+    }
+    const std::vector<std::string> titles = GameCheck::TitleIds();
+    const std::filesystem::path found =
+        FindSaveData(std::filesystem::path{folder.toStdString()}, ShadPs4Folder(), titles);
+    const QString title = Tr("Import Save");
+    if (found.empty()) {
+        QMessageBox::warning(dialog.window, title, Tr("No savedata found."));
+        return;
+    }
+    if (QMessageBox::question(dialog.window, title,
+                              Tr("Import save?\n{0}\n\nYour current save folder will be backed up.",
+                                 {Common::FS::PathToUTF8String(found)})) != QMessageBox::Yes) {
+        return;
+    }
+    const std::optional<std::filesystem::path> backup =
+        ImportSaveData(found, Common::FS::GetUserPath(Common::FS::PathType::SaveDataDir), titles);
+    if (!backup) {
+        QMessageBox::warning(dialog.window, title,
+                             Tr("The save could not be imported. Your saves are unchanged."));
+    } else if (backup->empty()) {
+        QMessageBox::information(dialog.window, title, Tr("The save was imported."));
+    } else {
+        QMessageBox::information(dialog.window, title,
+                                 Tr("The save was imported. Your earlier saves are in\n{0}",
+                                    {Common::FS::PathToUTF8String(*backup)}));
+    }
+}
+
 void BuildPaths(Dialog& dialog, QWidget* page) {
     const int left = GameFolderGroup.left + GroupInset;
     const int right = GameFolderGroup.right - GroupInset;
@@ -2018,7 +2055,11 @@ void BuildPaths(Dialog& dialog, QWidget* page) {
         "Portable", PortableTop, Common::FS::GetExecutableDirectory() / Common::FS::PORTABLE_DIR);
     dialog.global_folder = make_mode("Global", GlobalTop, Common::FS::GetGlobalUserFolder());
     MakeNote(dialog, page, "The launcher restarts when Ok saves a change on this tab.",
-             Place(page, LabelLeft, PathsNoteTop, right - LabelLeft, 2 * InfoHeight));
+             Place(page, LabelLeft, PathsNoteTop, right - LabelLeft, InfoHeight));
+    QPushButton* const import_save =
+        MakeButton(dialog, page, "Import Save from shadPS4 or GR2fork", ImportSaveButton);
+    QObject::connect(import_save, &QPushButton::clicked, dialog.window,
+                     [&dialog] { ImportSave(dialog); });
     MakeGroup(dialog, page, "Game Files", VerifyGroup);
     dialog.verify = MakeButton(dialog, page, "Verify Game Files", VerifyButton);
     // The button is off for a dump of loose files, whose note says that they are not compared.

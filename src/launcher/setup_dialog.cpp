@@ -46,6 +46,7 @@
 #include "launcher/folder_picker.h"
 #include "launcher/input_config.h"
 #include "launcher/key_bindings.h"
+#include "launcher/save_import.h"
 #include "launcher/setup_dialog.h"
 #include "launcher/trophy_viewer.h"
 
@@ -302,6 +303,7 @@ enum Control : int {
     IdGlobalFolder,
     IdGlobalPath,
     IdPathsNote,
+    IdImportSave,
     IdVerifyGroup,
     IdVerify,
     IdVerifyNote,
@@ -341,12 +343,13 @@ constexpr RECT AvatarChooseButton{338, 252, 448, 274};
 constexpr RECT GameFolderGroup{18, 88, 577, 146};
 constexpr int GameFolderTop = 111;
 constexpr RECT BrowseButton{477, 110, 565, 133};
-constexpr RECT UserFolderGroup{18, 156, 577, 262};
+constexpr RECT UserFolderGroup{18, 156, 577, 258};
 constexpr int PortableTop = 177;
 constexpr int GlobalTop = 219;
 constexpr int FolderPathInset = 18;
 constexpr int FolderPathDrop = 18;
-constexpr int PathsNoteTop = 274;
+constexpr int PathsNoteTop = 262;
+constexpr RECT ImportSaveButton{18, 281, 288, 304};
 // The whole read of the game's archives below them: its button with a note beside it, then a
 // line for each archive, which a timer keeps up with the read.
 constexpr RECT VerifyGroup{18, 310, 577, 424};
@@ -1098,6 +1101,49 @@ bool SavePaths(const Dialog& dialog) {
         Common::FS::RequestUserFolderMode(mode);
     }
     return game_changed || mode_changed;
+}
+
+// Asks for a shadPS4 or GR2fork folder and, on the player's word, puts the saves found from it
+// in the place of GR2port's, which stay beside them.
+void ImportSave(HWND window) {
+    const std::optional<std::filesystem::path> folder =
+        PickFolder(window, Language::Text(L"Choose your shadPS4 or GR2fork folder"));
+    if (!folder) {
+        return;
+    }
+    const HCURSOR arrow = SetCursor(LoadCursorA(nullptr, IDC_WAIT));
+    const std::vector<std::string> titles = GameCheck::TitleIds();
+    const std::filesystem::path found = FindSaveData(*folder, ShadPs4Folder(), titles);
+    SetCursor(arrow);
+    if (found.empty()) {
+        Tell(window, L"No savedata found.", L"Import Save", MB_OK | MB_ICONWARNING);
+        return;
+    }
+    const std::wstring title = Language::Text(L"Import Save");
+    const std::array<std::wstring, 1> from{found.wstring()};
+    if (MessageBoxW(window,
+                    Language::Text(
+                        L"Import save?\n{0}\n\nYour current save folder will be backed up.", from)
+                        .c_str(),
+                    title.c_str(), MB_YESNO | MB_ICONQUESTION) != IDYES) {
+        return;
+    }
+    SetCursor(LoadCursorA(nullptr, IDC_WAIT));
+    const std::optional<std::filesystem::path> backup =
+        ImportSaveData(found, Common::FS::GetUserPath(Common::FS::PathType::SaveDataDir), titles);
+    SetCursor(arrow);
+    if (!backup) {
+        Tell(window, L"The save could not be imported. Your saves are unchanged.", L"Import Save",
+             MB_OK | MB_ICONWARNING);
+    } else if (backup->empty()) {
+        Tell(window, L"The save was imported.", L"Import Save", MB_OK | MB_ICONINFORMATION);
+    } else {
+        const std::array<std::wstring, 1> kept{backup->wstring()};
+        MessageBoxW(
+            window,
+            Language::Text(L"The save was imported. Your earlier saves are in\n{0}", kept).c_str(),
+            title.c_str(), MB_OK | MB_ICONINFORMATION);
+    }
 }
 
 // Shows each archive's line of a whole read: its share read so far, or its answer.
@@ -2579,7 +2625,12 @@ void Build(HWND window, Dialog& dialog) {
         MakeControl(dialog, paths_page, page_origin, WC_STATICW,
                     L"The launcher restarts when Ok saves a change on this tab.",
                     SS_LEFT | WS_GROUP, IdPathsNote, LabelLeft, PathsNoteTop,
-                    paths_left + paths_width - LabelLeft, 2 * InfoHeight),
+                    paths_left + paths_width - LabelLeft, InfoHeight),
+        MakeControl(dialog, paths_page, page_origin, WC_BUTTONW,
+                    L"Import Save from shadPS4 or GR2fork", BS_PUSHBUTTON | WS_TABSTOP,
+                    IdImportSave, ImportSaveButton.left, ImportSaveButton.top,
+                    ImportSaveButton.right - ImportSaveButton.left,
+                    ImportSaveButton.bottom - ImportSaveButton.top),
         MakeControl(dialog, paths_page, page_origin, WC_BUTTONW, L"Game Files", BS_GROUPBOX,
                     IdVerifyGroup, VerifyGroup.left, VerifyGroup.top,
                     VerifyGroup.right - VerifyGroup.left, VerifyGroup.bottom - VerifyGroup.top),
@@ -2798,6 +2849,11 @@ void Command(HWND window, Dialog& dialog, int id, int code) {
                 break;
             }
             SetWindowTextW(Item(dialog, IdGameFolder), folder->c_str());
+        }
+        break;
+    case IdImportSave:
+        if (code == BN_CLICKED) {
+            ImportSave(window);
         }
         break;
     case IdVerify:

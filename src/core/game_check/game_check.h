@@ -54,6 +54,9 @@ std::unique_ptr<WholeRead> StartWholeRead();
 /// The copies of a file of the game Find found, the update's before the game's.
 std::vector<std::vector<u8>> Files(std::string_view path);
 
+/// The title IDs of the regions the patches fit, from the patch file's own list.
+std::vector<std::string> TitleIds();
+
 /// The Gravity Rush 2 patch XML built into the executable.
 std::string_view PatchXml();
 

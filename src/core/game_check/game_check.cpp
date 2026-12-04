@@ -208,19 +208,6 @@ void Warn(const std::string& text) {
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Gravity Rush 2", text.c_str(), nullptr);
 }
 
-// The title IDs of the regions the patches fit, from the patch file's own list.
-std::vector<std::string> TitleIds() {
-    std::vector<std::string> ids;
-    pugi::xml_document doc;
-    const std::string_view xml = PatchXml();
-    if (doc.load_buffer(xml.data(), xml.size())) {
-        for (const pugi::xml_node id : doc.child("Patch").child("TitleID").children("ID")) {
-            ids.emplace_back(id.text().get());
-        }
-    }
-    return ids;
-}
-
 std::optional<std::string> AppVersion(IBackend& files) {
     const std::optional<std::vector<u8>> bytes = files.ReadFile("sce_sys/param.sfo");
     PSF psf;
@@ -625,6 +612,18 @@ bool CheckIn(const std::filesystem::path& folder, std::optional<Game>& game,
 }
 
 } // namespace
+
+std::vector<std::string> TitleIds() {
+    std::vector<std::string> ids;
+    pugi::xml_document doc;
+    const std::string_view xml = PatchXml();
+    if (doc.load_buffer(xml.data(), xml.size())) {
+        for (const pugi::xml_node id : doc.child("Patch").child("TitleID").children("ID")) {
+            ids.emplace_back(id.text().get());
+        }
+    }
+    return ids;
+}
 
 std::optional<Game> Find() {
     const std::filesystem::path beside = Common::FS::GetExecutableDirectory();
