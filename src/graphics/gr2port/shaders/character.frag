@@ -41,6 +41,8 @@ layout(location = 4) in vec2 decal_texcoord;
 layout(location = 5) in vec2 model_xy;
 layout(location = 6) in vec4 vertex_color;
 layout(location = 7) flat in uint draw_index;
+// character.vert's: the draw's material, texture, decal and vertex colour element.
+layout(location = 10) flat in uvec4 draw_words;
 
 layout(location = 0) out vec4 color;
 
@@ -105,10 +107,10 @@ vec3 AmbientOn(vec3 n) {
 
 // The game's G2_CH_Main pixel programs, in the order they run: bands of the toon light, ambient
 // light, point lights, camera light, reflection, detail, highlight, rim, self-translucency.
-void Shade(uint draw) {
+void Shade(uvec4 words) {
     Characters table = scene_characters;
-    const uint index = scene_draws.draws[draw].material - 1u;
-    const uint color_handle = scene_draws.draws[draw].texture;
+    const uint index = words.x - 1u;
+    const uint color_handle = words.y;
     const uint normal_handle = table.characters[index].normal_map;
     const vec2 uv = texcoord;
     const vec4 color_map = Sample(color_handle, uv);
@@ -188,7 +190,7 @@ void Shade(uint draw) {
     vec3 albedo = mix(color_map.rgb * table.characters[index].color_scale.rgb, gradation.rgb,
                       gradation.a * (1.0 - vertex_color.z));
     vec4 decal = vec4(1.0);
-    const uint decal_index = scene_draws.draws[draw].decal;
+    const uint decal_index = words.z;
     if (decal_index != 0u) {
         const uint handle = scene_decals.decals[decal_index - 1u].texture;
         decal = texture(sampler2D(textures[nonuniformEXT(handle & TextureSlotMask)], clamp_sampler),
@@ -296,7 +298,7 @@ void Shade(uint draw) {
                  table.characters[index].rim_border + table.characters[index].rim_smooth,
                  rim_light * max(1.0 - n.z, 0.0));
     result += (1.8 * result + 0.2) * light_color * table.characters[index].rim_intensity * rim;
-    if (scene_draws.draws[draw].vertex_color != 0u) {
+    if (words.w != 0u) {
         result = mix(shadow_color * table.characters[index].vertex_shadow, result, vertex_color.y);
     }
 
@@ -356,11 +358,12 @@ void Shade(uint draw) {
 void main() {
     for (uint turn = 0u; turn < gl_SubgroupSize; turn++) {
         const uint draw = subgroupBroadcastFirst(draw_index);
+        const uvec4 words = subgroupBroadcastFirst(draw_words);
         if (draw == draw_index) {
-            Shade(draw);
+            Shade(words);
             return;
         }
     }
     CatcherCountLanes(CountCharacterTurns)
-    Shade(draw_index);
+    Shade(draw_words);
 }

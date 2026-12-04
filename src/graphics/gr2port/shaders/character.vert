@@ -45,6 +45,9 @@ layout(location = 4) out vec2 decal_texcoord;
 layout(location = 5) out vec2 model_xy;
 layout(location = 6) out vec4 vertex_color;
 layout(location = 7) flat out uint draw_index;
+// The draw's material, texture, decal and vertex colour element, which the pixel program would
+// otherwise wait for its record to load.
+layout(location = 10) flat out uvec4 draw_words;
 #ifdef CHARACTER_MOTION
 // The clip position's x, y and w, and the last frame's.
 layout(location = 8) out vec3 current_clip;
@@ -194,4 +197,6 @@ void main() {
     const uint color_element = draws.draws[DRAW_RECORD].vertex_color;
     vertex_color = (color_element >> 8) != 0u ? LoadVertexColor(vertices, stride, color_element)
                                               : vec4(1.0);
+    draw_words = uvec4(draws.draws[DRAW_RECORD].material, draws.draws[DRAW_RECORD].texture,
+                       decal_index, color_element);
 }
