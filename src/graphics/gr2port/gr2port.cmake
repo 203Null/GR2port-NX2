@@ -61,6 +61,8 @@ target_sources(gr2port PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/hooks.h
     ${CMAKE_CURRENT_LIST_DIR}/imgui_relay.cpp
     ${CMAKE_CURRENT_LIST_DIR}/imgui_relay.h
+    ${CMAKE_CURRENT_LIST_DIR}/intel_indirect.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/intel_indirect.h
     ${CMAKE_CURRENT_LIST_DIR}/look.cpp
     ${CMAKE_CURRENT_LIST_DIR}/look.h
     ${CMAKE_CURRENT_LIST_DIR}/loading_tip.cpp

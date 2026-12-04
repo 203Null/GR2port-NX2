@@ -32,6 +32,7 @@
 #include "graphics/gr2port/catcher_marks.h"
 #include "graphics/gr2port/device.h"
 #include "graphics/gr2port/graphics_menu.h"
+#include "graphics/gr2port/intel_indirect.h"
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/upscaler.h"
@@ -733,6 +734,13 @@ bool CreateDevice(SDL_Window* window, Device& d) {
     }
     d.device = device;
     d.dispatch.init(device);
+    const auto driver =
+        d.gpu
+            .getProperties2<vk::PhysicalDeviceProperties2, vk::PhysicalDeviceDriverProperties>(
+                d.dispatch)
+            .get<vk::PhysicalDeviceDriverProperties>();
+    d.driver_id = driver.driverID;
+    IntelIndirect::Install(d);
     if (Catcher::On) {
         Catcher::Marks::Install(d);
         Catcher::Counts::Install(d);
@@ -755,12 +763,6 @@ bool CreateDevice(SDL_Window* window, Device& d) {
     if (families[d.queue_family].timestampValidBits != 0) {
         d.timestamp_period = properties.limits.timestampPeriod;
     }
-    const auto driver =
-        d.gpu
-            .getProperties2<vk::PhysicalDeviceProperties2, vk::PhysicalDeviceDriverProperties>(
-                d.dispatch)
-            .get<vk::PhysicalDeviceDriverProperties>();
-    d.driver_id = driver.driverID;
     LOG_INFO(Render_Vulkan,
              "GR2port: renderer device {} (queue family {}), checkpoints {}, fault information {}, "
              "dynamic blend {}, Reflex {}, Anti-Lag 2 {}, device clock {}, driver {} {}",

@@ -44,6 +44,7 @@
 #include "graphics/gr2port/glass.h"
 #include "graphics/gr2port/hud_parts.h"
 #include "graphics/gr2port/imgui_relay.h"
+#include "graphics/gr2port/intel_indirect.h"
 #include "graphics/gr2port/look.h"
 #include "graphics/gr2port/low_latency.h"
 #include "graphics/gr2port/memory.h"
@@ -498,7 +499,7 @@ bool Thread::Init() {
         PassTimes::Start(d, FramesInFlight);
     }
     memory = std::make_unique<Memory>(d);
-    if (!memory->Create()) {
+    if (!memory->Create() || !IntelIndirect::Start(*memory)) {
         return false;
     }
     DeviceLost::Start(d, *memory, FramesInFlight);
