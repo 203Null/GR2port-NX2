@@ -49,8 +49,8 @@ Screenshot © Sony Interactive Entertainment LLC. Not covered by this project's 
 
 **Screenshots © Sony Interactive Entertainment LLC. Not covered by this project's GPL 2.0 license.**
 
-**System Requirements:**
-Generally, a GPU with **Vulkan 1.3** support is required. For NVIDIA GPUs, a GPU architecture equivalent to or newer than Maxwell is required. For AMD GPUs, a GPU architecture equivalent to or newer than Polaris is required. For macOS, only Apple silicon devices are supported. The minimum hardware requirements for apple silicon macs are an M1 air base model or a macbook neo.
+# **System Requirements**
+Generally, a GPU with **Vulkan 1.3** support is required. For NVIDIA GPUs, a GPU architecture equivalent to or newer than Maxwell is required. For AMD GPUs, a GPU architecture equivalent to or newer than Polaris is required. For Intel GPUs, a GPU as new as Intel UHD Graphics is required (2017+). For macOS, only Apple silicon devices are supported. The minimum hardware requirements for apple silicon macs are an M1 air base model or a macbook neo.
 
 | | 720p 60 (locked) LOW PRESET | 800p 60 (locked) STEAM DECK PRESET | 4K 60 (locked) PS4 ORIGINAL PRESET | 4K 120 (locked) PS4 ORIGINAL PRESET |
 |---|---|---|---|---|
@@ -63,7 +63,8 @@ Generally, a GPU with **Vulkan 1.3** support is required. For NVIDIA GPUs, a GPU
 > Upscaling and/or frame generation is NOT considered for these fps targets but may be used to optionally improve fps further.
 > Currently, Windows, Linux, and macOS are supported.
 
-**Included Features for Gravity Rush 2**
+# **Included Features**
+
 - Support for 2 GB VRAM GPUs
 - Support for older/weaker GPU architectures with fewer features (Intel UHD, Intel Iris Xe)
 - Support for Intel CPUs as old as Sandy Bridge (no AVX2, BMI1, F16C, MOVBE)
