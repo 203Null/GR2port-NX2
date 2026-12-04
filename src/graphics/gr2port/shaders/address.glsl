@@ -17,21 +17,24 @@ bool IsNull(Address address) {
     return address == Address(0u);
 }
 
-// address + offset.
+// The sums use only plain 32-bit adds, compares and multiplies: uaddCarry and umulExtended
+// return structures, which few programs use.
+
+// address + offset: the low word wraps below the offset exactly when it carries.
 Address AddressAt(Address address, uint offset) {
-    uint carry;
-    const uint low = uaddCarry(address.x, offset, carry);
-    return Address(low, address.y + carry);
+    const uint low = address.x + offset;
+    return Address(low, address.y + uint(low < offset));
 }
 
-// address + index * stride, with the product's high word.
+// address + index * stride, with the product's high word, from the products of 16-bit halves.
 Address AddressAt(Address address, uint index, uint stride) {
-    uint high;
-    uint low;
-    umulExtended(index, stride, high, low);
-    uint carry;
-    const uint sum = uaddCarry(address.x, low, carry);
-    return Address(sum, address.y + high + carry);
+    const uint low_low = (index & 0xffffu) * (stride & 0xffffu);
+    const uint low_high = (index & 0xffffu) * (stride >> 16);
+    const uint high_low = (index >> 16) * (stride & 0xffffu);
+    const uint middle = (low_low >> 16) + (low_high & 0xffffu) + (high_low & 0xffffu);
+    const uint high = (index >> 16) * (stride >> 16) + (low_high >> 16) + (high_low >> 16) +
+                      (middle >> 16);
+    return AddressAt(Address(address.x, address.y + high), (middle << 16) | (low_low & 0xffffu));
 }
 
 // address + index * stride + offset.
