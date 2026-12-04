@@ -71,7 +71,10 @@ void main() {
     }
     // The angles repeat every 1920x1080 pixels. A larger seed loses the fraction that sets the
     // angle, and the walks of many pixels share one direction.
-    const ivec2 tile = pixel % ivec2(1920, 1080);
+    // The remainder in floats, which hold these whole numbers exactly: the GPU has no 32-bit
+    // multiply, and a remainder costs several.
+    const vec2 whole = vec2(pixel);
+    const ivec2 tile = ivec2(whole - floor(whole / vec2(1920.0, 1080.0)) * vec2(1920.0, 1080.0));
     const float seed = float(int(uint((tile.x * 3) ^ (frame + tile.y + tile.x * tile.y)) * 3u));
     const float angle = TwoPi * fract(abs(seed / TwoPi));
     const vec2 walk = -WalkPixels * vec2(sin(angle), cos(angle));
