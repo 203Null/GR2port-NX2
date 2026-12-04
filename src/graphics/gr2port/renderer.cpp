@@ -446,6 +446,8 @@ private:
     bool camera_drawn = false;
     // The packet frame whose Character list clip positions the clip history holds; 0 for none.
     u64 kept_clip_frame = 0;
+    // When the two devices lost before the last were lost, the older first.
+    std::array<std::chrono::steady_clock::time_point, 2> earlier_losses{};
     // The game frame of the last packet recorded, and its time in 30 fps frames.
     u64 recorded_frame = 0;
     double recorded_time = 0.0;
@@ -788,6 +790,21 @@ bool Thread::Rebuild() {
     camera_drawn = false;
     kept_clip_frame = 0;
     swapchain_size = {};
+    // Windows takes the GPU from a process whose work it resets a fourth time within its limit
+    // time, 60 s by default (bug check 0x142), and Intel's Windows driver then returns a null
+    // device, which the loader faults on. A third loss within the limit time, with a margin,
+    // holds the new device back until the time since the first of the three has passed.
+    constexpr auto LossWindow = std::chrono::seconds{65};
+    if (began - earlier_losses[0] < LossWindow) {
+        const auto resume = earlier_losses[0] + LossWindow;
+        LOG_WARNING(Render_Vulkan,
+                    "GR2port: the third lost device within {} s: the renderer waits {} s, so that "
+                    "Windows leaves it the GPU",
+                    LossWindow.count(),
+                    std::chrono::duration_cast<std::chrono::seconds>(resume - began).count());
+        std::this_thread::sleep_until(resume);
+    }
+    earlier_losses = {earlier_losses[1], began};
     if (!RemakeDevice(d) || !Make(false)) {
         LOG_ERROR(Render_Vulkan, "GR2port: the renderer could not make its device again");
         return false;
