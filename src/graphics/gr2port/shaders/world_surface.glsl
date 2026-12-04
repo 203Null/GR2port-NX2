@@ -93,10 +93,12 @@ void WriteLayers(uint index, uint hatching, vec3 n) {
                 table.layers[index].parallax[1], vertex_color.y),
             table.layers[index].parallax[0], vertex_color.x);
     const uint height_map = table.layers[index].normal_map[0];
+    const vec4 transform = table.layers[index].normal_transform[0];
+    const vec2 start = Transformed(transform, uv);
+    const vec2 dx = dFdx(start);
+    const vec2 dy = dFdy(start);
     if (height_map != 0u && tangent.xyz != vec3(0.0) && parallax != 0.0) {
-        const vec4 transform = table.layers[index].normal_transform[0];
-        uv = (Parallax(height_map, Transformed(transform, uv), texcoord.zw * parallax, n.z) -
-              transform.xy) /
+        uv = (Parallax(height_map, start, dx, dy, texcoord.zw * parallax, n.z) - transform.xy) /
              transform.zw;
     }
     vec3 albedo =
@@ -272,12 +274,15 @@ void Shade(uvec4 words, vec4 color_scale) {
     const float punch_through = table.materials[index].punch_through;
 #endif
     const vec2 start = Transformed(normal_transform, texcoord.xy);
+    const vec2 dx = dFdx(start);
+    const vec2 dy = dFdy(start);
 
     vec2 uv = texcoord.xy;
     const float parallax = mix(table.materials[index].layered_parallax,
                                table.materials[index].parallax, weight);
     if (normal_map != 0u && tangent.xyz != vec3(0.0) && parallax != 0.0) {
-        uv = (Parallax(normal_map, start, texcoord.zw * parallax, n.z) - normal_transform.xy) /
+        uv = (Parallax(normal_map, start, dx, dy, texcoord.zw * parallax, n.z) -
+              normal_transform.xy) /
              normal_transform.zw;
     }
 

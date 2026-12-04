@@ -11,6 +11,7 @@
 #extension GL_GOOGLE_include_directive : require
 #extension GL_EXT_buffer_reference : require
 #extension GL_EXT_nonuniform_qualifier : require
+#extension GL_EXT_texture_shadow_lod : require
 #include "address.glsl"
 
 #include "texture_slots.glsl"
@@ -464,17 +465,22 @@ void main() {
         layers = WaterNextLayer(layers, WaterMapColor(2u, uv, flow), method2);
     }
 
-    // The sun through the shadow cascade the depth falls in (words 1 and 2 their far ends).
+    // The sun through the shadow cascade the depth falls in (words 1 and 2 their far ends). The
+    // taps read level 0 by name: pixels take these branches apart, where implicit derivatives are
+    // undefined, and with them Intel's Windows driver loses the device.
     float shadow;
     if (WaterConstant(1u) > clip_w) {
         const float to_w = 1.0 / attr2.w;
-        shadow = texture(shadow_map, vec4(attr2.x * to_w, attr2.y * to_w, 0.0, attr2.z * to_w));
+        shadow = textureLod(shadow_map,
+                            vec4(attr2.x * to_w, attr2.y * to_w, 0.0, attr2.z * to_w), 0.0);
     } else if (WaterConstant(2u) > clip_w) {
         const float to_w = 1.0 / attr3.w;
-        shadow = texture(shadow_map, vec4(attr3.x * to_w, attr3.y * to_w, 1.0, attr3.z * to_w));
+        shadow = textureLod(shadow_map,
+                            vec4(attr3.x * to_w, attr3.y * to_w, 1.0, attr3.z * to_w), 0.0);
     } else {
         const float to_w = 1.0 / attr4.w;
-        shadow = texture(last_shadow_map, vec3(attr4.x * to_w, attr4.y * to_w, attr4.z * to_w));
+        shadow = textureLod(last_shadow_map,
+                            vec3(attr4.x * to_w, attr4.y * to_w, attr4.z * to_w), 0.0);
     }
     const vec3 sun = vec3(WaterConstant(56u), WaterConstant(57u), WaterConstant(58u));
     const float sun_inverse = 1.0 / sqrt(sun.z * sun.z + (sun.y * sun.y + sun.x * sun.x));

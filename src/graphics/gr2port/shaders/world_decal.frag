@@ -55,11 +55,13 @@ void main() {
     const vec4 normal_transform = decals.decals[g_decal].normal_transform;
     const uint normal_map = decals.decals[g_decal].normal_map;
     vec2 normal_uv = Transformed(normal_transform, place.xy);
+    const vec2 dx = dFdx(normal_uv);
+    const vec2 dy = dFdy(normal_uv);
     const vec4 parallax = decals.decals[g_decal].parallax;
     if (parallax.w > 0.0 && normal_map != 0u) {
         const vec3 view = normalize(position);
         const vec3 along = mat3(view_to_decal) * view;
-        normal_uv = Parallax(normal_map, normal_uv, parallax.w * along.xy / -along.z,
+        normal_uv = Parallax(normal_map, normal_uv, dx, dy, parallax.w * along.xy / -along.z,
                              dot(parallax.xyz, view));
     }
     const vec2 uv = (normal_uv - normal_transform.xy) / normal_transform.zw;

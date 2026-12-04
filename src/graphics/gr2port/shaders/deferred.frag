@@ -3,6 +3,7 @@
 
 #version 460
 #extension GL_EXT_nonuniform_qualifier : require
+#extension GL_EXT_texture_shadow_lod : require
 #extension GL_GOOGLE_include_directive : require
 
 #include "scene.glsl"
@@ -126,11 +127,13 @@ vec3 ShadowCoord(uint cascade, vec3 position) {
     return coord.xyz / coord.w;
 }
 
+// A tap reads level 0 by name: pixels take the branches around it apart, where implicit
+// derivatives are undefined, and with them Intel's Windows driver loses the device.
 float ShadowTap(uint cascade, vec3 coord, vec2 offset) {
     if (cascade == 2u) {
-        return texture(last_shadow_map, vec3(coord.xy + offset, coord.z));
+        return textureLod(last_shadow_map, vec3(coord.xy + offset, coord.z), 0.0);
     }
-    return texture(shadow_map, vec4(coord.xy + offset, float(cascade), coord.z));
+    return textureLod(shadow_map, vec4(coord.xy + offset, float(cascade), coord.z), 0.0);
 }
 
 // How much of the key light reaches a point through a cascade's map: four taps in the first two

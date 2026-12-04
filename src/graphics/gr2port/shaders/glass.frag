@@ -3,6 +3,7 @@
 
 #version 460
 #extension GL_EXT_nonuniform_qualifier : require
+#extension GL_EXT_texture_shadow_lod : require
 #extension GL_GOOGLE_include_directive : require
 
 #include "scene.glsl"
@@ -39,16 +40,18 @@ const uint ThroughOutput = 1u;
 
 const float Pi = 3.14159265;
 
-// How much of the key light reaches the point: one tap of its cascade.
+// How much of the key light reaches the point: one tap of its cascade. The tap reads level 0 by
+// name: pixels take the branches around it apart, where implicit derivatives are undefined, and
+// with them Intel's Windows driver loses the device.
 float KeyShadow() {
     const float depth = -view_position.z;
     const uint cascade = depth < light.split_depths.y ? 0u : depth < light.split_depths.z ? 1u : 2u;
     const vec4 clip = light.shadow_projection[cascade] * vec4(view_position, 1.0);
     const vec3 coord = clip.xyz / clip.w;
     if (cascade == 2u) {
-        return texture(last_shadow_map, coord);
+        return textureLod(last_shadow_map, coord, 0.0);
     }
-    return texture(shadow_map, vec4(coord.xy, float(cascade), coord.z));
+    return textureLod(shadow_map, vec4(coord.xy, float(cascade), coord.z), 0.0);
 }
 
 // Where a ray that refracts at the surface lands on the screen.

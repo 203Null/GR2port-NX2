@@ -3,6 +3,7 @@
 
 #version 460
 #extension GL_EXT_nonuniform_qualifier : require
+#extension GL_EXT_texture_shadow_lod : require
 #extension GL_GOOGLE_include_directive : require
 #extension GL_KHR_shader_subgroup_basic : require
 #extension GL_KHR_shader_subgroup_ballot : require
@@ -59,11 +60,13 @@ vec4 Sample(uint handle, vec2 uv) {
                    uv);
 }
 
+// A tap reads level 0 by name: pixels take the branches around it apart, where implicit
+// derivatives are undefined, and with them Intel's Windows driver loses the device.
 float CascadeTap(uint cascade, vec3 coord, vec2 offset) {
     if (cascade == 2u) {
-        return texture(last_shadow_map, vec3(coord.xy + offset, coord.z));
+        return textureLod(last_shadow_map, vec3(coord.xy + offset, coord.z), 0.0);
     }
-    return texture(shadow_map, vec4(coord.xy + offset, float(cascade), coord.z));
+    return textureLod(shadow_map, vec4(coord.xy + offset, float(cascade), coord.z), 0.0);
 }
 
 // How much of the key light reaches the point: nine taps in the first cascade, four in the second

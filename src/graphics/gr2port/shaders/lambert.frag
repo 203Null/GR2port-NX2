@@ -3,6 +3,7 @@
 
 #version 460
 #extension GL_EXT_nonuniform_qualifier : require
+#extension GL_EXT_texture_shadow_lod : require
 #extension GL_GOOGLE_include_directive : require
 
 #include "scene.glsl"
@@ -27,15 +28,17 @@ layout(location = 5) flat in uint draw_index;
 layout(location = 0) out vec4 color;
 
 // How much of the key light reaches the point: one comparison in the first of the two nearer
-// cascades whose map holds it, else in the last cascade, as the game's program takes it.
+// cascades whose map holds it, else in the last cascade, as the game's program takes it. The
+// comparisons read level 0 by name: pixels take the branches around them apart, where implicit
+// derivatives are undefined, and with them Intel's Windows driver loses the device.
 float KeyShadow() {
     for (uint cascade = 0u; cascade < 2u; cascade++) {
         const vec3 coord = shadow_clip[cascade].xyz / shadow_clip[cascade].w;
         if (min(coord.x, coord.y) >= 0.0 && max(coord.x, coord.y) <= 1.0) {
-            return texture(shadow_map, vec4(coord.xy, float(cascade), coord.z));
+            return textureLod(shadow_map, vec4(coord.xy, float(cascade), coord.z), 0.0);
         }
     }
-    return texture(last_shadow_map, shadow_clip[2].xyz / shadow_clip[2].w);
+    return textureLod(last_shadow_map, shadow_clip[2].xyz / shadow_clip[2].w, 0.0);
 }
 
 // The game's opaque/Lambert pixel program: the colour map times the colour scale, lit by a
