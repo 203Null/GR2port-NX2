@@ -23,8 +23,9 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format);
 /// Render thread, between frames: whether the sun's shadow pass runs.
 void Choose(bool sun_shadow);
 
-/// With the GPU idle: points the apply passes at the scene's depth and colour.
-void Resize(vk::ImageView depth, vk::ImageView scene);
+/// With the GPU idle: points the apply passes at the scene's depth and colour, and BehindSet at
+/// behind in the colour's place.
+void Resize(vk::ImageView depth, vk::ImageView scene, vk::ImageView behind);
 
 /// The fog's scattered light for shaders to sample in the general layout, null when it is off.
 vk::ImageView ScatteredView();
@@ -42,8 +43,14 @@ void RecordApply(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent);
 bool BehindReady();
 
 /// Inside a rendering into a copy's colour, with the scene's depth and colour readable: writes the
-/// scene under the fog, as a copy of the scene and RecordApply over it would.
-void RecordBehind(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent);
+/// scene under the fog, as a copy of the scene and RecordApply over it would. If swapped is true,
+/// the pass reads Resize's behind as the scene's colour.
+void RecordBehind(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent, bool swapped = false);
+
+/// The layout of RecordBehind's set, and the set that reads Resize's behind as the scene's colour:
+/// for a pipeline that runs fog_apply.frag's PANES program.
+vk::DescriptorSetLayout ApplyLayout();
+vk::DescriptorSet BehindSet();
 
 /// Once per report: logs the fog's state and the packet's fog values.
 void Log(const u8* packet);

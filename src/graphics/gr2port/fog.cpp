@@ -108,6 +108,8 @@ std::array<vk::DescriptorSet, 2> g_cell_sets;
 std::array<vk::DescriptorSet, 2> g_shadow_sets;
 std::array<std::array<vk::DescriptorSet, 2>, 2> g_scatter_sets;
 vk::DescriptorSet g_apply_set;
+// As g_apply_set, with Resize's behind as the scene's colour.
+vk::DescriptorSet g_behind_set;
 Pipeline g_bake;
 Pipeline g_darkness_pipeline;
 Pipeline g_cells_pipeline;
@@ -228,10 +230,10 @@ bool CreateSets() {
     g_shadow_layout = CreateSetLayout(*g_device, bake);
     g_scatter_layout = CreateSetLayout(*g_device, scatter);
     g_apply_layout = CreateSetLayout(*g_device, apply);
-    // Bakes 2, darkness 2, cells 2, shadows 2, scattering 4, apply 1.
-    constexpr u32 Sets = 13;
+    // Bakes 2, darkness 2, cells 2, shadows 2, scattering 4, apply 2.
+    constexpr u32 Sets = 14;
     const std::array<vk::DescriptorPoolSize, 2> sizes{{
-        {Combined, 2 + 2 + 2 * 5 + 2 + 4 * 3 + 3},
+        {Combined, 2 + 2 + 2 * 5 + 2 + 4 * 3 + 2 * 3},
         {Storage, 2 + 2 + 2 + 2 + 4},
     }};
     g_pool = d.device
@@ -247,7 +249,7 @@ bool CreateSets() {
     const std::array<vk::DescriptorSetLayout, Sets> layouts{
         g_bake_layout,    g_bake_layout,    g_darkness_layout, g_darkness_layout, g_cell_layout,
         g_cell_layout,    g_shadow_layout,  g_shadow_layout,   g_scatter_layout,  g_scatter_layout,
-        g_scatter_layout, g_scatter_layout, g_apply_layout,
+        g_scatter_layout, g_scatter_layout, g_apply_layout,    g_apply_layout,
     };
     const auto [result, sets] = d.device.allocateDescriptorSets(
         {.descriptorPool = g_pool, .descriptorSetCount = Sets, .pSetLayouts = layouts.data()},
@@ -264,6 +266,7 @@ bool CreateSets() {
         g_scatter_sets[i][1] = sets[9 + 2 * i];
     }
     g_apply_set = sets[12];
+    g_behind_set = sets[13];
     for (u32 i = 0; i < Layers; i++) {
         Write(g_bake_sets[i], 0, 0, Combined, g_noise[FbmNoise], g_wrap_sampler);
         Write(g_bake_sets[i], 1, 0, Storage, g_maps[i], {});
@@ -289,6 +292,7 @@ bool CreateSets() {
         }
     }
     Write(g_apply_set, 1, 0, Combined, g_scattered, g_clamp_sampler);
+    Write(g_behind_set, 1, 0, Combined, g_scattered, g_clamp_sampler);
     return true;
 }
 
@@ -518,7 +522,7 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format) {
     return g_enabled;
 }
 
-void Resize(vk::ImageView depth, vk::ImageView scene) {
+void Resize(vk::ImageView depth, vk::ImageView scene, vk::ImageView behind) {
     if (!g_enabled) {
         return;
     }
@@ -527,6 +531,11 @@ void Resize(vk::ImageView depth, vk::ImageView scene) {
           vk::ImageLayout::eDepthStencilReadOnlyOptimal);
     const Image scene_image{.view = scene};
     Write(g_apply_set, 2, 0, Combined, scene_image, g_nearest_sampler,
+          vk::ImageLayout::eShaderReadOnlyOptimal);
+    Write(g_behind_set, 0, 0, Combined, depth_image, g_nearest_sampler,
+          vk::ImageLayout::eDepthStencilReadOnlyOptimal);
+    const Image behind_image{.view = behind};
+    Write(g_behind_set, 2, 0, Combined, behind_image, g_nearest_sampler,
           vk::ImageLayout::eShaderReadOnlyOptimal);
 }
 
@@ -605,8 +614,8 @@ void RecordVolumes(vk::CommandBuffer cmd, const Scene::Header& header, u64 addre
 
 namespace {
 
-void RecordApplyWith(vk::CommandBuffer cmd, const Pipeline& pipeline, u64 address,
-                     vk::Extent2D extent) {
+void RecordApplyWith(vk::CommandBuffer cmd, const Pipeline& pipeline, vk::DescriptorSet set,
+                     u64 address, vk::Extent2D extent) {
     const auto& dl = g_device->dispatch;
     const vk::Viewport viewport{
         .width = static_cast<float>(extent.width),
@@ -615,8 +624,7 @@ void RecordApplyWith(vk::CommandBuffer cmd, const Pipeline& pipeline, u64 addres
     };
     const FogPush push{.fog = address + Scene::FogOffset};
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline.pipeline, dl);
-    cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline.layout, 0, g_apply_set, {},
-                           dl);
+    cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline.layout, 0, set, {}, dl);
     cmd.setViewport(0, viewport, dl);
     cmd.setScissor(0, vk::Rect2D{{0, 0}, extent}, dl);
     cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
@@ -628,7 +636,7 @@ void RecordApplyWith(vk::CommandBuffer cmd, const Pipeline& pipeline, u64 addres
 
 void RecordApply(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent) {
     if (Ready()) {
-        RecordApplyWith(cmd, g_apply, address, extent);
+        RecordApplyWith(cmd, g_apply, g_apply_set, address, extent);
     }
 }
 
@@ -636,8 +644,16 @@ bool BehindReady() {
     return Ready();
 }
 
-void RecordBehind(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent) {
-    RecordApplyWith(cmd, g_behind, address, extent);
+void RecordBehind(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent, bool swapped) {
+    RecordApplyWith(cmd, g_behind, swapped ? g_behind_set : g_apply_set, address, extent);
+}
+
+vk::DescriptorSetLayout ApplyLayout() {
+    return g_apply_layout;
+}
+
+vk::DescriptorSet BehindSet() {
+    return g_behind_set;
 }
 
 void Log(const u8* packet) {

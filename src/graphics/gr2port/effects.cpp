@@ -342,6 +342,10 @@ void Resize(vk::ImageView depth, vk::ImageView background) {
     g_device->device.updateDescriptorSets(writes, {}, g_device->dispatch);
 }
 
+bool HasTransparentFg(const Scene::Header& header) {
+    return HasList(header, ListTransparentFg);
+}
+
 void RecordHidden(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,
                   vk::Buffer buffer, u64 offset) {
     const Scene::EffectHeader& frame = header.effects;

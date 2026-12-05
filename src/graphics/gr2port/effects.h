@@ -24,6 +24,9 @@ vk::PipelineColorBlendAttachmentState BlendState(u32 mode);
 /// With the GPU idle: points the programs at the scene's depth and at the copy of its colour.
 void Resize(vk::ImageView depth, vk::ImageView background);
 
+/// Whether the packet has a TransparentFg list.
+bool HasTransparentFg(const Scene::Header& header);
+
 /// Inside SelfTranslucent's rendering, with its viewport set: draws the game's first two lists of
 /// the packet at address, which is at offset in buffer.
 void RecordHidden(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 address,

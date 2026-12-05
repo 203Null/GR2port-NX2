@@ -6,14 +6,24 @@
 
 #include "scene.glsl"
 
-layout(set = 0, binding = 0) uniform sampler2D scene_depth;
-layout(set = 0, binding = 1) uniform sampler3D scattered;
+// With PANES the program runs on the glass panes' triangles: its set and its constant follow
+// their vertex program's.
+#ifdef PANES
+#define FOG_SET 2
+#define FOG_OFFSET 32
+#else
+#define FOG_SET 0
+#define FOG_OFFSET 0
+#endif
+
+layout(set = FOG_SET, binding = 0) uniform sampler2D scene_depth;
+layout(set = FOG_SET, binding = 1) uniform sampler3D scattered;
 #ifdef BEHIND
-layout(set = 0, binding = 2) uniform sampler2D scene_color;
+layout(set = FOG_SET, binding = 2) uniform sampler2D scene_color;
 #endif
 
 layout(push_constant) uniform Constants {
-    Fog fog;
+    layout(offset = FOG_OFFSET) Fog fog;
 };
 
 layout(location = 0) out vec4 color;

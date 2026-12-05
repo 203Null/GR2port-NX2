@@ -819,7 +819,7 @@ bool Thread::ResizeScene(vk::Extent2D output) {
         !Water::Resize(extent, Glass::BehindView()) || !SelfTranslucent::Resize(extent)) {
         return false;
     }
-    Fog::Resize(depth.view, Look::SceneView());
+    Fog::Resize(depth.view, Look::SceneView(), Glass::BehindView());
     if (!Particles::Resize(depth.view, World::AlbedoView(), extent)) {
         return false;
     }
@@ -1430,16 +1430,20 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, timestamps,
                             Timestamps * slot_index + OcclusionTimestamp, dl);
     }
+    // In a frame that draws its fog once, the draws before the panes go to the image the panes
+    // refract: the fog's pass at their slot writes the scene's.
+    const bool fogs_once = drawn && Glass::FogsOnce(header, packet.data);
+    const vk::ImageView first_view = fogs_once ? Glass::BehindView() : Look::SceneView();
     // The last frame sampled the scene's colour in its meter and its picture.
-    ImageBarrier(d, cmd, Look::SceneImage(), vk::ImageLayout::eUndefined,
-                 vk::ImageLayout::eColorAttachmentOptimal,
+    ImageBarrier(d, cmd, fogs_once ? Glass::BehindImage() : Look::SceneImage(),
+                 vk::ImageLayout::eUndefined, vk::ImageLayout::eColorAttachmentOptimal,
                  vk::PipelineStageFlagBits2::eComputeShader |
                      vk::PipelineStageFlagBits2::eFragmentShader,
                  vk::AccessFlagBits2::eNone, vk::PipelineStageFlagBits2::eColorAttachmentOutput,
                  vk::AccessFlagBits2::eColorAttachmentWrite);
     // With Speedups the light pass writes every pixel of its target.
     const vk::RenderingAttachmentInfo lit{
-        .imageView = Look::SceneView(),
+        .imageView = first_view,
         .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
         .loadOp = drawn && Settings::Speedups() ? vk::AttachmentLoadOp::eDontCare
                                                 : vk::AttachmentLoadOp::eClear,
@@ -1481,7 +1485,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     };
     cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &lit_barrier}, dl);
     const vk::RenderingAttachmentInfo forward{
-        .imageView = Look::SceneView(),
+        .imageView = first_view,
         .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
         .loadOp = vk::AttachmentLoadOp::eLoad,
         .storeOp = vk::AttachmentStoreOp::eStore,
@@ -1585,14 +1589,14 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     if (drawn) {
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::EffectsBehind);
         Effects::RecordTransparentBg(cmd, header, packet.data, packet.address,
-                                     scene_slots[packet.slot].buffer, offset, Look::SceneView(),
-                                     depth, extent);
+                                     scene_slots[packet.slot].buffer, offset, first_view, depth,
+                                     extent);
         PassTimes::Mark(cmd, PassTimes::Pass::EffectsBg);
         low_particles(Particles::Group::LowTransparent);
         PassTimes::Mark(cmd, PassTimes::Pass::LowTransparent);
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Glass);
         Glass::Record(cmd, header, packet.address, scene_slots[packet.slot].buffer, offset, depth,
-                      extent);
+                      extent, fogs_once);
         PassTimes::Mark(cmd, PassTimes::Pass::Glass);
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Water);
         if (Catcher::On) {
@@ -1619,28 +1623,35 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                                      depth.view, extent);
         PassTimes::Mark(cmd, PassTimes::Pass::EffectsFg);
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::FogApply);
-        // The fog blends over the forward draws' colour.
-        const vk::MemoryBarrier2 forward_barrier{
-            .srcStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-            .srcAccessMask = vk::AccessFlagBits2::eColorAttachmentWrite,
-            .dstStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-            .dstAccessMask = vk::AccessFlagBits2::eColorAttachmentRead |
-                             vk::AccessFlagBits2::eColorAttachmentWrite,
-        };
-        cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &forward_barrier}, dl);
-        const vk::RenderingAttachmentInfo fogged{
-            .imageView = Look::SceneView(),
-            .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
-            .loadOp = vk::AttachmentLoadOp::eLoad,
-            .storeOp = vk::AttachmentStoreOp::eStore,
-        };
-        cmd.beginRendering({.renderArea = {{0, 0}, extent},
-                            .layerCount = 1,
-                            .colorAttachmentCount = 1,
-                            .pColorAttachments = &fogged},
-                           dl);
-        Fog::RecordApply(cmd, packet.address, extent);
-        cmd.endRendering(dl);
+        if (fogs_once) {
+            // The scene's image holds the scene under the fog but for the panes' pixels.
+            Glass::RecordPaneFog(cmd, header, packet.address, scene_slots[packet.slot].buffer,
+                                 offset, extent);
+        } else {
+            // The fog blends over the forward draws' colour.
+            const vk::MemoryBarrier2 forward_barrier{
+                .srcStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                .srcAccessMask = vk::AccessFlagBits2::eColorAttachmentWrite,
+                .dstStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                .dstAccessMask = vk::AccessFlagBits2::eColorAttachmentRead |
+                                 vk::AccessFlagBits2::eColorAttachmentWrite,
+            };
+            cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &forward_barrier},
+                                 dl);
+            const vk::RenderingAttachmentInfo fogged{
+                .imageView = Look::SceneView(),
+                .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
+                .loadOp = vk::AttachmentLoadOp::eLoad,
+                .storeOp = vk::AttachmentStoreOp::eStore,
+            };
+            cmd.beginRendering({.renderArea = {{0, 0}, extent},
+                                .layerCount = 1,
+                                .colorAttachmentCount = 1,
+                                .pColorAttachments = &fogged},
+                               dl);
+            Fog::RecordApply(cmd, packet.address, extent);
+            cmd.endRendering(dl);
+        }
         PassTimes::Mark(cmd, PassTimes::Pass::FogApply);
         // The game's particle passes, after its fog.
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Particles);
