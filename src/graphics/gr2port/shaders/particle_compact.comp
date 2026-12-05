@@ -7,7 +7,8 @@
 // A workgroup to a debris draw: lists, in order, the draw's instances its programs show
 // (ParticleModel) that may land in the view, and writes its commands to draw only those. An
 // instance not shown gives every vertex the position 0, and one whose mesh lies past a side of the
-// view gives no fragment either, which makes the lists' draws the same as the game's.
+// view gives no fragment either, which makes the lists' draws the same as the game's. The mesh's
+// box is the capture's, of every point of the mesh (Scene::ParticleDraw).
 
 #define PARTICLE_PUSH_LIGHTS
 #define PARTICLE_PUSH_COMPACTION
@@ -15,16 +16,14 @@
 #include "particle_gpu_push.glsl"
 #include "particle_gpu_vertex.glsl"
 #include "particle_gpu_model_vertex.glsl"
-uint mesh_vertex;
-#define MESH_VERTEX mesh_vertex
+#define MESH_VERTEX 0u
 #include "effect_mesh.glsl"
 
 layout(local_size_x = 64) in;
 
 // As particles.cpp's CompactJob and CompactRef: the draw, whether its programs take their
 // particles from the instance list (particle_surface_shadow.vert), its instances, where its list
-// starts in the live words, its commands and the meshes' 16-bit indices; and a command, by its
-// index in the packet's.
+// starts in the live words and its commands; and a command, by its index in the packet's.
 struct CompactJob {
     uint draw;
     uint listed;
@@ -32,7 +31,7 @@ struct CompactJob {
     uint list;
     uint first_ref;
     uint refs;
-    Address mesh_indices;
+    uint unused[2];
 };
 
 struct CompactRef {
@@ -59,8 +58,6 @@ layout(buffer_reference, std430, buffer_reference_align = 4) writeonly buffer Co
 };
 
 shared uint scan[64];
-shared vec3 lows[64];
-shared vec3 highs[64];
 
 // Whether some of the mesh of the particle setup holds, in its box from low to high, may land in
 // the view: not when the eight corners, which the particle's scale, turns and place take as they
@@ -89,32 +86,10 @@ void main() {
     const bool has_mesh = !IsNull(mesh.vertices);
     // The refs follow the jobs, a job a workgroup.
     CompactRefs refs = CompactRefs(AddressAt(compaction_jobs_address, gl_NumWorkGroups.x * 32u));
-    // The box of the mesh points the draw's commands take.
-    vec3 low = vec3(uintBitsToFloat(0x7f7fffffu));
-    vec3 high = -low;
-    for (uint r = 0u; has_mesh && r < job.refs; r++) {
-        const CompactRef ref = refs.refs[job.first_ref + r];
-        for (uint k = lane; k < ref.index_count; k += 64u) {
-            const uint at = ref.first_index + k;
-            const uint pair = RecordWords(job.mesh_indices).words[at >> 1];
-            mesh_vertex = pair >> ((at & 1u) * 16u) & 0xffffu;
-            const vec3 point = MeshPosition(mesh);
-            low = min(low, point);
-            high = max(high, point);
-        }
-    }
-    lows[lane] = low;
-    highs[lane] = high;
-    barrier();
-    for (uint half_lanes = 32u; half_lanes > 0u; half_lanes >>= 1u) {
-        if (lane < half_lanes) {
-            lows[lane] = min(lows[lane], lows[lane + half_lanes]);
-            highs[lane] = max(highs[lane], highs[lane + half_lanes]);
-        }
-        barrier();
-    }
-    low = lows[0];
-    high = highs[0];
+    // The box of the mesh's points (Scene::ParticleDraw's box_low and box_high).
+    RecordWords draw = DrawWords();
+    const vec3 low = uintBitsToFloat(uvec3(draw.words[297], draw.words[298], draw.words[299]));
+    const vec3 high = uintBitsToFloat(uvec3(draw.words[300], draw.words[301], draw.words[302]));
     LiveWords live = LiveWords(live_instances_address);
     uint shown_count = 0u;
     for (uint first = 0u; has_mesh && first < job.instances; first += 64u) {

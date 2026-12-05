@@ -14,7 +14,7 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Par
     float constants[84];
     uint gpufx_used[4];
 };
-const uint ParticleDrawBytes = 1192u;
+const uint ParticleDrawBytes = 1216u;
 const uint ScreenSize = 64u;
 const uint ClipPlane = 68u;
 const uint MaterialAttr = 72u;

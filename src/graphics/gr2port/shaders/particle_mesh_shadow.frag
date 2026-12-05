@@ -16,7 +16,7 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Par
     float constants[88];
 };
 
-const uint ParticleDrawBytes = 1192u;
+const uint ParticleDrawBytes = 1216u;
 
 layout(set = 1, binding = 2) uniform texture2D depth_texture;
 layout(set = 1, binding = 3) uniform sampler depth_sampler;

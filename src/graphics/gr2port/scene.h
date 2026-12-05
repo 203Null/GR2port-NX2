@@ -998,7 +998,8 @@ struct ParticleSample {
 static_assert(sizeof(ParticleSample) == 136);
 
 /// A particle draw: the game's PfxBufferCommon, then the handles of its four textures. A model's
-/// draw adds how many meshes its set has and which this is, and the mesh. A kind 4 mesh adds the
+/// draw adds how many meshes its set has and which this is, the mesh, and at the end the box of
+/// the mesh's points, which the debris compaction tests against the view. A kind 4 mesh adds the
 /// constants of its material's programs and the handles of its maps: a surface's colour map,
 /// normal map, mask, layered colour map and layered normal map, a gem's colour and normal maps, an
 /// effect's four colour maps, with its displacement map in the mesh.
@@ -1011,9 +1012,11 @@ struct ParticleDraw {
     float vertex_constants[104];
     float pixel_constants[72];
     u32 maps[5];
+    float box_low[3];
+    float box_high[3];
     u32 padding2;
 };
-static_assert(sizeof(ParticleDraw) == 1192);
+static_assert(sizeof(ParticleDraw) == 1216);
 
 /// Consecutive particle commands of one pipeline and state. The pipeline is the vertex program's
 /// shape times the programs per shape, plus the pixel program, or ParticleEffectPipeline.

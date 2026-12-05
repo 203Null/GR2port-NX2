@@ -31,7 +31,7 @@ layout(location = 15) flat out uint draw_index;
 
 // Record sizes in bytes: the draw, a particle, an emitter, a description, an effect and a
 // material.
-const uint ParticleDrawBytes = 1192u;
+const uint ParticleDrawBytes = 1216u;
 const uint ParticleBytes = 64u;
 const uint EmitterBytes = 128u;
 const uint DescriptionBytes = 256u;

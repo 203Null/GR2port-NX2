@@ -383,8 +383,7 @@ bool g_noise_copied = false;
 bool g_pool_ready = false;
 // The compaction's jobs and refs (particle_compact.comp): a debris draw, whether its programs take
 // their particles from the instance list, its instances, where its list starts in the live words,
-// its first ref and refs, and the meshes' 16-bit indices; and a command of it, by its index in the
-// packet's.
+// its first ref and refs; and a command of it, by its index in the packet's.
 struct CompactJob {
     u32 draw;
     u32 listed;
@@ -392,7 +391,7 @@ struct CompactJob {
     u32 list;
     u32 first_ref;
     u32 refs;
-    u64 mesh_indices;
+    u32 unused[2];
 };
 static_assert(sizeof(CompactJob) == 32);
 struct CompactRef {
@@ -2121,8 +2120,7 @@ void RecordCompaction(vk::CommandBuffer cmd, const Scene::Header& header, const 
             jobs.push_back({.draw = draw,
                             .listed = listed ? 1u : 0u,
                             .instances = commands[i].instance_count,
-                            .list = words,
-                            .mesh_indices = Meshes::IndexAddress()});
+                            .list = words});
             words += commands[i].instance_count;
         }
         jobs[job_of[draw]].refs++;

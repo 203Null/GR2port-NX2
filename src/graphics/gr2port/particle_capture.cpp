@@ -1033,6 +1033,8 @@ private:
         record.mesh.normal = mesh.normal;
         record.mesh.tangent = mesh.tangent;
         record.mesh.vertex_color = mesh.vertex_color;
+        std::copy_n(mesh.box_low, 3, record.box_low);
+        std::copy_n(mesh.box_high, 3, record.box_high);
     }
 
     void AddSubmesh(const RunState& state, const Meshes::Mesh& mesh, VAddr submesh, u32 draw,
