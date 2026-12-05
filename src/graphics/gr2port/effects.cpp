@@ -31,6 +31,7 @@ struct DrawPush {
     u64 lights;
     u64 point_lights;
     u64 light_grid;
+    u64 draw;
 };
 
 struct BlendMode {
@@ -180,6 +181,7 @@ void DrawRuns(vk::CommandBuffer cmd, const Scene::Header& header, const u8* pack
         .point_lights = address + Scene::PointLightsOffset,
         .light_grid = PointLights::GridAddress(),
     };
+    const u64 commands = Scene::EffectCommandsOffset(header.room);
     cmd.bindIndexBuffer(Meshes::IndexBuffer(), 0, vk::IndexType::eUint16, dl);
     for (u32 i = 0; i < frame.runs; i++) {
         const Scene::EffectRun& run = runs[i];
@@ -190,16 +192,23 @@ void DrawRuns(vk::CommandBuffer cmd, const Scene::Header& header, const u8* pack
         const std::array sets{Textures::Set(), g_set};
         cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline.pipeline, dl);
         cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline.layout, 0, sets, {}, dl);
-        cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
-                          &push, dl);
+        cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0,
+                          offsetof(DrawPush, draw), &push, dl);
         const DepthMode& depth = DepthModes[run.depth_mode];
         cmd.setCullMode(depth.cull, dl);
         cmd.setDepthTestEnable(depth.test, dl);
         cmd.setDepthWriteEnable(depth.write && depth_writes, dl);
-        cmd.drawIndexedIndirect(buffer,
-                                offset + Scene::EffectCommandsOffset(header.room) +
-                                    u64{run.first} * sizeof(Scene::Command),
-                                run.count, sizeof(Scene::Command), dl);
+        // Each draw pushes its record's address: the pixel program takes the record's words from
+        // it, once a draw.
+        for (u32 k = 0; k < run.count; k++) {
+            const u64 at = commands + u64{run.first + k} * sizeof(Scene::Command);
+            Scene::Command command;
+            std::memcpy(&command, packet + at, sizeof(command));
+            const u64 draw = push.draws + u64{command.first_instance} * sizeof(Scene::EffectDraw);
+            cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics,
+                              offsetof(DrawPush, draw), sizeof(draw), &draw, dl);
+            cmd.drawIndexedIndirect(buffer, offset + at, 1, sizeof(Scene::Command), dl);
+        }
     }
 }
 
