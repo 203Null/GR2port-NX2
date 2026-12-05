@@ -28,7 +28,7 @@ layout(push_constant) uniform Constants {
     Input emitters;
     // 64 words each; the spawn program spawns for a description whose word 4 is 1.
     Input descriptions;
-    // Per emitter: the steps without an owner, and SpawnBit.
+    // Per emitter: the steps without an owner, SpawnBit, and its description from DescriptionShift.
     Output steps;
     // The list's length, the dispatch's three group counts, then the emitters.
     Output listing;
@@ -40,6 +40,7 @@ layout(push_constant) uniform Constants {
 const uint Settled = 4u;
 const uint SpawnBit = 0x100u;
 const uint StepMask = 0xffu;
+const uint DescriptionShift = 16u;
 
 void main() {
     const uint emitter = gl_GlobalInvocationID.x;
@@ -47,17 +48,22 @@ void main() {
         return;
     }
     const bool owned = owners.w[2u * emitter] != 0u;
-    const uint description = emitters.w[32u * emitter + 8u];
+    const uint last = steps.w[emitter];
+    // A settled emitter's record is as it was when its description was kept: both copies of the
+    // pool hold it, and the update and spawn programs, which skip it, are all that write it.
+    uint description = last >> DescriptionShift;
+    if (owned || (last & StepMask) != Settled) {
+        description = min(emitters.w[32u * emitter + 8u], DescriptionCount);
+    }
     // A description past the table reads 0.
     const uint known = min(description, DescriptionCount - 1u);
     const uint mode = descriptions.w[64u * known + 4u];
     const uint spawns = description < DescriptionCount && mode == 1u ? SpawnBit : 0u;
-    const uint last = steps.w[emitter];
     uint count = 0u;
     if (!owned && (last & SpawnBit) == spawns) {
         count = min((last & StepMask) + 1u, Settled);
     }
-    steps.w[emitter] = count | spawns;
+    steps.w[emitter] = count | spawns | (description << DescriptionShift);
     if (count < Settled) {
         const uint slot = atomicAdd(listing.w[0], 1u);
         listing.w[4u + slot] = emitter;

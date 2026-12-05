@@ -371,8 +371,8 @@ Buffer g_noise;
 Buffer g_colors;
 std::array<Buffer, 2> g_particles;
 std::array<Buffer, 2> g_objects;
-// Per emitter, the steps since its owner let it go; and the list of emitters the update and spawn
-// programs run on, after its length and its dispatch.
+// Per emitter, the steps since its owner let it go and its description; and the list of emitters
+// the update and spawn programs run on, after its length and its dispatch.
 Buffer g_steps;
 Buffer g_active;
 u32 g_next = 0;
