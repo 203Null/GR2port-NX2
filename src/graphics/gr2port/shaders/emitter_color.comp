@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: Copyright 2026 GR2port
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-// The game's ExtractEmitterColor compute program 0x1c341b0: for each effect object at most a
-// thirtieth of a second into its description whose description asks for a tint, the colour of
+// The game's ExtractEmitterColor compute program 0x1c341b0: for each effect object of the active
+// list at most a thirtieth of a second into its description whose description asks for a tint
+// (an object the list leaves out has the dead object's mark, which the game's program, run on
+// every object, leaves at once), the colour of
 // nine taps of the albedo's copy around a random point of the description's box, seen through the
 // view and its projection, averaged and turned by 1/2.2.
 #version 460
@@ -26,6 +28,8 @@ layout(push_constant) uniform Push {
     Address colors_address;
     // The view's rows at word 0, its projection's at 16, and a quarter of the render size at 64.
     Address scene_address;
+    // The active list: the count at word 0, the objects from word 4.
+    Address active_address;
 };
 
 // An effect object (128 bytes): its position, its description, a mark of a dead object, its time,
@@ -83,7 +87,12 @@ vec3 Tap(float u, float v) {
 }
 
 void main() {
-    const uint index = gl_WorkGroupID.x * 64u + gl_LocalInvocationID.x;
+    const uint slot = gl_WorkGroupID.x * 64u + gl_LocalInvocationID.x;
+    Words listing = Words(active_address);
+    if (slot >= listing.words[0]) {
+        return;
+    }
+    const uint index = listing.words[4u + slot];
     // An emitter past the pool, and its colour, are not touched.
     if (index >= EmitterCount) {
         return;

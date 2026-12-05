@@ -253,6 +253,7 @@ struct EmitterColorPush {
     u64 description;
     u64 color_out;
     u64 per_scene;
+    u64 active;
 };
 
 // The programs without a skin read the members before weights.
@@ -2335,13 +2336,14 @@ void RecordEmitterColors(vk::CommandBuffer cmd, const Scene::Header& header, u64
         .description = g_description.address,
         .color_out = g_colors.address,
         .per_scene = address + Scene::ParticleColorSceneOffset,
+        .active = g_active.address,
     };
     cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_emitter_color.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_emitter_color.layout, 0,
                            g_compute_color_set, {}, dl);
     cmd.pushConstants(g_emitter_color.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(colors),
                       &colors, dl);
-    cmd.dispatch(Groups(std::min(frame.objects, g_pool_objects)), 1, 1, dl);
+    cmd.dispatchIndirect(g_active.buffer, sizeof(u32), dl);
     FullBarrier(cmd);
 
     constexpr u32 CopyGroupPixels = 8;
