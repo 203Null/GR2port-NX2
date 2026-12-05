@@ -37,28 +37,43 @@ layout(push_constant) uniform Constants {
     Address merged;
 };
 
-// A lane writes two indices a turn. A draw whose indices start a word reads each pair in one word.
+// The four indices that start at a word's low half (odd 0) or at its high half (odd 1), given that
+// word, the next, and the one after when odd.
+uvec4 FourIndices(uint a, uint b, uint c, uint odd) {
+    return odd != 0u ? uvec4(a >> 16, b & 0xffffu, b >> 16, c & 0xffffu)
+                     : uvec4(a & 0xffffu, a >> 16, b & 0xffffu, b >> 16);
+}
+
+// A lane writes four indices a turn: the turn's words load together, so the lane waits for memory
+// once, and the four leave in adjacent stores. The last turn of a draw may hold fewer.
 void main() {
     const MergedDraw draw = MergedDrawList(draws).draws[gl_WorkGroupID.x];
     const uint record = draw.record << 16;
+    const uint odd = draw.first_index & 1u;
     const uint first_word = draw.first_index >> 1;
-    const bool aligned = (draw.first_index & 1u) == 0u;
-    for (uint i = 2u * gl_LocalInvocationID.x; i < draw.index_count; i += 2u * gl_WorkGroupSize.x) {
-        const uint word = MeshIndices(mesh_indices).words[first_word + (i >> 1)];
-        uint low;
-        uint high;
-        if (aligned) {
-            low = word & 0xffffu;
-            high = word >> 16;
+    MeshIndices source = MeshIndices(mesh_indices);
+    MergedIndices target = MergedIndices(merged);
+    for (uint i = 4u * gl_LocalInvocationID.x; i < draw.index_count; i += 4u * gl_WorkGroupSize.x) {
+        const uint word = first_word + (i >> 1);
+        const uint place = draw.merged + i;
+        // A word past the draw's last reads that last word.
+        const uint last_word = (draw.first_index + draw.index_count - 1u) >> 1;
+        const uvec4 four =
+            record | FourIndices(source.words[word], source.words[min(word + 1u, last_word)],
+                                 source.words[min(word + 1u + odd, last_word)], odd);
+        if (i + 4u <= draw.index_count) {
+            target.indices[place] = four.x;
+            target.indices[place + 1u] = four.y;
+            target.indices[place + 2u] = four.z;
+            target.indices[place + 3u] = four.w;
         } else {
-            low = word >> 16;
-            high = i + 1u < draw.index_count
-                       ? MeshIndices(mesh_indices).words[first_word + (i >> 1) + 1u] & 0xffffu
-                       : 0u;
-        }
-        MergedIndices(merged).indices[draw.merged + i] = record | low;
-        if (i + 1u < draw.index_count) {
-            MergedIndices(merged).indices[draw.merged + i + 1u] = record | high;
+            target.indices[place] = four.x;
+            if (i + 1u < draw.index_count) {
+                target.indices[place + 1u] = four.y;
+            }
+            if (i + 2u < draw.index_count) {
+                target.indices[place + 2u] = four.z;
+            }
         }
     }
 }
