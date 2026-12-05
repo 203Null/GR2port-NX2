@@ -59,6 +59,8 @@ struct LightPush {
     u64 light;
     u64 point_lights;
     u64 grid;
+    // With Speedups, what shows where no surface lies.
+    alignas(16) float background[4];
 };
 
 // The light block, and the frame's place in the game's cycle of 26 frames.
@@ -794,7 +796,7 @@ void RecordOcclusion(vk::CommandBuffer cmd, u64 address) {
     WrittenBarrier(cmd);
 }
 
-void RecordLight(vk::CommandBuffer cmd, u64 address) {
+void RecordLight(vk::CommandBuffer cmd, u64 address, std::span<const float, 3> background) {
     const auto& dl = g_device->dispatch;
     const vk::Viewport viewport{
         .x = 0.0f,
@@ -809,6 +811,7 @@ void RecordLight(vk::CommandBuffer cmd, u64 address) {
         .light = address + Scene::LightOffset,
         .point_lights = address + Scene::PointLightsOffset,
         .grid = PointLights::GridAddress(),
+        .background = {background[0], background[1], background[2], 0.0f},
     };
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, g_light.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, g_light.layout, 0, sets, {}, dl);

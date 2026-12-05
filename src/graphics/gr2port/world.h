@@ -4,6 +4,7 @@
 #pragma once
 
 #include <array>
+#include <span>
 
 #include "graphics/gr2port/device.h"
 #include "graphics/gr2port/scene.h"
@@ -58,7 +59,8 @@ void RecordLines(vk::CommandBuffer cmd, u64 address);
 /// occlusion from the depths and normals, at the scene's size or below Original at half its size.
 void RecordOcclusion(vk::CommandBuffer cmd, u64 address);
 
-/// Inside a rendering into the scene's colour, after RecordOcclusion: lights the surfaces.
-void RecordLight(vk::CommandBuffer cmd, u64 address);
+/// Inside a rendering into the scene's colour, after RecordOcclusion: lights the surfaces. With
+/// Speedups it also writes background where no surface lies, so the rendering need not clear.
+void RecordLight(vk::CommandBuffer cmd, u64 address, std::span<const float, 3> background);
 
 } // namespace Gr2Port::World

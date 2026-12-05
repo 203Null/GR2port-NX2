@@ -27,6 +27,10 @@ layout(push_constant) uniform Constants {
     Light light;
     PointLights lights;
     LightGrid grid;
+#ifdef SPEEDUPS
+    // What shows where no surface lies.
+    vec4 background;
+#endif
 };
 
 layout(location = 0) out vec4 color;
@@ -315,7 +319,14 @@ void main() {
     const ivec2 pixel = ivec2(gl_FragCoord.xy);
     const float depth = texelFetch(scene_depth, pixel, 0).r;
     if (depth <= 0.0) {
+#ifdef SPEEDUPS
+        // The pass does not clear its target: where the driver draws straight to the target, a
+        // clear is a pass over all of it before the draw.
+        color = vec4(background.rgb, 0.0);
+        return;
+#else
         discard;
+#endif
     }
     const vec2 uv = gl_FragCoord.xy / vec2(textureSize(scene_depth, 0));
     // Reverse depth to the game's OpenGL depth.

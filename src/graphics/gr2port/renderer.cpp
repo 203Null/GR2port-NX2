@@ -1437,10 +1437,12 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                      vk::PipelineStageFlagBits2::eFragmentShader,
                  vk::AccessFlagBits2::eNone, vk::PipelineStageFlagBits2::eColorAttachmentOutput,
                  vk::AccessFlagBits2::eColorAttachmentWrite);
+    // With Speedups the light pass writes every pixel of its target.
     const vk::RenderingAttachmentInfo lit{
         .imageView = Look::SceneView(),
         .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
-        .loadOp = vk::AttachmentLoadOp::eClear,
+        .loadOp = drawn && Settings::Speedups() ? vk::AttachmentLoadOp::eDontCare
+                                                : vk::AttachmentLoadOp::eClear,
         .storeOp = vk::AttachmentStoreOp::eStore,
         .clearValue = {.color =
                            vk::ClearColorValue{.float32 = std::array<float, 4>{header.background[0],
@@ -1457,7 +1459,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                         .pColorAttachments = &lit},
                        dl);
     if (drawn) {
-        World::RecordLight(cmd, packet.address);
+        World::RecordLight(cmd, packet.address, header.background);
     }
     cmd.endRendering(dl);
     PassTimes::Mark(cmd, PassTimes::Pass::Light);
