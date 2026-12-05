@@ -79,8 +79,32 @@ vec4 ContourClip(Contours table, uint record, uint vertex) {
     return table.contours[record].world_view_projection * vec4(model, 1.0);
 }
 
-// The game's G2_CH_Contour vertex programs: the view normal's direction, and a strength that grows
-// with the distance from a point of the character.
+// The game's G2_CH_Contour vertex programs on a vertex's model position, its position before
+// skinning and its normal: the view normal's direction, and a strength that grows with the
+// distance from a point of the character.
+ContourPoint ContourPointOf(Contours table, uint record, vec3 model, vec3 unskinned, vec3 n) {
+    const mat4 world_view = table.contours[record].world_view;
+    ContourPoint point;
+    point.clip = table.contours[record].world_view_projection * vec4(model, 1.0);
+    const vec3 view_position = (world_view * vec4(model, 1.0)).xyz;
+    const vec3 view_normal = normalize(mat3(world_view) * n);
+    point.direction =
+        -view_normal.xy * inversesqrt(max(dot(view_normal.xy, view_normal.xy), 1e-12));
+    point.facing = abs(view_normal.z);
+    point.phase = 0.001 * (unskinned.x + unskinned.y + unskinned.z);
+    const vec4 center = table.contours[record].fade_center;
+    const vec3 offset = view_position - center.xyz;
+    const float offset_length = length(offset);
+    const float turned =
+        max(1.0 - table.contours[record].fading * abs(offset.z / offset_length), 0.0);
+    const float reach = min(center.w * offset_length, 1.0);
+    point.strength = clamp(reach * (reach + turned - reach * turned) +
+                               table.contours[record].transparency,
+                           0.0, 1.0);
+    return point;
+}
+
+// ContourPointOf on vertex `vertex` of the record.
 ContourPoint ContourVertex(Contours table, uint record, uint vertex) {
     const uint bones = table.contours[record].bones;
     vec3 unskinned;
@@ -103,25 +127,7 @@ ContourPoint ContourVertex(Contours table, uint record, uint vertex) {
                                       table.contours[record].palette, bones, vertex)
                     : n;
 #endif
-    const mat4 world_view = table.contours[record].world_view;
-    ContourPoint point;
-    point.clip = table.contours[record].world_view_projection * vec4(model, 1.0);
-    const vec3 view_position = (world_view * vec4(model, 1.0)).xyz;
-    const vec3 view_normal = normalize(mat3(world_view) * n);
-    point.direction =
-        -view_normal.xy * inversesqrt(max(dot(view_normal.xy, view_normal.xy), 1e-12));
-    point.facing = abs(view_normal.z);
-    point.phase = 0.001 * (unskinned.x + unskinned.y + unskinned.z);
-    const vec4 center = table.contours[record].fade_center;
-    const vec3 offset = view_position - center.xyz;
-    const float offset_length = length(offset);
-    const float turned =
-        max(1.0 - table.contours[record].fading * abs(offset.z / offset_length), 0.0);
-    const float reach = min(center.w * offset_length, 1.0);
-    point.strength = clamp(reach * (reach + turned - reach * turned) +
-                               table.contours[record].transparency,
-                           0.0, 1.0);
-    return point;
+    return ContourPointOf(table, record, model, unskinned, n);
 }
 
 vec3 Ndc(vec4 clip) {

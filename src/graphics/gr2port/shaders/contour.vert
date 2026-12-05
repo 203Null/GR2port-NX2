@@ -70,6 +70,44 @@ void main() {
     }
 #endif
     const uvec4 c = EdgeCorners[edge];
+#ifdef SPEEDUPS
+    // The four corners' indices together and, for blended vertices, the corners' values together:
+    // a corner at a time, each load waits for the corner before.
+    const uint index_a = ContourIndex(table, indices, record, triangle, c.x);
+    const uint index_b = ContourIndex(table, indices, record, triangle, c.z);
+    const uint index_o = ContourIndex(table, indices, record, triangle, c.w);
+    const uint index_n = ContourIndex(table, indices, record, triangle, c.y);
+    ContourPoint a;
+    ContourPoint b;
+    vec3 po;
+    vec3 pn;
+    if (ContourBlended(table, record)) {
+        const vec3 unskinned_a =
+            LoadPositionOf(table.contours[record].vertices, table.contours[record].stride,
+                           table.contours[record].position, index_a);
+        const vec3 unskinned_b =
+            LoadPositionOf(table.contours[record].vertices, table.contours[record].stride,
+                           table.contours[record].position, index_b);
+        const vec3 model_a = ContourBlendedValue(table, record, index_a, 0u);
+        const vec3 normal_a = ContourBlendedValue(table, record, index_a, 1u);
+        const vec3 model_b = ContourBlendedValue(table, record, index_b, 0u);
+        const vec3 normal_b = ContourBlendedValue(table, record, index_b, 1u);
+        const vec3 model_o = ContourBlendedValue(table, record, index_o, 0u);
+        const vec3 model_n = ContourBlendedValue(table, record, index_n, 0u);
+        a = ContourPointOf(table, record, model_a, unskinned_a, normal_a);
+        b = ContourPointOf(table, record, model_b, unskinned_b, normal_b);
+        const mat4 projection = table.contours[record].world_view_projection;
+        po = Ndc(projection * vec4(model_o, 1.0));
+        pn = Ndc(projection * vec4(model_n, 1.0));
+    } else {
+        a = ContourVertex(table, record, index_a);
+        b = ContourVertex(table, record, index_b);
+        po = Ndc(ContourClip(table, record, index_o));
+        pn = Ndc(ContourClip(table, record, index_n));
+    }
+    const vec3 pa = Ndc(a.clip);
+    const vec3 pb = Ndc(b.clip);
+#else
     const ContourPoint a =
         ContourVertex(table, record, ContourIndex(table, indices, record, triangle, c.x));
     const ContourPoint b =
@@ -80,6 +118,7 @@ void main() {
         Ndc(ContourClip(table, record, ContourIndex(table, indices, record, triangle, c.w)));
     const vec3 pn =
         Ndc(ContourClip(table, record, ContourIndex(table, indices, record, triangle, c.y)));
+#endif
     // The triangle's corners 0, 2 and 4 are a, b and the opposite one, in the edge's turn.
     const vec3 p0 = edge == 0u ? pa : (edge == 1u ? po : pb);
     const vec3 p2 = edge == 0u ? pb : (edge == 1u ? pa : po);
