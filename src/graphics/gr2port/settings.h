@@ -118,6 +118,28 @@ struct Mouse {
 inline constexpr u32 MouseDpiLow = 25;
 inline constexpr u32 MouseDpiHigh = 400;
 
+/// Android's on screen controls: a PlayStation pad drawn over the game, which the touchscreen
+/// plays. A touch outside its buttons stays a touch of the touchpad.
+struct OnScreen {
+    bool on{true};
+    /// The size of every control, in percent of its own size: OnScreenSizeLow to OnScreenSizeHigh.
+    u32 size{100};
+    /// How opaque the controls are, in percent: OnScreenOpacityLow to 100.
+    u32 opacity{50};
+    /// The seconds without a touch after which the controls hide, at most OnScreenHideHigh; 0 keeps
+    /// them shown. A touch shows them again.
+    u32 hide_after{10};
+    /// Where the player put the controls, as the layout's editor writes it: each control's name,
+    /// its centre in ten thousandths of the screen's width and height and its size in percent.
+    /// Empty for the default layout, which follows the screen.
+    std::string layout;
+};
+
+inline constexpr u32 OnScreenSizeLow = 50;
+inline constexpr u32 OnScreenSizeHigh = 200;
+inline constexpr u32 OnScreenOpacityLow = 10;
+inline constexpr u32 OnScreenHideHigh = 60;
+
 /// A pass's quality: Original draws it as the game does, the lower ones cost less and show less.
 /// High and Max, which only the shadows offer, draw finer than the game; Lowest, which only the
 /// shadows offer too, is Low with a coarser last cascade.
@@ -521,6 +543,7 @@ struct Values {
     Game game;
     Mouse mouse;
     Graphics graphics;
+    OnScreen on_screen;
 };
 
 /// Any thread: the settings, read from config.json on first use.

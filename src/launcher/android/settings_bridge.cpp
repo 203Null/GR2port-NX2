@@ -338,6 +338,57 @@ Page ControllerPage() {
     return page;
 }
 
+// The on screen controls, which the game's own panel changes too (OnScreenControls.java). Edit
+// Layout opens the screen's editor on the layout the row holds, and sends the layout it made.
+Page OnScreenPage() {
+    const Settings::OnScreen& screen = g_model.values.on_screen;
+    const Settings::OnScreen fallback;
+    Page page{"On Screen Controls", {}};
+    page.rows.push_back({Switch("On Screen Controls", screen.on), [](const std::string& value) {
+                             g_model.values.on_screen.on = On(value);
+                         }});
+    page.rows.push_back(
+        {Note("A PlayStation pad on the touchscreen, to play without a controller. A touch outside "
+              "its buttons stays a touch of the touchpad. In the game, the triangle at the top of "
+              "the screen opens these settings."),
+         nullptr});
+    const int size_low = static_cast<int>(Settings::OnScreenSizeLow);
+    const int size_high = static_cast<int>(Settings::OnScreenSizeHigh);
+    page.rows.push_back({Slider("Button Size", size_low, size_high, static_cast<int>(screen.size),
+                                static_cast<int>(fallback.size), "%"),
+                         [size_low, size_high](const std::string& value) {
+                             g_model.values.on_screen.size =
+                                 static_cast<u32>(std::clamp(Number(value), size_low, size_high));
+                         }});
+    const int opacity_low = static_cast<int>(Settings::OnScreenOpacityLow);
+    page.rows.push_back({Slider("Opacity", opacity_low, 100, static_cast<int>(screen.opacity),
+                                static_cast<int>(fallback.opacity), "%"),
+                         [opacity_low](const std::string& value) {
+                             g_model.values.on_screen.opacity =
+                                 static_cast<u32>(std::clamp(Number(value), opacity_low, 100));
+                         }});
+    const int hide_high = static_cast<int>(Settings::OnScreenHideHigh);
+    json hide = Slider("Hide After", 0, hide_high, static_cast<int>(screen.hide_after),
+                       static_cast<int>(fallback.hide_after), " s");
+    hide["zero"] = "Never";
+    page.rows.push_back({std::move(hide), [hide_high](const std::string& value) {
+                             g_model.values.on_screen.hide_after =
+                                 static_cast<u32>(std::clamp(Number(value), 0, hide_high));
+                         }});
+    page.rows.push_back({Note("The controls hide after this long without a touch of the screen. A "
+                              "touch shows them again."),
+                         nullptr});
+    json edit = Button("Edit Layout", "layout");
+    edit["layout"] = screen.layout;
+    edit["size"] = screen.size;
+    page.rows.push_back({std::move(edit), [](const std::string& value) {
+                             g_model.values.on_screen.layout = value;
+                         }});
+    page.rows.push_back({Button("Reset Layout", ""),
+                         [](const std::string&) { g_model.values.on_screen.layout.clear(); }});
+    return page;
+}
+
 Page GeneralPage() {
     Model& m = g_model;
     Page page{"General", {}};
@@ -468,8 +519,8 @@ Page FilesPage() {
 }
 
 std::vector<Page> Pages() {
-    return {DisplayPage(), GraphicsPage(), ControllerPage(), GeneralPage(),
-            OnlinePage(),  ExtrasPage(),   FilesPage()};
+    return {DisplayPage(), GraphicsPage(), ControllerPage(), OnScreenPage(),
+            GeneralPage(), OnlinePage(),   ExtrasPage(),     FilesPage()};
 }
 
 json Shown(const std::vector<Page>& pages) {
@@ -526,6 +577,7 @@ void SetDefaults() {
     m.values.graphics = {};
     m.values.graphics.pass_times = pass_times;
     m.values.mouse = {};
+    m.values.on_screen = {};
     EmulatorSettings.SetVolumeSlider(GeneralSettings{}.volume_slider.value);
     EmulatorSettings.SetConsoleLanguage(GeneralSettings{}.console_language.value);
     EmulatorSettings.SetTrophyPopupDisabled(GeneralSettings{}.trophy_popup_disabled.value);

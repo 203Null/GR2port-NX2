@@ -303,6 +303,18 @@ Values FromJson(const json& root) {
     }
     display.experimental_speedups =
         ReadBool(section, "experimental_speedups", display.experimental_speedups);
+    OnScreen& screen = values.on_screen;
+    screen.on = ReadBool(section, "on_screen_controls", screen.on);
+    screen.size = std::clamp(ReadU32(section, "on_screen_size", screen.size), OnScreenSizeLow,
+                             OnScreenSizeHigh);
+    screen.opacity =
+        std::clamp(ReadU32(section, "on_screen_opacity", screen.opacity), OnScreenOpacityLow, 100u);
+    screen.hide_after =
+        std::min(ReadU32(section, "on_screen_hide_after", screen.hide_after), OnScreenHideHigh);
+    if (const auto layout = section.find("on_screen_layout");
+        layout != section.end() && layout->is_string()) {
+        screen.layout = layout->get<std::string>();
+    }
     return values;
 }
 
@@ -351,6 +363,11 @@ json ToJson(const Values& values) {
         {"camera_sensitivity", values.mouse.camera_sensitivity},
         {"motion_sensitivity", values.mouse.motion_sensitivity},
         {"mouse_dpi", values.mouse.dpi},
+        {"on_screen_controls", values.on_screen.on},
+        {"on_screen_size", values.on_screen.size},
+        {"on_screen_opacity", values.on_screen.opacity},
+        {"on_screen_hide_after", values.on_screen.hide_after},
+        {"on_screen_layout", values.on_screen.layout},
         {"graphics_preset", values.graphics.preset},
         {"shadow_quality", NameOf(values.graphics.shadows, ShadowQualityNames)},
         {"fog_quality", NameOf(values.graphics.fog, QualityNames)},

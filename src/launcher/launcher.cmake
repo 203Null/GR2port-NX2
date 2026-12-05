@@ -101,6 +101,7 @@ elseif (ANDROID)
     # Android's launcher is an activity of its own (android/src); it reads and changes the
     # settings through these calls before the game starts.
     target_sources(gr2port PRIVATE
+        ${CMAKE_CURRENT_LIST_DIR}/android/on_screen_controls.cpp
         ${CMAKE_CURRENT_LIST_DIR}/android/settings_bridge.cpp
         ${CMAKE_CURRENT_LIST_DIR}/input_config.cpp
         ${CMAKE_CURRENT_LIST_DIR}/input_config.h)

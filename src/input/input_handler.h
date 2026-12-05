@@ -51,6 +51,9 @@
 #define SDL_EVENT_MOUSE_WHEEL_OFF SDL_EVENT_USER + 10
 #define SDL_EVENT_MOUSE_TO_TOUCHPAD_SWIPE SDL_EVENT_USER + 16
 #define SDL_EVENT_BAD_DUMP SDL_EVENT_USER + 17
+// Android's on screen controls (OnScreenControls.java): the pad as it now is, the buttons held in
+// the event's code and the sticks in its data1, a byte each from the left stick's x.
+#define SDL_EVENT_ON_SCREEN_PAD SDL_EVENT_USER + 18
 
 #define LEFTJOYSTICK_HALFMODE 0x00010000
 #define RIGHTJOYSTICK_HALFMODE 0x00020000

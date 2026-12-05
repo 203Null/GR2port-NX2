@@ -80,6 +80,8 @@ public class LauncherActivity extends Activity {
     private FrameLayout home;
     private Button homeSettings;
     private View settings;
+    // The on screen controls' layout editor, while it shows in place of the settings.
+    private View editor;
     private JSONArray pages;
     private int page;
     private LinearLayout rail;
@@ -260,7 +262,8 @@ public class LauncherActivity extends Activity {
                 event.getAction(), KeyEvent.KEYCODE_BACK, event.getRepeatCount()));
         case KeyEvent.KEYCODE_BUTTON_L1:
         case KeyEvent.KEYCODE_BUTTON_R1:
-            if (settings != null && pages != null && event.getAction() == KeyEvent.ACTION_DOWN) {
+            if (settings != null && editor == null && pages != null
+                    && event.getAction() == KeyEvent.ACTION_DOWN) {
                 int step = event.getKeyCode() == KeyEvent.KEYCODE_BUTTON_R1 ? 1 : -1;
                 showPage((page + step + pages.length()) % pages.length(), true);
             }
@@ -274,6 +277,10 @@ public class LauncherActivity extends Activity {
     // settings.
     @Override
     public void onBackPressed() {
+        if (editor != null) {
+            closeEditor(-1, null);
+            return;
+        }
         if (settings != null) {
             View focus = getCurrentFocus();
             if (focus != null && !inRail(focus)) {
@@ -665,6 +672,28 @@ public class LauncherActivity extends Activity {
         }
     }
 
+    // Edit Layout: the on screen controls' layout editor in place of the settings, on the layout
+    // the row holds. The layout it makes is the row's new value.
+    private void editLayout(final int row, JSONObject shown) {
+        editor = new OnScreenEditor(this, BACKGROUND, shown.optString("layout"),
+            shown.optInt("size", 100), new OnScreenEditor.Done() {
+                @Override
+                public void onDone(String layout) {
+                    closeEditor(row, layout);
+                }
+            });
+        setContentView(editor);
+    }
+
+    // Back to the settings, with the layout the editor made when it is not null.
+    private void closeEditor(int row, String layout) {
+        editor = null;
+        setContentView(settings);
+        if (layout != null) {
+            change(row, layout, true);
+        }
+    }
+
     private void focusFirstRow() {
         for (View target : targets) {
             if (target != null) {
@@ -902,6 +931,8 @@ public class LauncherActivity extends Activity {
             final int high = row.optInt("high");
             final String unit = row.optString("unit");
             final int fallback = row.optInt("fallback");
+            // What the row shows at 0 in place of the number, when it names it.
+            final String zero = row.optString("zero");
             LinearLayout top = new LinearLayout(this);
             top.setOrientation(LinearLayout.HORIZONTAL);
             top.addView(text(label, 16, TEXT), new LinearLayout.LayoutParams(0,
@@ -921,7 +952,8 @@ public class LauncherActivity extends Activity {
                 @Override
                 public void run() {
                     int shown = bar.getProgress() + low;
-                    value.setText(shown + unit + (shown == fallback ? "  (default)" : ""));
+                    value.setText((shown == 0 && !zero.isEmpty() ? zero : shown + unit)
+                        + (shown == fallback ? "  (default)" : ""));
                 }
             };
             show.run();
@@ -961,11 +993,14 @@ public class LauncherActivity extends Activity {
             outlined(button, dp(22));
             button.setPadding(dp(24), 0, dp(24), 0);
             final boolean picks = "folder".equals(row.optString("action"));
+            final JSONObject layout = "layout".equals(row.optString("action")) ? row : null;
             button.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     if (picks) {
                         chooseFolder(index);
+                    } else if (layout != null) {
+                        editLayout(index, layout);
                     } else {
                         change(index, "", true);
                     }

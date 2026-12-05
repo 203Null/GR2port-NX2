@@ -157,7 +157,9 @@ constexpr std::array<std::string_view, 5> Layouts{"xbox", "switch", "steamdeck",
 // "off" is the game's own PlayStation prompts.
 constexpr std::array<std::string_view, 6> LiveLayouts{
     "off", "xbox", "switch", "steamdeck", "steamcontroller", "keyboard"};
+constexpr u32 LivePlayStation = 0;
 constexpr u32 LiveKeyboard = 5;
+static_assert(LiveLayouts[LivePlayStation] == "off");
 static_assert(LiveLayouts[LiveKeyboard] == "keyboard");
 
 // An input of a pad moves a stick or trigger past AxisInput of 32767. A mouse move is an input
@@ -251,7 +253,8 @@ bool PadHasGyro(SDL_JoystickID id) {
 }
 
 // The layout of the pad that plays as player 1, else of the first pad with a layout; "off" for a
-// PlayStation pad, which keeps the game's own prompts, and "keyboard" when no pad is connected.
+// PlayStation pad, which keeps the game's own prompts, and "keyboard" when no pad is connected,
+// but on Android with its on screen controls on, which are a PlayStation pad.
 // If gyro is not null, it receives whether that pad has a gyro sensor.
 std::string ConnectedPadLayout(bool* gyro = nullptr) {
     if (gyro != nullptr) {
@@ -266,7 +269,12 @@ std::string ConnectedPadLayout(bool* gyro = nullptr) {
     SDL_JoystickID* ids = SDL_GetGamepads(&count);
     std::string layout;
     if (ids == nullptr || count == 0) {
-        layout = "keyboard";
+#ifdef __ANDROID__
+        if (!Gr2Port::Settings::Get().on_screen.on)
+#endif
+        {
+            layout = "keyboard";
+        }
     }
     if (ids != nullptr) {
         const std::string picked = Input::SelectedPad::Guid();
@@ -2024,6 +2032,14 @@ void OnInput(const SDL_Event& event) {
     case SDL_EVENT_GAMEPAD_TOUCHPAD_DOWN:
         pad = event.gtouchpad.which;
         break;
+#ifdef __ANDROID__
+    case SDL_EVENT_ON_SCREEN_PAD:
+        // A button of the on screen controls, which are a PlayStation pad.
+        if (event.user.code != 0) {
+            layout = LivePlayStation;
+        }
+        break;
+#endif
     default:
         break;
     }

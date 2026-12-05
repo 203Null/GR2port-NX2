@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
@@ -34,6 +35,7 @@
 #include "sdl_window.h"
 
 #include "graphics/gr2port/episode_menu.h"
+#include "graphics/gr2port/screenshot.h"
 #include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/window.h"
 
@@ -247,6 +249,41 @@ void OnTouchscreen(const SDL_TouchFingerEvent& finger, Input::GameController* pa
     }
 }
 
+// The on screen controls' pad as the event says it now is (OnScreenControls.java): player 1's
+// buttons that changed, the triggers with theirs, and the sticks that moved. Its Share button takes
+// a screenshot, as a PlayStation's does.
+void OnScreenPad(const SDL_UserEvent& event, Input::GameController* pad) {
+    using Libraries::Pad::OrbisPadButtonDataOffset;
+    constexpr u32 Share = 0x1000000;
+    constexpr u32 RestSticks = 0x80808080;
+    static u32 held = 0;
+    static u32 sticks = RestSticks;
+    const u32 buttons = static_cast<u32>(event.code);
+    const u32 changed = buttons ^ held;
+    held = buttons;
+    for (u32 bits = changed & ~Share; bits != 0; bits &= bits - 1) {
+        const auto button = static_cast<OrbisPadButtonDataOffset>(bits & (~bits + 1));
+        const bool down = (buttons & static_cast<u32>(button)) != 0;
+        if (button == OrbisPadButtonDataOffset::L2) {
+            pad->Axis(Input::Axis::TriggerLeft, down ? 255 : 0, false);
+        } else if (button == OrbisPadButtonDataOffset::R2) {
+            pad->Axis(Input::Axis::TriggerRight, down ? 255 : 0, false);
+        }
+        pad->Button(button, down);
+    }
+    if ((changed & buttons & Share) != 0) {
+        Gr2Port::Screenshot::Request();
+    }
+    const u32 moved = static_cast<u32>(reinterpret_cast<std::uintptr_t>(event.data1));
+    for (u32 axis = 0; axis < 4; axis++) {
+        const u32 value = (moved >> (8 * axis)) & 0xff;
+        if (value != ((sticks >> (8 * axis)) & 0xff)) {
+            pad->Axis(static_cast<Input::Axis>(axis), static_cast<int>(value), false);
+        }
+    }
+    sticks = moved;
+}
+
 } // Anonymous namespace
 #endif
 
@@ -326,6 +363,9 @@ void WindowSDL::WaitEvent() {
         break;
     case SDL_EVENT_SENSOR_UPDATE:
         controllers.OnDeviceSensor(event.sensor);
+        break;
+    case SDL_EVENT_ON_SCREEN_PAD:
+        OnScreenPad(event.user, controllers[0]);
         break;
 #endif
     case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
