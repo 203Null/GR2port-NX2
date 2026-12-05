@@ -439,7 +439,7 @@ struct MergePush {
 // A frame's room for the merged debris runs' indices and slots; a run past it keeps its draws.
 constexpr u32 MergedIndexRoom = 1u << 21;
 constexpr u32 MergedSlotRoom = 1u << 17;
-// The frame whose G-buffer debris runs particle_merge.comp merged.
+// The frame whose debris runs particle_merge.comp merged.
 u64 g_merged_frame = ~0ull;
 // The frame whose debris draws the compaction listed.
 u64 g_compacted_frame = ~0ull;
@@ -1201,7 +1201,7 @@ void DrawOwnRuns(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
             const Compaction& compaction = g_compactions[g_frames % FramesInFlight];
             // A merged run's one draw; where the run did not fit, it draws nothing and the run's
             // commands draw, and otherwise they draw nothing.
-            if (run.mode == Scene::ParticleSurfaceMode && g_merged_frame == g_frames) {
+            if (g_merged_frame == g_frames) {
                 cmd.bindIndexBuffer(compaction.indices.buffer, 0, vk::IndexType::eUint32, dl);
                 cmd.drawIndexedIndirect(compaction.merged.buffer, u64{i} * sizeof(Scene::Command),
                                         1, sizeof(Scene::Command), dl);
@@ -2171,15 +2171,20 @@ void RecordCompaction(vk::CommandBuffer cmd, const Scene::Header& header, const 
     cmd.pushConstants(g_compact.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push), &push,
                       dl);
     cmd.dispatch(static_cast<u32>(jobs.size()), 1, 1, dl);
-    // The G-buffer's debris runs, each merged into one draw.
+    // The debris runs, each merged into one draw: the G-buffer's, then the cascades', which take
+    // the room the G-buffer's leave.
     static std::vector<MergeRun> merge_runs;
+    static std::vector<MergeRun> cascade_runs;
     merge_runs.clear();
+    cascade_runs.clear();
     for (u32 r = 0; r < frame.runs; r++) {
-        if (runs[r].mode == Scene::ParticleSurfaceMode && Compacted(runs[r]) &&
-            runs[r].indexed != 0) {
-            merge_runs.push_back({.first = runs[r].first, .count = runs[r].count, .run = r});
+        if (Compacted(runs[r]) && runs[r].indexed != 0) {
+            (runs[r].mode == Scene::ParticleSurfaceMode ? merge_runs : cascade_runs)
+                .push_back({.first = runs[r].first, .count = runs[r].count, .run = r});
         }
     }
+    const u32 surface_runs = static_cast<u32>(merge_runs.size());
+    merge_runs.insert(merge_runs.end(), cascade_runs.begin(), cascade_runs.end());
     const bool merging =
         !merge_runs.empty() &&
         Hold(compaction.merge_runs, merge_runs.size() * sizeof(MergeRun),
@@ -2207,7 +2212,7 @@ void RecordCompaction(vk::CommandBuffer cmd, const Scene::Header& header, const 
                 vk::AccessFlagBits2::eShaderStorageRead | vk::AccessFlagBits2::eShaderStorageWrite,
         };
         cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &to_merge}, dl);
-        const MergePush merge{
+        MergePush merge{
             .runs = compaction.merge_runs.address,
             .commands = compaction.commands.address,
             .merged = compaction.merged.address,
@@ -2220,9 +2225,20 @@ void RecordCompaction(vk::CommandBuffer cmd, const Scene::Header& header, const 
             .slot_room = MergedSlotRoom,
         };
         cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_merge.pipeline, dl);
-        cmd.pushConstants(g_merge.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(merge),
-                          &merge, dl);
-        cmd.dispatch(static_cast<u32>(merge_runs.size()), 1, 1, dl);
+        const u32 run_counts[2]{surface_runs, static_cast<u32>(merge_runs.size()) - surface_runs};
+        for (u32 part = 0; part < 2; part++) {
+            if (run_counts[part] == 0) {
+                continue;
+            }
+            if (part != 0) {
+                // The G-buffer's runs took their room.
+                cmd.pipelineBarrier2({.memoryBarrierCount = 1, .pMemoryBarriers = &to_merge}, dl);
+                merge.runs += u64{surface_runs} * sizeof(MergeRun);
+            }
+            cmd.pushConstants(g_merge.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(merge),
+                              &merge, dl);
+            cmd.dispatch(run_counts[part], 1, 1, dl);
+        }
         g_merged_frame = g_frames;
     }
     const vk::MemoryBarrier2 compacted{

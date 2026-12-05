@@ -5,7 +5,7 @@
 #extension GL_EXT_buffer_reference : require
 #extension GL_GOOGLE_include_directive : require
 
-// After particle_compact.comp, a workgroup to a debris run of the G-buffer: merges the run into
+// After particle_compact.comp, a workgroup to a debris run: merges the run into
 // one draw, in the order of its commands and their instances. Turnip runs the run's small draws
 // one after another, each waiting out the debris vertex programs' latency. A merged index holds
 // the instance's slot in the run in its upper 16 bits and the mesh vertex in its lower 16; the

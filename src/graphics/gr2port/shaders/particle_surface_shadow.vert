@@ -9,23 +9,25 @@
 
 #define PARTICLE_PUSH_LIGHTS
 #include "particle_gpu_push.glsl"
+uint mesh_vertex;
+#define MESH_VERTEX mesh_vertex
 #include "effect_mesh.glsl"
 #include "particle_gpu_vertex.glsl"
 #include "particle_gpu_model_vertex.glsl"
+#include "particle_merged_vertex.glsl"
 #include "shadow_budget.glsl"
 
 // The colour's alpha in x.
 layout(location = 0) out vec4 attr0;
 
 void main() {
-    draw_index = uint(gl_BaseInstance) >> 20;
+    const uint instance = DebrisInstance();
     gl_Position = vec4(0.0);
     EffectMesh mesh = EffectMesh(AddressAt(draws_address, draw_index, ParticleDrawBytes, 384u));
     if (IsNull(mesh.vertices)) {
         return;
     }
     const vec3 mesh_position = MeshPosition(mesh);
-    const uint instance = LiveInstance(uint(gl_InstanceIndex) & 0xfffffu);
     uint particle = DrawWords().words[80] + instance;
     if (DrawFloat(75u) >= uintBitsToFloat(0x3f7ffffeu)) {
         // The list holds a word a particle of the pool; past it, particle 0.

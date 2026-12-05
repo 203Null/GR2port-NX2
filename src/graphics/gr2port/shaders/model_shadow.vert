@@ -10,23 +10,25 @@
 
 #define PARTICLE_PUSH_LIGHTS
 #include "particle_gpu_push.glsl"
+uint mesh_vertex;
+#define MESH_VERTEX mesh_vertex
 #include "effect_mesh.glsl"
 #include "particle_gpu_vertex.glsl"
 #include "particle_gpu_model_vertex.glsl"
+#include "particle_merged_vertex.glsl"
 #include "shadow_budget.glsl"
 
 // The particle's colour.
 layout(location = 0) out vec4 attr0;
 
 void main() {
-    draw_index = uint(gl_BaseInstance) >> 20;
+    const uint instance = DebrisInstance();
     gl_Position = vec4(0.0);
     EffectMesh mesh = EffectMesh(AddressAt(draws_address, draw_index, ParticleDrawBytes, 384u));
     if (IsNull(mesh.vertices)) {
         return;
     }
     const vec3 mesh_position = MeshPosition(mesh);
-    const uint instance = LiveInstance(uint(gl_InstanceIndex) & 0xfffffu);
     const ParticleModelPoint point =
         ParticleModel(DrawWords().words[80] + instance, instance, mesh_position);
     gl_Position = ShadowBudgeted(VulkanClip(ModelClip(point)), shadow_budget_address);
