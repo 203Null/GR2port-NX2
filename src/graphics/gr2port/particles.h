@@ -69,8 +69,14 @@ void RecordCollision(vk::CommandBuffer cmd, const Image& depth);
 
 /// Outside rendering, after the simulation and with the albedo surface Resize named readable:
 /// tints each object by the albedo under it in the last frame's quarter copy, as the game's
-/// ExtractEmitterColor does, then copies this frame's albedo for the next, as BackupColorBuffer.
+/// ExtractEmitterColor does.
 void RecordEmitterColors(vk::CommandBuffer cmd, const Scene::Header& header, u64 address);
+
+/// Outside rendering, after the simulation and before the frame's surfaces draw, with the albedo
+/// surface as the last frame left it: the quarter copy of it that the game's BackupColorBuffer
+/// makes. If drawn is true, RecordEmitterColors follows in the frame, and the copy is made only
+/// if an object will read it.
+void RecordColorBackup(vk::CommandBuffer cmd, const Scene::Header& header, bool drawn);
 
 /// The groups of passes the scene draws: the fog's low path draws its opaque pass with the opaque
 /// draws and its others after TransparentBg, before the fog; the high path draws after the fog.

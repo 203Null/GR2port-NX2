@@ -27,6 +27,7 @@
 #include "graphics/gr2port/shaders/collision_backup_comp.h"
 #include "graphics/gr2port/shaders/color_backup_comp.h"
 #include "graphics/gr2port/shaders/emitter_color_comp.h"
+#include "graphics/gr2port/shaders/emitter_color_probe_comp.h"
 #include "graphics/gr2port/shaders/fullscreen_vert.h"
 #include "graphics/gr2port/shaders/gpu_emitter_spawn_catcher_comp.h"
 #include "graphics/gr2port/shaders/gpu_emitter_spawn_comp.h"
@@ -256,6 +257,13 @@ struct EmitterColorPush {
     u64 active;
 };
 
+// emitter_color.comp with PROBE.
+struct ColorProbePush {
+    EmitterColorPush colors;
+    u64 dispatch;
+    u32 groups[2];
+};
+
 // The programs without a skin read the members before weights.
 struct SamplePush {
     u64 vertices;
@@ -303,6 +311,7 @@ vk::DescriptorSet g_compute_depth_set;
 // ExtractEmitterColor reads the quarter copy of the albedo that BackupColorBuffer made the frame
 // before, then BackupColorBuffer makes this frame's.
 Pipeline g_emitter_color;
+Pipeline g_color_probe;
 Pipeline g_color_backup;
 // The layout of both copies' sets, which are written when their images are made. Pushed instead,
 // each copy reads another image on an RTX 2080 Ti, with validation clean.
@@ -313,6 +322,10 @@ vk::DescriptorSet g_color_backup_set;
 Image g_color_copy;
 Buffer g_color_copy_size;
 bool g_color_copy_cleared = false;
+// The copy's dispatch, which the probe sets and a run of the copy clears; and whether the albedo
+// holds a frame that the copy does not have yet.
+Buffer g_color_dispatch;
+bool g_color_backup_due = false;
 // BackupCollisionBuffer's copy of the world's depth, at the game's half of its 1920x1080 target,
 // which the move program's constants name; and the program that makes it.
 constexpr vk::Extent2D CollisionExtent{960, 540};
@@ -491,8 +504,9 @@ void Build() {
     batch.Add(g_sample, GPU_SAMPLE_MESH_COMP, sizeof(SamplePush));
     batch.Add(g_sample_skinned, GPU_SAMPLE_SKINNED_MESH_COMP, sizeof(SamplePush));
     batch.Add(g_emitter_color, EMITTER_COLOR_COMP, sizeof(EmitterColorPush), compute_sets);
+    batch.Add(g_color_probe, EMITTER_COLOR_PROBE_COMP, sizeof(ColorProbePush), compute_sets);
     const std::array backup_sets{g_backup_layout};
-    batch.Add(g_color_backup, COLOR_BACKUP_COMP, sizeof(u64), backup_sets);
+    batch.Add(g_color_backup, COLOR_BACKUP_COMP, 2 * sizeof(u64), backup_sets);
     batch.Add(g_collision_backup, COLLISION_BACKUP_COMP, sizeof(u64), backup_sets);
     using Programs = std::array<std::span<const u32>, ProgramCount>;
     const Programs sprite_pixels{
@@ -1861,6 +1875,7 @@ bool Resize(vk::ImageView depth, vk::ImageView albedo, vk::Extent2D extent) {
     constexpr u32 CopyScale = 4;
     const vk::Extent2D copy_extent{extent.width / CopyScale, extent.height / CopyScale};
     g_memory->Destroy(g_color_copy);
+    g_color_backup_due = false;
     g_color_copy =
         g_memory->CreateImage(vk::Format::eR16G16B16A16Sfloat, copy_extent,
                               vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eStorage |
@@ -1870,7 +1885,17 @@ bool Resize(vk::ImageView depth, vk::ImageView albedo, vk::Extent2D extent) {
         g_color_copy_size = g_memory->CreateBuffer(
             4 * sizeof(float), vk::BufferUsageFlagBits::eStorageBuffer, Placement::Upload);
     }
-    if (!g_color_copy.image || g_color_copy_size.mapped == nullptr) {
+    if (!g_color_dispatch.buffer) {
+        g_color_dispatch = g_memory->CreateBuffer(3 * sizeof(u32),
+                                                  vk::BufferUsageFlagBits::eStorageBuffer |
+                                                      vk::BufferUsageFlagBits::eIndirectBuffer,
+                                                  Placement::Upload);
+        if (g_color_dispatch.mapped != nullptr) {
+            std::memset(g_color_dispatch.mapped, 0, 3 * sizeof(u32));
+        }
+    }
+    if (!g_color_copy.image || g_color_copy_size.mapped == nullptr ||
+        g_color_dispatch.mapped == nullptr) {
         return false;
     }
     // u_f4Size: the copy's size, then the albedo's pixels to each of the copy's.
@@ -2345,16 +2370,49 @@ void RecordEmitterColors(vk::CommandBuffer cmd, const Scene::Header& header, u64
                       &colors, dl);
     cmd.dispatchIndirect(g_active.buffer, sizeof(u32), dl);
     FullBarrier(cmd);
+    g_color_backup_due = true;
+}
 
+void RecordColorBackup(vk::CommandBuffer cmd, const Scene::Header& header, bool drawn) {
+    if (!g_color_backup_due) {
+        return;
+    }
+    g_color_backup_due = false;
+    const auto& dl = g_device->dispatch;
     constexpr u32 CopyGroupPixels = 8;
-    const u64 size = g_color_copy_size.address;
+    const std::array<u32, 3> groups{
+        (g_color_copy.extent.width + CopyGroupPixels - 1) / CopyGroupPixels,
+        (g_color_copy.extent.height + CopyGroupPixels - 1) / CopyGroupPixels, 1};
+    // The frame's RecordEmitterColors reads the copy for the objects the probe finds. A frame
+    // without it leaves the copy to a later frame's.
+    const bool probed = drawn && header.particles.objects != 0;
+    if (probed) {
+        const ColorProbePush probe{
+            .colors = {.emitter_in = g_objects[g_next].address,
+                       .description = g_description.address,
+                       .active = g_active.address},
+            .dispatch = g_color_dispatch.address,
+            .groups = {groups[0], groups[1]},
+        };
+        cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_color_probe.pipeline, dl);
+        cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_color_probe.layout, 0,
+                               g_compute_color_set, {}, dl);
+        cmd.pushConstants(g_color_probe.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(probe),
+                          &probe, dl);
+        cmd.dispatchIndirect(g_active.buffer, sizeof(u32), dl);
+        FullBarrier(cmd);
+    }
+    const std::array<u64, 2> push{g_color_copy_size.address, g_color_dispatch.address};
     cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_color_backup.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_color_backup.layout, 0,
                            g_color_backup_set, {}, dl);
-    cmd.pushConstants(g_color_backup.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(size),
-                      &size, dl);
-    cmd.dispatch((g_color_copy.extent.width + CopyGroupPixels - 1) / CopyGroupPixels,
-                 (g_color_copy.extent.height + CopyGroupPixels - 1) / CopyGroupPixels, 1, dl);
+    cmd.pushConstants(g_color_backup.layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push),
+                      push.data(), dl);
+    if (probed) {
+        cmd.dispatchIndirect(g_color_dispatch.buffer, 0, dl);
+    } else {
+        cmd.dispatch(groups[0], groups[1], groups[2], dl);
+    }
     FullBarrier(cmd);
 }
 

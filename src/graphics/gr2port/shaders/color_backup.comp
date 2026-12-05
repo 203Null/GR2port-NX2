@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // The game's BackupColorBuffer (CS 0x1c23f08): copies the texel at each output pixel scaled by
-// the source's size over the copy's.
+// the source's size over the copy's. A run leaves its own dispatch at no groups, for the probe
+// of the emitters that read the copy (emitter_color.comp with PROBE) to set.
 #version 460
 #extension GL_EXT_buffer_reference : require
 
@@ -16,12 +17,21 @@ layout(set = 0, binding = 2, rgba16f) uniform writeonly image2D output_image;
 layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Size {
     vec4 size;
 };
+layout(buffer_reference, std430, buffer_reference_align = 4) writeonly buffer Dispatch {
+    uint groups[3];
+};
 layout(push_constant) uniform Push {
     Size constants;
+    Dispatch dispatch;
 };
 
 void main() {
     const ivec2 pixel = ivec2(gl_WorkGroupID.xy * 8u + gl_LocalInvocationID.xy);
+    if (pixel == ivec2(0)) {
+        dispatch.groups[0] = 0u;
+        dispatch.groups[1] = 0u;
+        dispatch.groups[2] = 0u;
+    }
     const vec4 size = constants.size;
     const ivec2 limit = ivec2(size.xy);
     if (pixel.y >= limit.y || pixel.x >= limit.x) {

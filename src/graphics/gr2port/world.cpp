@@ -616,6 +616,7 @@ void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8
     if (drawn) {
         StartHistories(cmd);
     }
+    Particles::RecordColorBackup(cmd, header, drawn);
     std::array<vk::ImageMemoryBarrier2, SurfaceFormats.size()> barriers;
     std::array<vk::RenderingAttachmentInfo, SurfaceFormats.size()> colors;
     for (u32 i = 0; i < SurfaceFormats.size(); i++) {

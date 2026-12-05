@@ -4,9 +4,10 @@
 // The game's ExtractEmitterColor compute program 0x1c341b0: for each effect object of the active
 // list at most a thirtieth of a second into its description whose description asks for a tint
 // (an object the list leaves out has the dead object's mark, which the game's program, run on
-// every object, leaves at once), the colour of
-// nine taps of the albedo's copy around a random point of the description's box, seen through the
-// view and its projection, averaged and turned by 1/2.2.
+// every object, leaves at once), the colour of nine taps of the albedo's copy around a random
+// point of the description's box, seen through the view and its projection, averaged and turned
+// by 1/2.2. With PROBE the program takes no colour: an object that would take one sets the
+// dispatch of color_backup.comp, which makes the copy.
 #version 460
 #extension GL_EXT_buffer_reference : require
 #extension GL_GOOGLE_include_directive : require
@@ -22,6 +23,9 @@ layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Wor
 layout(buffer_reference, std430, buffer_reference_align = 16) writeonly buffer Colors {
     vec4 colors[];
 };
+layout(buffer_reference, std430, buffer_reference_align = 4) writeonly buffer Dispatch {
+    uint groups[3];
+};
 layout(push_constant) uniform Push {
     Address objects_address;
     Address descriptions_address;
@@ -30,6 +34,11 @@ layout(push_constant) uniform Push {
     Address scene_address;
     // The active list: the count at word 0, the objects from word 4.
     Address active_address;
+#ifdef PROBE
+    // color_backup.comp's dispatch, and the groups it takes.
+    Address dispatch_address;
+    uvec2 copy_groups;
+#endif
 };
 
 // An effect object (128 bytes): its position, its description, a mark of a dead object, its time,
@@ -113,6 +122,12 @@ void main() {
         return;
     }
 
+#ifdef PROBE
+    Dispatch dispatch = Dispatch(dispatch_address);
+    dispatch.groups[0] = copy_groups.x;
+    dispatch.groups[1] = copy_groups.y;
+    dispatch.groups[2] = 1u;
+#else
     // A random point of the box, three steps of the sequence on, around the object's position.
     const uint step1 = Step(Word(objects, index, ObjectBytes, ObjectSeed));
     const uint step2 = Step(step1);
@@ -163,4 +178,5 @@ void main() {
     const vec3 average = clamp((1.0 / 9.0) * sum, 0.0, 1.0);
     const vec3 color = exp2(uintBitsToFloat(0x3ee8ba2eu) * log2(abs(average)));
     Colors(colors_address).colors[index] = vec4(color, 1.0);
+#endif
 }
