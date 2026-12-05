@@ -200,7 +200,7 @@ struct DrawPush {
 };
 
 // The G-buffer's debris programs' push constants: the draws', then the set-ups the compaction
-// stored (particle_gpu_model_vertex.glsl's StoredSetup).
+// stored (particle_merged_vertex.glsl's LoadDebrisVertex).
 struct SurfacePush {
     DrawPush draw;
     u64 setups;

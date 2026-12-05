@@ -30,38 +30,25 @@ layout(location = 4) out vec4 attr4;
 void main() {
     const uint instance = DebrisInstance();
     gl_Position = vec4(0.0);
-    EffectMesh mesh = EffectMesh(AddressAt(draws_address, draw_index, ParticleDrawBytes, 384u));
-    if (IsNull(mesh.vertices)) {
+    const DebrisDraw draw = LoadDebrisDraw();
+    if (IsNull(draw.vertices)) {
         return;
     }
-    const vec3 mesh_position = MeshPosition(mesh);
-    const vec3 mesh_normal = MeshNormal(mesh);
-    const ivec2 mesh_texcoord = MeshTexcoord(mesh, mesh.texcoord);
-    const vec4 mesh_tangent = MeshTangent(mesh);
-    const vec4 mesh_color = MeshColor(mesh);
-    const ParticleModelPoint point = ParticleModelAt(StoredSetup(instance), mesh_position);
-    const vec4 clip = ModelClip(point);
+    const DebrisVertex vertex = LoadDebrisVertex(draw, instance);
+    const DebrisSurface surface = LoadDebrisSurface(vertex.setup.point);
+    const ParticleModelPoint point = DebrisModelAt(draw, vertex.setup, vertex.position);
+    const vec4 clip = DebrisModelClip(draw, point);
     gl_Position = vec4(clip.x, clip.y, 0.5 * (clip.w - clip.z), clip.w);
-    vec2 coordinates = vec2(0.0);
-    vec2 parallax = vec2(0.0);
-    vec3 normal = vec3(0.0);
-    vec4 tangent = vec4(0.0);
-    vec3 fog = vec3(0.0);
-    vec4 color = point.color;
-    float vertex_alpha = 0.0;
-    if (point.shown) {
-        normal = ParticleNormal(point, 2.0 * mesh_normal + -1.0);
-        tangent = vec4(ParticleNormal(point, mesh_tangent.xyz), mesh_tangent.w);
-        coordinates = MapCoordinates(point, 0u, mesh_texcoord);
-        parallax = ParallaxShift(MovedView(point), normal, tangent);
-        color.rgb = mesh_color.rgb * color.rgb;
-        vertex_alpha = mesh_color.a;
-        fog = HeightFog(mesh_position.y);
-        color = ListedColor(point.emitter, color);
-    }
+    const vec3 normal = DebrisNormal(draw, point, 2.0 * vertex.normal + -1.0);
+    const vec4 tangent = vec4(DebrisNormal(draw, point, vertex.tangent.xyz), vertex.tangent.w);
+    const vec2 coordinates = DebrisCoordinates(point, surface, vertex.texcoord);
+    const vec2 parallax = ParallaxShift(DebrisMovedView(draw, point), normal, tangent);
+    const vec3 fog = DebrisFog(draw, vertex.position.y);
+    const vec4 color = DebrisListedColor(
+        draw, surface.listed, vec4(vertex.color.rgb * point.color.rgb, point.color.a));
     attr4 = vec4(fog.y, fog.z, color.a, 0.0);
     attr3 = vec4(normal, fog.x);
-    attr2 = vec4(color.rgb, vertex_alpha);
+    attr2 = vec4(color.rgb, vertex.color.a);
     attr1 = vec4(coordinates, parallax);
     attr0 = tangent;
 }

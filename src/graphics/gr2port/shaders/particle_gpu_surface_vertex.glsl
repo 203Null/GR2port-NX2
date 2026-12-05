@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 // What the GPU particle surface vertex programs add past the model's point: the texture
-// coordinates of the material's flipbook frame or scrolled window, the fog colour of a fade along
-// the mesh's height from the vertex constants, and the emitter's entry in the colour list.
+// coordinates of the material's flipbook frame or scrolled window, the vertex constants, and the
+// emitter's entry in the colour list.
 // Include particle_gpu_model_vertex.glsl first.
 
 // The vertex constants (Scene::ParticleDraw at byte 464).
@@ -67,22 +67,57 @@ vec4 MapWindow(uint material, uint seed, float t, float elapsed, uint map) {
     return window;
 }
 
+// MapWindow, to be kept in step with it, of words loaded beforehand:
+// the map's power (word 116 + map), flags (120 + map), first frame (44 + map) and frames a time
+// (48 + map).
+vec4 MapWindowOf(uint material, uint seed, float t, float elapsed, uint map, float power,
+                 uint flags, float first_frame, float rate) {
+    float curved;
+    if (0.0 <= power) {
+        curved = exp2(power * log2(abs(t)));
+    } else {
+        curved = 1.0 - exp2(-power * log2(abs(clamp(1.0 - t, 0.0, 1.0))));
+    }
+    const float time = bitfieldExtract(flags, 2, 1) > 0u ? elapsed : curved;
+    vec4 window;
+    if (bitfieldExtract(flags, 6, 2) != 0u) {
+        const float random = SeedRandom(seed + 0x1a8eu);
+        const uint words = 4u * map;
+        const vec4 speed_low = MaterialVector(material, 68u + words);
+        const vec4 start_low = MaterialVector(material, 52u + words);
+        const vec4 speed =
+            fma(vec4(random), MaterialVector(material, 100u + words) - speed_low, speed_low);
+        const vec4 start =
+            fma(vec4(random), MaterialVector(material, 84u + words) - start_low, start_low);
+        window = fma(vec4(time), speed, start);
+    } else {
+        const uint across = bitfieldExtract(flags, 8, 8);
+        const uint down = bitfieldExtract(flags, 16, 8);
+        float first = 0.0;
+        if (bitfieldExtract(flags, 1, 1) != 0u) {
+            first = uintBitsToFloat(0x3ec01c14u) *
+                    (SeedHash(seed + 0x1a8eu) * float(across * down));
+        }
+        const float to_across = 1.0 / float(across);
+        const float to_down = 1.0 / float(down);
+        const uint frame = GameUintOf(fma(time, rate, first_frame + first));
+        const uint line = GameDivide(frame, across);
+        const uint column = frame - line * across;
+        const uint row = line - GameDivide(line, down) * down;
+        // The driver leaves the next frame's edges unfused.
+        precise const float next_column = to_across * float(column) + to_across;
+        precise const float next_row = float(row) * to_down + to_down;
+        window = vec4(float(column) * to_across, float(row) * to_down, next_column, next_row);
+    }
+    return window;
+}
+
 // Map 0 to 3's texture coordinates at the mesh's (in 1/1024 units) within its window.
 vec2 MapCoordinates(ParticleModelPoint point, uint map, ivec2 texcoord) {
     const vec4 window = MapWindow(point.material, point.seed, point.t, point.elapsed, map);
     const vec2 place = (1.0 / 1024.0) * vec2(texcoord);
     return vec2(fma(place.x, window.z - window.x, window.x),
                 fma(place.y, window.w - window.y, window.y));
-}
-
-// The fog colour of a fade along the mesh's height: vertex constants 48 to 50 towards 52 to 54
-// by clamp(c55 (height - c51)).
-vec3 HeightFog(float height) {
-    const float fade = clamp(fma(VertexConstant(55u), height,
-                                 -VertexConstant(51u) * VertexConstant(55u)), 0.0, 1.0);
-    const vec3 low = vec3(VertexConstant(48u), VertexConstant(49u), VertexConstant(50u));
-    const vec3 high = vec3(VertexConstant(52u), VertexConstant(53u), VertexConstant(54u));
-    return fma(high - low, vec3(fade), low);
 }
 
 // The parallax shift of a view position on a surface: its shares along the tangent and along

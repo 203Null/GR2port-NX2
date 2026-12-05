@@ -316,30 +316,6 @@ void StoreSetup(Address address, ParticleModelSetup setup) {
 }
 #endif
 
-#ifdef PARTICLE_PUSH_SETUPS
-// The set-up the compaction stored for instance `instance` of the draw, which it lists only if
-// the instance is shown.
-ParticleModelSetup StoredSetup(uint instance) {
-    const uint list = RecordWords(live_instances_address).words[draw_index];
-    SetupRecord record = SetupRecord(AddressAt(setups_address, list + instance, SetupBytes));
-    const vec4 place = record.values[0];
-    const vec4 scale = record.values[1];
-    const vec4 emitter_place = record.values[2];
-    const vec4 view_place = record.values[3];
-    const vec4 color = record.values[4];
-    const vec4 turn = record.values[5];
-    const vec4 spin_cos = record.values[6];
-    const vec4 spin_sin = record.values[7];
-    const vec4 emitter_turn = record.values[8];
-    const uvec4 words = record.words;
-    const ParticleModelPoint point =
-        ParticleModelPoint(true, (words.w & 1u) != 0u, vec3(0.0), color, words.x, words.y,
-                           words.z, spin_cos.w, spin_sin.w, turn, spin_cos.xyz, spin_sin.xyz,
-                           (words.w & 2u) != 0u, emitter_turn, vec3(0.0), view_place.w);
-    return ParticleModelSetup(point, place, scale.xyz, scale.w, emitter_place, view_place.xyz);
-}
-#endif
-
 // The mesh point mesh_position of the particle setup holds, as ParticleModel places it.
 ParticleModelPoint ParticleModelAt(ParticleModelSetup setup, vec3 mesh_position) {
     ParticleModelPoint point = setup.point;

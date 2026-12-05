@@ -31,7 +31,7 @@ layout(push_constant) uniform Push {
 #endif
 #ifdef PARTICLE_PUSH_SETUPS
     // The set-ups the compaction stored for the G-buffer's debris programs
-    // (particle_gpu_model_vertex.glsl's StoredSetup). After PARTICLE_PUSH_LIGHTS's.
+    // (particle_merged_vertex.glsl's LoadDebrisVertex). After PARTICLE_PUSH_LIGHTS's.
     Address setups_address;
 #endif
 #ifdef PARTICLE_PUSH_COMPACTION

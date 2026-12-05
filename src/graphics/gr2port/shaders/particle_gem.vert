@@ -28,27 +28,19 @@ layout(location = 3) out vec4 attr3;
 void main() {
     const uint instance = DebrisInstance();
     gl_Position = vec4(0.0);
-    EffectMesh mesh = EffectMesh(AddressAt(draws_address, draw_index, ParticleDrawBytes, 384u));
-    if (IsNull(mesh.vertices)) {
+    const DebrisDraw draw = LoadDebrisDraw();
+    if (IsNull(draw.vertices)) {
         return;
     }
-    const vec3 mesh_position = MeshPosition(mesh);
-    const vec3 mesh_normal = MeshNormal(mesh);
-    const ivec2 mesh_texcoord = MeshTexcoord(mesh, mesh.texcoord);
-    const vec4 mesh_tangent = MeshTangent(mesh);
-    const ParticleModelPoint point = ParticleModelAt(StoredSetup(instance), mesh_position);
-    const vec4 clip = ModelClip(point);
+    const DebrisVertex vertex = LoadDebrisVertex(draw, instance);
+    const DebrisSurface surface = LoadDebrisSurface(vertex.setup.point);
+    const ParticleModelPoint point = DebrisModelAt(draw, vertex.setup, vertex.position);
+    const vec4 clip = DebrisModelClip(draw, point);
     gl_Position = vec4(clip.x, clip.y, 0.5 * (clip.w - clip.z), clip.w);
-    vec3 view = vec3(0.0);
-    vec3 normal = vec3(0.0);
-    vec4 tangent = vec4(0.0);
-    vec2 coordinates = vec2(0.0);
-    if (point.shown) {
-        view = MovedView(point);
-        normal = ParticleNormal(point, 2.0 * mesh_normal + -1.0);
-        tangent = vec4(ParticleNormal(point, mesh_tangent.xyz), mesh_tangent.w);
-        coordinates = MapCoordinates(point, 0u, mesh_texcoord);
-    }
+    const vec3 view = DebrisMovedView(draw, point);
+    const vec3 normal = DebrisNormal(draw, point, 2.0 * vertex.normal + -1.0);
+    const vec4 tangent = vec4(DebrisNormal(draw, point, vertex.tangent.xyz), vertex.tangent.w);
+    const vec2 coordinates = DebrisCoordinates(point, surface, vertex.texcoord);
     attr3 = vec4(point.color.a, 0.0, 0.0, 0.0);
     attr2 = vec4(view.yz, coordinates);
     attr1 = vec4(normal, view.x);

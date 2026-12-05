@@ -122,51 +122,6 @@ float SpriteTargetRow(vec4 row, vec4 p) {
     return fma(row.w, p.w, fma(row.z, p.z, fma(row.y, p.y, row.x * p.x)));
 }
 
-// MapWindow (particle_gpu_surface_vertex.glsl, to be kept in step) of words loaded beforehand:
-// the map's power (word 116 + map), flags (120 + map), first frame (44 + map) and frames a time
-// (48 + map).
-vec4 SpriteMapWindow(uint material, uint seed, float t, float elapsed, uint map, float power,
-                     uint flags, float first_frame, float rate) {
-    float curved;
-    if (0.0 <= power) {
-        curved = exp2(power * log2(abs(t)));
-    } else {
-        curved = 1.0 - exp2(-power * log2(abs(clamp(1.0 - t, 0.0, 1.0))));
-    }
-    const float time = bitfieldExtract(flags, 2, 1) > 0u ? elapsed : curved;
-    vec4 window;
-    if (bitfieldExtract(flags, 6, 2) != 0u) {
-        const float random = SeedRandom(seed + 0x1a8eu);
-        const uint words = 4u * map;
-        const vec4 speed_low = MaterialVector(material, 68u + words);
-        const vec4 start_low = MaterialVector(material, 52u + words);
-        const vec4 speed =
-            fma(vec4(random), MaterialVector(material, 100u + words) - speed_low, speed_low);
-        const vec4 start =
-            fma(vec4(random), MaterialVector(material, 84u + words) - start_low, start_low);
-        window = fma(vec4(time), speed, start);
-    } else {
-        const uint across = bitfieldExtract(flags, 8, 8);
-        const uint down = bitfieldExtract(flags, 16, 8);
-        float first = 0.0;
-        if (bitfieldExtract(flags, 1, 1) != 0u) {
-            first = uintBitsToFloat(0x3ec01c14u) *
-                    (SeedHash(seed + 0x1a8eu) * float(across * down));
-        }
-        const float to_across = 1.0 / float(across);
-        const float to_down = 1.0 / float(down);
-        const uint frame = GameUintOf(fma(time, rate, first_frame + first));
-        const uint line = GameDivide(frame, across);
-        const uint column = frame - line * across;
-        const uint row = line - GameDivide(line, down) * down;
-        // The driver leaves the next frame's edges unfused.
-        precise const float next_column = to_across * float(column) + to_across;
-        precise const float next_row = float(row) * to_down + to_down;
-        window = vec4(float(column) * to_across, float(row) * to_down, next_column, next_row);
-    }
-    return window;
-}
-
 vec4 ParticleSpriteVertex() {
     draw_index = uint(gl_BaseInstance) >> 20;
     vec4 color = vec4(0.0);
@@ -404,8 +359,8 @@ vec4 ParticleSpriteVertex() {
             bool turned[4];
             for (uint map = 0u; map < 4u; map++) {
                 const uint flags = map_words[map];
-                windows[map] = SpriteMapWindow(material, seed, t, elapsed, map, map_powers[map],
-                                               flags, map_firsts[map], map_rates[map]);
+                windows[map] = MapWindowOf(material, seed, t, elapsed, map, map_powers[map], flags,
+                                           map_firsts[map], map_rates[map]);
                 turned[map] = bitfieldExtract(flags, 6, 2) != 0u &&
                               bitfieldExtract(flags, 3, 1) != 0u;
             }

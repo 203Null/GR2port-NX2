@@ -30,30 +30,21 @@ layout(location = 3) out vec4 attr3;
 void main() {
     const uint instance = DebrisInstance();
     gl_Position = vec4(0.0);
-    EffectMesh mesh = EffectMesh(AddressAt(draws_address, draw_index, ParticleDrawBytes, 384u));
-    if (IsNull(mesh.vertices)) {
+    const DebrisDraw draw = LoadDebrisDraw();
+    if (IsNull(draw.vertices)) {
         return;
     }
-    const vec3 mesh_position = MeshPosition(mesh);
-    const vec3 mesh_normal = MeshNormal(mesh);
-    const ivec2 mesh_texcoord = MeshTexcoord(mesh, mesh.texcoord);
-    const ParticleModelPoint point = ParticleModelAt(StoredSetup(instance), mesh_position);
-    const vec4 clip = ModelClip(point);
+    const DebrisVertex vertex = LoadDebrisVertex(draw, instance);
+    const DebrisSurface surface = LoadDebrisSurface(vertex.setup.point);
+    const ParticleModelPoint point = DebrisModelAt(draw, vertex.setup, vertex.position);
+    const vec4 clip = DebrisModelClip(draw, point);
     gl_Position = vec4(clip.x, clip.y, 0.5 * (clip.w - clip.z), clip.w);
-    vec2 coordinates = vec2(0.0);
-    vec3 normal = vec3(0.0);
-    vec3 fog = vec3(0.0);
-    vec4 color = point.color;
-    float shown = 0.0;
-    if (point.shown) {
-        normal = ParticleNormal(point, 2.0 * mesh_normal + -1.0);
-        coordinates = MapCoordinates(point, 0u, mesh_texcoord);
-        shown = 1.0;
-        fog = HeightFog(mesh_position.y);
-        color = ListedColor(point.emitter, color);
-    }
+    const vec3 normal = DebrisNormal(draw, point, 2.0 * vertex.normal + -1.0);
+    const vec2 coordinates = DebrisCoordinates(point, surface, vertex.texcoord);
+    const vec3 fog = DebrisFog(draw, vertex.position.y);
+    const vec4 color = DebrisListedColor(draw, surface.listed, point.color);
     attr3 = vec4(fog.y, fog.z, color.a, 0.0);
     attr2 = vec4(normal, fog.x);
-    attr1 = vec4(color.rgb, shown);
+    attr1 = vec4(color.rgb, 1.0);
     attr0 = vec4(coordinates, 0.0, 0.0);
 }
