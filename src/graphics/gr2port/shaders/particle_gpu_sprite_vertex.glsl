@@ -112,6 +112,61 @@ vec2[4] SpriteCorners(vec4 windows[4], bool turned[4], bool far_u, bool far_v, f
 }
 
 // Writes the outputs and gives the clip position.
+// A row of c_viewMat or c_projMat applied to p, as MatrixRow with the row's translation, and
+// TargetRow, of rows loaded beforehand.
+float SpriteRow(vec4 row, vec3 p) {
+    return fma(row.z, p.z, fma(row.y, p.y, fma(row.x, p.x, row.w)));
+}
+
+float SpriteTargetRow(vec4 row, vec4 p) {
+    return fma(row.w, p.w, fma(row.z, p.z, fma(row.y, p.y, row.x * p.x)));
+}
+
+// MapWindow (particle_gpu_surface_vertex.glsl, to be kept in step) of words loaded beforehand:
+// the map's power (word 116 + map), flags (120 + map), first frame (44 + map) and frames a time
+// (48 + map).
+vec4 SpriteMapWindow(uint material, uint seed, float t, float elapsed, uint map, float power,
+                     uint flags, float first_frame, float rate) {
+    float curved;
+    if (0.0 <= power) {
+        curved = exp2(power * log2(abs(t)));
+    } else {
+        curved = 1.0 - exp2(-power * log2(abs(clamp(1.0 - t, 0.0, 1.0))));
+    }
+    const float time = bitfieldExtract(flags, 2, 1) > 0u ? elapsed : curved;
+    vec4 window;
+    if (bitfieldExtract(flags, 6, 2) != 0u) {
+        const float random = SeedRandom(seed + 0x1a8eu);
+        const uint words = 4u * map;
+        const vec4 speed_low = MaterialVector(material, 68u + words);
+        const vec4 start_low = MaterialVector(material, 52u + words);
+        const vec4 speed =
+            fma(vec4(random), MaterialVector(material, 100u + words) - speed_low, speed_low);
+        const vec4 start =
+            fma(vec4(random), MaterialVector(material, 84u + words) - start_low, start_low);
+        window = fma(vec4(time), speed, start);
+    } else {
+        const uint across = bitfieldExtract(flags, 8, 8);
+        const uint down = bitfieldExtract(flags, 16, 8);
+        float first = 0.0;
+        if (bitfieldExtract(flags, 1, 1) != 0u) {
+            first = uintBitsToFloat(0x3ec01c14u) *
+                    (SeedHash(seed + 0x1a8eu) * float(across * down));
+        }
+        const float to_across = 1.0 / float(across);
+        const float to_down = 1.0 / float(down);
+        const uint frame = GameUintOf(fma(time, rate, first_frame + first));
+        const uint line = GameDivide(frame, across);
+        const uint column = frame - line * across;
+        const uint row = line - GameDivide(line, down) * down;
+        // The driver leaves the next frame's edges unfused.
+        precise const float next_column = to_across * float(column) + to_across;
+        precise const float next_row = float(row) * to_down + to_down;
+        window = vec4(float(column) * to_across, float(row) * to_down, next_column, next_row);
+    }
+    return window;
+}
+
 vec4 ParticleSpriteVertex() {
     draw_index = uint(gl_BaseInstance) >> 20;
     vec4 color = vec4(0.0);
@@ -130,53 +185,91 @@ vec4 ParticleSpriteVertex() {
     vec4 clip = vec4(0.0);
     const uint corner = uint(gl_VertexIndex);
     const uint instance = uint(gl_InstanceIndex) & 0xfffffu;
-    const uint particle = DrawWords().words[80] + instance;
+    // The loads go together by what they wait for, so that each lot costs one wait: the draw's
+    // words, the particle's rows, the emitter's, the description's and the effect's, the
+    // material's, then the curves.
+    const Address draw = AddressAt(draws_address, draw_index, ParticleDrawBytes);
+    const uint particle = RecordWords(draw).words[80] + instance;
     const vec4 motion = ParticleVector(particle, 4u);
     const uint emitter = ParticleWord(particle, 12u) & 0xffffffu;
     const uint kind = emitter != 0u ? EmitterWord(emitter, 10u) : 2u;
     if (corner < 4u && !(motion.w <= 0.0) && emitter != 0u && (kind == 0u || kind == 1u)) {
+        // A particle that is not drawn stops above: the rows are a drawn particle's only.
+        const vec4 view_x = uintBitsToFloat(RecordRow(draw).row);
+        const vec4 view_y = uintBitsToFloat(RecordRow(AddressAt(draw, 16u)).row);
+        const vec4 view_z = uintBitsToFloat(RecordRow(AddressAt(draw, 32u)).row);
+        const vec4 clip_x = uintBitsToFloat(RecordRow(AddressAt(draw, 64u)).row);
+        const vec4 clip_y = uintBitsToFloat(RecordRow(AddressAt(draw, 80u)).row);
+        const vec4 clip_z = uintBitsToFloat(RecordRow(AddressAt(draw, 96u)).row);
+        const vec4 clip_w = uintBitsToFloat(RecordRow(AddressAt(draw, 112u)).row);
+        const float eye_pull = uintBitsToFloat(RecordWords(draw).words[74]);
+        const float listed_colors = uintBitsToFloat(RecordWords(draw).words[76]);
+        const uint first_material = RecordWords(draw).words[87];
         const uint particle_seed = ParticleWord(particle, 13u);
+        const vec4 turn = ParticleVector(particle, 8u);
+        const vec4 particle_place = ParticleVector(particle, 0u);
         const uint description = EmitterWord(emitter, 8u);
+        const uint effect = EmitterWord(emitter, 9u);
+        const vec4 emitter_place = EmitterVector(emitter, 0u);
+        const vec4 emitter_turn = EmitterVector(emitter, 4u);
+        const float model_scale = EmitterFloat(emitter, 25u);
+        const vec3 listed = TableVector(color_address, emitter, EmitterCount, 16u, 0u).xyz;
         const float shortest = DescriptionFloat(description, 39u);
         const float longest = DescriptionFloat(description, 43u);
+        const uint mode = DescriptionWord(description, 49u) & 0xffu;
+        const bool emitter_frame = DescriptionWord(description, 18u) == 1u;
+        const bool scales = (DescriptionWord(description, 3u) & 0x100u) != 0u;
+        const uint set = EffectWord(effect, 45u) << 6;
+        const uint material = first_material + set;
+        const uint scale_curve = MaterialWord(material, 124u);
+        const uint color_curve = MaterialWord(material, 125u);
+        const uint spin_curve = MaterialWord(material, 126u);
+        const float scale_spread = MaterialFloat(material, 128u);
+        const float color_spread = MaterialFloat(material, 129u);
+        const float spin_spread = MaterialFloat(material, 130u);
+        const uint model_flags = MaterialWord(material, 136u);
+        const vec2 scale_low = MaterialVector(material, 24u).xy;
+        const vec2 scale_high = MaterialVector(material, 28u).xy;
+        const vec4 color_low = MaterialVector(material, 16u);
+        const vec4 color_high = MaterialVector(material, 20u);
+        const vec4 spin = MaterialVector(material, 32u);
+        const vec4 map_firsts = MaterialVector(material, 44u);
+        const vec4 map_rates = MaterialVector(material, 48u);
+        const vec4 map_powers = MaterialVector(material, 116u);
+        const uvec4 map_words = floatBitsToUint(MaterialVector(material, 120u));
         const float life = fma(SeedHash(particle_seed) * (longest - shortest),
                                uintBitsToFloat(0x3ec01c14u), shortest);
         const float elapsed = life - motion.w;
         const float age = (1.0 / life) * elapsed;
         if (!(age < 0.0) && !(age > 1.0)) {
             t = age;
-            const uint effect = EmitterWord(emitter, 9u);
-            const uint seed = DrawWords().words[87] + particle_seed;
-            const uint set = EffectWord(effect, 45u) << 6;
-            const uint material = DrawWords().words[87] + set;
+            const uint seed = first_material + particle_seed;
+            // The curves of the scale (the material's curve 124), the colour (125) and the spin
+            // (126), each read whether or not the material has it.
+            const float scale_random = SeedRandom(seed + 0xd80u);
+            const float color_random = SeedRandom(seed + 0x4d2u);
+            const float spin_random = SeedRandom(seed + 0x1a57u);
+            const vec4 scale_sample =
+                SpreadCurve(scale_curve + set, t, scale_spread, scale_random);
+            const vec4 color_sample =
+                SpreadCurve(color_curve + set, t, color_spread, color_random);
+            const vec4 spin_sample = SpreadCurve(spin_curve + set, t, spin_spread, spin_random);
             // The sprite's scale: the material's curve 124, or a random mix of its words 24 and 25
             // and 28 and 29.
             vec2 scale;
-            const float scale_random = SeedRandom(seed + 0xd80u);
-            const uint scale_curve = MaterialWord(material, 124u);
             if (scale_curve != 0u) {
-                scale = SpreadCurve(scale_curve + set, t, MaterialFloat(material, 128u),
-                                    scale_random).xy;
+                scale = scale_sample.xy;
             } else {
-                const vec2 low = MaterialVector(material, 24u).xy;
-                const vec2 high = MaterialVector(material, 28u).xy;
-                scale = fma(high - low, vec2(scale_random), low);
+                scale = fma(scale_high - scale_low, vec2(scale_random), scale_low);
             }
             // The colour: the material's curve 125, or a random mix of its words 16 to 19 and 20
             // to 23; with the rotation mode 3 times the particle's turn.
-            const float color_random = SeedRandom(seed + 0x4d2u);
-            const uint color_curve = MaterialWord(material, 125u);
             if (color_curve != 0u) {
-                color = SpreadCurve(color_curve + set, t, MaterialFloat(material, 129u),
-                                    color_random);
+                color = color_sample;
             } else {
-                const vec4 low = MaterialVector(material, 16u);
-                const vec4 high = MaterialVector(material, 20u);
-                color = fma(high - low, vec4(color_random), low);
+                color = fma(color_high - color_low, vec4(color_random), color_low);
             }
-            const uint mode = DescriptionWord(description, 49u) & 0xffu;
-            const vec4 turn = ParticleVector(particle, 8u);
-            vec4 place = ParticleVector(particle, 0u);
+            vec4 place = particle_place;
             color = color * (mode == 3u ? turn : vec4(1.0));
             // The direction (the turn in mode 0, else the motion) and up: the turn in mode 1,
             // turned by the axis and angle in mode 2 or the angles in mode 5, else y.
@@ -198,19 +291,14 @@ vec4 ParticleSpriteVertex() {
             }
             // In the emitter's frame: the size times the emitter's scale, the direction turned
             // and scaled, the place turned, scaled and moved, and up turned.
-            const vec4 emitter_place = EmitterVector(emitter, 0u);
-            const bool emitter_frame = DescriptionWord(description, 18u) == 1u;
             if (emitter_frame) {
-                const vec4 emitter_turn = EmitterVector(emitter, 4u);
                 place.w = emitter_place.w * place.w;
                 direction = emitter_place.w * Turned(emitter_turn, direction);
                 place.xyz = fma(vec3(emitter_place.w), Turned(emitter_turn, place.xyz),
                                 emitter_place.xyz);
                 up = Turned(emitter_turn, up);
             }
-            const uint map_flags = MaterialWord(material, 120u);
-            const bool scales = (DescriptionWord(description, 3u) & 0x100u) != 0u;
-            const float model_scale = EmitterFloat(emitter, 25u);
+            const uint map_flags = map_words.x;
             const float frame_scale = emitter_frame ? emitter_place.w : 1.0;
             // The billboard mode (word 120's top byte): the corners' two centres a and b, the
             // angle, its cosine and sine in the turn of the corners' offsets, and their height.
@@ -223,15 +311,12 @@ vec4 ParticleSpriteVertex() {
                 // Spun by angles in degrees: the material's curve 126, or a random start in
                 // words 32 and 33 plus a random speed in 34 and 35 times the time elapsed; plus
                 // the turn's angle in the rotation mode 2.
-                a = ViewPosition(place.xyz, ViewTranslation());
+                a = vec3(SpriteRow(view_x, place.xyz), SpriteRow(view_y, place.xyz),
+                         SpriteRow(view_z, place.xyz));
                 float degrees;
-                const float spin_random = SeedRandom(seed + 0x1a57u);
-                const uint spin_curve = MaterialWord(material, 126u);
                 if (spin_curve != 0u) {
-                    degrees = SpreadCurve(spin_curve + set, t, MaterialFloat(material, 130u),
-                                          spin_random).x;
+                    degrees = spin_sample.x;
                 } else {
-                    const vec4 spin = MaterialVector(material, 32u);
                     const float speed = fma(SeedRandom(seed + 0x2656u), spin.w - spin.z, spin.z);
                     const float start = fma(spin_random, spin.y - spin.x, spin.x);
                     degrees = fma(speed, elapsed, start);
@@ -247,7 +332,7 @@ vec4 ParticleSpriteVertex() {
                 angle = FlippedSign(radians);
                 b = a;
                 if (scales) {
-                    const float model = (MaterialWord(material, 136u) & 0x4u) == 0u
+                    const float model = (model_flags & 0x4u) == 0u
                                             ? model_scale
                                             : 1.0;
                     place.w = (place.w * model) * (1.0 / frame_scale);
@@ -255,13 +340,13 @@ vec4 ParticleSpriteVertex() {
             } else if (billboard == 1u) {
                 // Along the direction: from the place towards its tip, stretched.
                 const vec3 tip = direction + place.xyz;
-                const float tip_x = MatrixRow(0u, tip, DrawFloat(3u));
-                b.x = MatrixRow(0u, place.xyz, DrawFloat(3u));
-                const float tip_y = MatrixRow(4u, tip, DrawFloat(7u));
-                b.y = MatrixRow(4u, place.xyz, DrawFloat(7u));
+                const float tip_x = SpriteRow(view_x, tip);
+                b.x = SpriteRow(view_x, place.xyz);
+                const float tip_y = SpriteRow(view_y, tip);
+                b.y = SpriteRow(view_y, place.xyz);
                 const vec3 screen = ScreenDirection(b.xy, vec2(tip_x, tip_y));
                 angle = GameAtan2(screen.x, screen.y);
-                b.z = MatrixRow(8u, place.xyz, DrawFloat(11u));
+                b.z = SpriteRow(view_z, place.xyz);
                 turns = vec4(screen.y, FlippedSign(screen.x), 0.0, 1.0);
                 if (scales) {
                     place.w = place.w * (1.0 / frame_scale);
@@ -274,12 +359,14 @@ vec4 ParticleSpriteVertex() {
             } else if (billboard == 2u) {
                 // Towards a target: the emitter's place, or in the rotation mode 4 the turn
                 // (plus the emitter's place in its frame) with the turn's w.
-                b = ViewPosition(place.xyz, ViewTranslation());
+                b = vec3(SpriteRow(view_x, place.xyz), SpriteRow(view_y, place.xyz),
+                         SpriteRow(view_z, place.xyz));
                 const vec4 target =
                     vec4((mode == 4u ? turn.xyz : emitter_place.xyz) +
                              (mode == 4u && emitter_frame ? emitter_place.xyz : vec3(0.0)),
                          mode == 4u ? turn.w : 1.0);
-                a = vec3(TargetRow(0u, target), TargetRow(4u, target), TargetRow(8u, target));
+                a = vec3(SpriteTargetRow(view_x, target), SpriteTargetRow(view_y, target),
+                         SpriteTargetRow(view_z, target));
                 const vec3 screen = ScreenDirection(a.xy, b.xy);
                 angle = GameAtan2(screen.x, screen.y);
                 turns = vec4(screen.y, FlippedSign(screen.x), 0.0, 1.0);
@@ -290,13 +377,13 @@ vec4 ParticleSpriteVertex() {
             } else if (billboard == 3u) {
                 // Along up: from the place to its tip.
                 const vec3 tip = up + place.xyz;
-                b.xy = vec2(MatrixRow(0u, tip, DrawFloat(3u)), MatrixRow(4u, tip, DrawFloat(7u)));
-                a.xy = vec2(MatrixRow(0u, place.xyz, DrawFloat(3u)),
-                            MatrixRow(4u, place.xyz, DrawFloat(7u)));
+                b.xy = vec2(SpriteRow(view_x, tip), SpriteRow(view_y, tip));
+                a.xy = vec2(SpriteRow(view_x, place.xyz),
+                            SpriteRow(view_y, place.xyz));
                 const vec3 screen = ScreenDirection(a.xy, b.xy);
                 angle = GameAtan2(screen.x, screen.y);
-                b.z = MatrixRow(8u, tip, DrawFloat(11u));
-                a.z = MatrixRow(8u, place.xyz, DrawFloat(11u));
+                b.z = SpriteRow(view_z, tip);
+                a.z = SpriteRow(view_z, place.xyz);
                 turns = vec4(screen.y, FlippedSign(screen.x), 0.0, 1.0);
                 height = 0.0;
                 // The factor picked as bits keeps the product's signed zero.
@@ -304,7 +391,7 @@ vec4 ParticleSpriteVertex() {
             }
             // The corners' offsets: half the size times the scale, turned, and all of it pulled
             // towards the eye by c_materialAttr.z over the view depth.
-            const float pull = -DrawFloat(74u) * (1.0 / b.z) + 1.0;
+            const float pull = -eye_pull * (1.0 / b.z) + 1.0;
             const float half_size = 0.5 * place.w;
             const float half_width = scale.x * half_size;
             const float half_height = height * half_size;
@@ -316,8 +403,9 @@ vec4 ParticleSpriteVertex() {
             vec4 windows[4];
             bool turned[4];
             for (uint map = 0u; map < 4u; map++) {
-                const uint flags = MaterialWord(material, 120u + map);
-                windows[map] = MapWindow(material, seed, t, elapsed, map);
+                const uint flags = map_words[map];
+                windows[map] = SpriteMapWindow(material, seed, t, elapsed, map, map_powers[map],
+                                               flags, map_firsts[map], map_rates[map]);
                 turned[map] = bitfieldExtract(flags, 6, 2) != 0u &&
                               bitfieldExtract(flags, 3, 1) != 0u;
             }
@@ -358,8 +446,11 @@ vec4 ParticleSpriteVertex() {
             shown = 1.0;
             records = uvec4(effect, emitter, description, particle);
             set_bits = uvec4(set, set, set + 0x8000u, 0u);
-            clip = ClipPosition(view);
-            color = ListedColor(emitter, color);
+            clip = vec4(SpriteRow(clip_x, view), SpriteRow(clip_y, view), SpriteRow(clip_z, view),
+                        SpriteRow(clip_w, view));
+            if (listed_colors >= uintBitsToFloat(0x3f7ffffeu)) {
+                color.rgb = listed * color.rgb;
+            }
         }
     }
     attr10 = uintBitsToFloat(set_bits);
