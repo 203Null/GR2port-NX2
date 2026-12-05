@@ -199,6 +199,13 @@ struct DrawPush {
     u64 live_instances;
 };
 
+// The G-buffer's debris programs' push constants: the draws', then the set-ups the compaction
+// stored (particle_gpu_model_vertex.glsl's StoredSetup).
+struct SurfacePush {
+    DrawPush draw;
+    u64 setups;
+};
+
 // particle_compact.comp's push constants: the draws', then its jobs and the commands it writes.
 struct CompactPush {
     DrawPush draw;
@@ -397,7 +404,8 @@ bool g_noise_copied = false;
 bool g_pool_ready = false;
 // The compaction's jobs and refs (particle_compact.comp): a debris draw, whether its programs take
 // their particles from the instance list, its instances, where its list starts in the live words,
-// its first ref and refs; and a command of it, by its index in the packet's.
+// its first ref and refs, and where its set-ups go, 0 for a draw that stores none; and a command
+// of it, by its index in the packet's.
 struct CompactJob {
     u32 draw;
     u32 listed;
@@ -405,7 +413,7 @@ struct CompactJob {
     u32 list;
     u32 first_ref;
     u32 refs;
-    u32 unused[2];
+    u64 setups;
 };
 static_assert(sizeof(CompactJob) == 32);
 struct CompactRef {
@@ -422,6 +430,8 @@ struct Compaction {
     Buffer jobs;
     Buffer live;
     Buffer commands;
+    // The G-buffer's draws' set-ups, a record a live word of theirs (SetupBytes).
+    Buffer setups;
     // particle_merge.comp's: its runs, the merged commands, the room taken and the merged indices.
     Buffer merge_runs;
     Buffer merged;
@@ -453,6 +463,8 @@ struct MergePush {
 // A frame's room for the merged debris runs' indices and slots; a run past it keeps its draws.
 constexpr u32 MergedIndexRoom = 1u << 21;
 constexpr u32 MergedSlotRoom = 1u << 17;
+// As particle_gpu_model_vertex.glsl's.
+constexpr u64 SetupBytes = 160;
 // The frame whose debris runs particle_merge.comp merged.
 u64 g_merged_frame = ~0ull;
 // The frame whose debris draws the compaction listed.
@@ -757,7 +769,7 @@ void Build() {
                                               .depth_test = true,
                                               .depth_compare = vk::CompareOp::eGreaterOrEqual,
                                               .dynamic_depth_and_cull = true,
-                                              .push_constant_bytes = sizeof(DrawPush),
+                                              .push_constant_bytes = sizeof(SurfacePush),
                                               .set_layouts = draw_sets,
                                           });
     }
@@ -793,7 +805,7 @@ void Build() {
                   .depth_test = true,
                   .depth_compare = vk::CompareOp::eGreaterOrEqual,
                   .dynamic_depth_and_cull = true,
-                  .push_constant_bytes = sizeof(DrawPush),
+                  .push_constant_bytes = sizeof(SurfacePush),
                   .set_layouts = draw_sets,
               });
     const bool built = batch.Build();
@@ -1208,8 +1220,17 @@ void DrawOwnRuns(vk::CommandBuffer cmd, const Scene::Header& header, const u8* p
             cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline.pipeline, dl);
             cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline.layout, 0, sets, {},
                                    dl);
-            cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0,
-                              sizeof(push), &push, dl);
+            if (Compacted(run) && run.mode == Scene::ParticleSurfaceMode) {
+                const SurfacePush surface{
+                    .draw = push,
+                    .setups = g_compactions[g_frames % FramesInFlight].setups.address,
+                };
+                cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0,
+                                  sizeof(surface), &surface, dl);
+            } else {
+                cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0,
+                                  sizeof(push), &push, dl);
+            }
         }
         SetRunState(cmd, run, true);
         if (Compacted(run)) {
@@ -2146,11 +2167,23 @@ void RecordCompaction(vk::CommandBuffer cmd, const Scene::Header& header, const 
             jobs.push_back({.draw = draw,
                             .listed = listed ? 1u : 0u,
                             .instances = commands[i].instance_count,
-                            .list = words});
-            words += commands[i].instance_count;
+                            .setups = run.mode == Scene::ParticleSurfaceMode ? 1u : 0u});
         }
         jobs[job_of[draw]].refs++;
     });
+    // The G-buffer's draws' lists first: only their words have set-ups.
+    u32 setup_words = 0;
+    for (const bool stored : {true, false}) {
+        for (CompactJob& job : jobs) {
+            if ((job.setups != 0) == stored) {
+                job.list = words;
+                words += job.instances;
+            }
+        }
+        if (stored) {
+            setup_words = words;
+        }
+    }
     u32 ref_count = 0;
     for (CompactJob& job : jobs) {
         job.first_ref = ref_count;
@@ -2171,10 +2204,17 @@ void RecordCompaction(vk::CommandBuffer cmd, const Scene::Header& header, const 
               vk::BufferUsageFlagBits::eStorageBuffer, Placement::Upload) ||
         !Hold(compaction.live, (u64{words} + MergedSlotRoom) * sizeof(u32),
               vk::BufferUsageFlagBits::eStorageBuffer, Placement::Device) ||
+        !Hold(compaction.setups, u64{setup_words} * SetupBytes,
+              vk::BufferUsageFlagBits::eStorageBuffer, Placement::Device) ||
         !Hold(compaction.commands, u64{header.room.particle_draws} * sizeof(Scene::Command),
               vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eIndirectBuffer,
               Placement::Device)) {
         return;
+    }
+    for (CompactJob& job : jobs) {
+        if (job.setups != 0) {
+            job.setups = compaction.setups.address;
+        }
     }
     std::memcpy(compaction.jobs.mapped, jobs.data(), job_bytes);
     std::memcpy(compaction.jobs.mapped + job_bytes, refs.data(), refs.size() * sizeof(CompactRef));

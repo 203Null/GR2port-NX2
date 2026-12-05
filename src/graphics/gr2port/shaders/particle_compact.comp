@@ -8,7 +8,9 @@
 // (ParticleModel) that may land in the view, and writes its commands to draw only those. An
 // instance not shown gives every vertex the position 0, and one whose mesh lies past a side of the
 // view gives no fragment either, which makes the lists' draws the same as the game's. The mesh's
-// box is the capture's, of every point of the mesh (Scene::ParticleDraw).
+// box is the capture's, of every point of the mesh (Scene::ParticleDraw). A G-buffer draw's
+// workgroup also stores the set-up of each instance it lists, which the draw's programs read
+// (StoredSetup).
 
 #define PARTICLE_PUSH_LIGHTS
 #define PARTICLE_PUSH_COMPACTION
@@ -23,7 +25,8 @@ layout(local_size_x = 64) in;
 
 // As particles.cpp's CompactJob and CompactRef: the draw, whether its programs take their
 // particles from the instance list (particle_surface_shadow.vert), its instances, where its list
-// starts in the live words and its commands; and a command, by its index in the packet's.
+// starts in the live words, its commands and where its set-ups go, null for a draw that stores
+// none; and a command, by its index in the packet's.
 struct CompactJob {
     uint draw;
     uint listed;
@@ -31,7 +34,7 @@ struct CompactJob {
     uint list;
     uint first_ref;
     uint refs;
-    uint unused[2];
+    Address setups;
 };
 
 struct CompactRef {
@@ -104,6 +107,9 @@ void main() {
             const ParticleModelSetup setup =
                 ParticleModelSetUp(particle, instance, false, vec3(0.0));
             shown = setup.point.shown && InView(setup, low, high);
+            if (shown && !IsNull(job.setups)) {
+                StoreSetup(AddressAt(job.setups, job.list + instance, SetupBytes), setup);
+            }
         }
         // The shown instances before each lane's, by an inclusive scan.
         scan[lane] = shown ? 1u : 0u;

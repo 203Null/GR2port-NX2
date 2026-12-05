@@ -29,6 +29,11 @@ layout(push_constant) uniform Push {
     // starts, then the lists.
     Address live_instances_address;
 #endif
+#ifdef PARTICLE_PUSH_SETUPS
+    // The set-ups the compaction stored for the G-buffer's debris programs
+    // (particle_gpu_model_vertex.glsl's StoredSetup). After PARTICLE_PUSH_LIGHTS's.
+    Address setups_address;
+#endif
 #ifdef PARTICLE_PUSH_COMPACTION
     // The compaction's jobs, then their commands, and the commands it writes.
     Address compaction_jobs_address;

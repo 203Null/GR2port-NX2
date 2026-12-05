@@ -8,6 +8,7 @@
 #extension GL_GOOGLE_include_directive : require
 
 #define PARTICLE_PUSH_LIGHTS
+#define PARTICLE_PUSH_SETUPS
 #include "particle_gpu_push.glsl"
 uint mesh_vertex;
 #define MESH_VERTEX mesh_vertex
@@ -37,8 +38,7 @@ void main() {
     const vec3 mesh_normal = MeshNormal(mesh);
     const ivec2 mesh_texcoord = MeshTexcoord(mesh, mesh.texcoord);
     const vec4 mesh_tangent = MeshTangent(mesh);
-    const ParticleModelPoint point =
-        ParticleModel(DrawWords().words[80] + instance, instance, mesh_position);
+    const ParticleModelPoint point = ParticleModelAt(StoredSetup(instance), mesh_position);
     const vec4 clip = ModelClip(point);
     gl_Position = vec4(clip.x, clip.y, 0.5 * (clip.w - clip.z), clip.w);
     vec2 coordinates = vec2(0.0);

@@ -285,6 +285,61 @@ ParticleModelPoint ParticleModel(uint particle, uint instance, vec3 mesh_positio
     return ParticleModelSetUp(particle, instance, true, mesh_position).point;
 }
 
+// A shown instance's set-up as the compaction stores it for the G-buffer's debris programs, at
+// the instance's place in its draw's list of the live words: the particle's place; its scale and
+// the emitter's scale of the place; the emitter's place; the place a turn in view space starts
+// from and the size; the colour; the turn; the spin's cosines and the part of the life; the
+// spin's sines and the time lived; the emitter's turn; then the emitter, the material, the seed
+// and the flags (1: turned in view space, 2: in its emitter's frame).
+const uint SetupBytes = 160u;
+
+layout(buffer_reference, std430, buffer_reference_align = 16) buffer SetupRecord {
+    vec4 values[9];
+    uvec4 words;
+};
+
+#ifdef PARTICLE_PUSH_COMPACTION
+void StoreSetup(Address address, ParticleModelSetup setup) {
+    SetupRecord record = SetupRecord(address);
+    record.values[0] = setup.place;
+    record.values[1] = vec4(setup.scale, setup.place_scale);
+    record.values[2] = setup.emitter_place;
+    record.values[3] = vec4(setup.view_place, setup.point.size);
+    record.values[4] = setup.point.color;
+    record.values[5] = setup.point.turn;
+    record.values[6] = vec4(setup.point.spin_cos, setup.point.t);
+    record.values[7] = vec4(setup.point.spin_sin, setup.point.elapsed);
+    record.values[8] = setup.point.emitter_turn;
+    record.words =
+        uvec4(setup.point.emitter, setup.point.material, setup.point.seed,
+              (setup.point.view_turn ? 1u : 0u) | (setup.point.emitter_frame ? 2u : 0u));
+}
+#endif
+
+#ifdef PARTICLE_PUSH_SETUPS
+// The set-up the compaction stored for instance `instance` of the draw, which it lists only if
+// the instance is shown.
+ParticleModelSetup StoredSetup(uint instance) {
+    const uint list = RecordWords(live_instances_address).words[draw_index];
+    SetupRecord record = SetupRecord(AddressAt(setups_address, list + instance, SetupBytes));
+    const vec4 place = record.values[0];
+    const vec4 scale = record.values[1];
+    const vec4 emitter_place = record.values[2];
+    const vec4 view_place = record.values[3];
+    const vec4 color = record.values[4];
+    const vec4 turn = record.values[5];
+    const vec4 spin_cos = record.values[6];
+    const vec4 spin_sin = record.values[7];
+    const vec4 emitter_turn = record.values[8];
+    const uvec4 words = record.words;
+    const ParticleModelPoint point =
+        ParticleModelPoint(true, (words.w & 1u) != 0u, vec3(0.0), color, words.x, words.y,
+                           words.z, spin_cos.w, spin_sin.w, turn, spin_cos.xyz, spin_sin.xyz,
+                           (words.w & 2u) != 0u, emitter_turn, vec3(0.0), view_place.w);
+    return ParticleModelSetup(point, place, scale.xyz, scale.w, emitter_place, view_place.xyz);
+}
+#endif
+
 // The mesh point mesh_position of the particle setup holds, as ParticleModel places it.
 ParticleModelPoint ParticleModelAt(ParticleModelSetup setup, vec3 mesh_position) {
     ParticleModelPoint point = setup.point;
