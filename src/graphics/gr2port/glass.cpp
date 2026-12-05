@@ -248,9 +248,84 @@ namespace {
 void RecordCopy(vk::CommandBuffer cmd, u64 address, const Image& depth, vk::Extent2D extent) {
     const auto& dl = g_device->dispatch;
     const vk::Image scene = Look::SceneImage();
+    constexpr auto ReadLayout = vk::ImageLayout::eShaderReadOnlyOptimal;
+    constexpr vk::AccessFlags2 Sampled = vk::AccessFlagBits2::eShaderSampledRead;
+    if (Fog::BehindReady()) {
+        // The copy and the fog over it as one pass, which reads the scene. The last frame's panes
+        // sampled the copy.
+        const std::array<vk::ImageMemoryBarrier2, 3> to_fog{{
+            {.srcStageMask = Output,
+             .srcAccessMask = ColorWrite,
+             .dstStageMask = Fragment,
+             .dstAccessMask = Sampled,
+             .oldLayout = ColorLayout,
+             .newLayout = ReadLayout,
+             .image = scene,
+             .subresourceRange = ColorRange},
+            {.srcStageMask = Fragment,
+             .dstStageMask = Output,
+             .dstAccessMask = ColorWrite,
+             .oldLayout = vk::ImageLayout::eUndefined,
+             .newLayout = ColorLayout,
+             .image = g_behind.image,
+             .subresourceRange = ColorRange},
+            {.srcStageMask = DepthTests,
+             .srcAccessMask = DepthAccess,
+             .dstStageMask = Fragment,
+             .dstAccessMask = Sampled,
+             .oldLayout = DepthLayout,
+             .newLayout = DepthReadLayout,
+             .image = depth.image,
+             .subresourceRange = DepthRange},
+        }};
+        cmd.pipelineBarrier2({.imageMemoryBarrierCount = static_cast<u32>(to_fog.size()),
+                              .pImageMemoryBarriers = to_fog.data()},
+                             dl);
+        const vk::RenderingAttachmentInfo behind{
+            .imageView = g_behind.view,
+            .imageLayout = ColorLayout,
+            .loadOp = vk::AttachmentLoadOp::eDontCare,
+            .storeOp = vk::AttachmentStoreOp::eStore,
+        };
+        cmd.beginRendering({.renderArea = {{0, 0}, extent},
+                            .layerCount = 1,
+                            .colorAttachmentCount = 1,
+                            .pColorAttachments = &behind},
+                           dl);
+        Fog::RecordBehind(cmd, address, extent);
+        cmd.endRendering(dl);
+        // The panes, into the scene.
+        const std::array<vk::ImageMemoryBarrier2, 3> to_panes{{
+            {.srcStageMask = Fragment,
+             .dstStageMask = Output,
+             .dstAccessMask = ColorAccess,
+             .oldLayout = ReadLayout,
+             .newLayout = ColorLayout,
+             .image = scene,
+             .subresourceRange = ColorRange},
+            {.srcStageMask = Output,
+             .srcAccessMask = ColorWrite,
+             .dstStageMask = Fragment,
+             .dstAccessMask = Sampled,
+             .oldLayout = ColorLayout,
+             .newLayout = ReadLayout,
+             .image = g_behind.image,
+             .subresourceRange = ColorRange},
+            {.srcStageMask = Fragment,
+             .dstStageMask = DepthTests,
+             .dstAccessMask = DepthAccess,
+             .oldLayout = DepthReadLayout,
+             .newLayout = DepthLayout,
+             .image = depth.image,
+             .subresourceRange = DepthRange},
+        }};
+        cmd.pipelineBarrier2({.imageMemoryBarrierCount = static_cast<u32>(to_panes.size()),
+                              .pImageMemoryBarriers = to_panes.data()},
+                             dl);
+        return;
+    }
 
-    // The scene so far to the copy. The fog reads the depth, and the last frame's panes sampled
-    // the copy.
+    // Without the fog, the scene so far to the copy. The last frame's panes sampled the copy.
     const std::array<vk::ImageMemoryBarrier2, 3> to_copy{{
         {.srcStageMask = Output,
          .srcAccessMask = ColorWrite,

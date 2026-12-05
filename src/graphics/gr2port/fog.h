@@ -23,8 +23,8 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format);
 /// Render thread, between frames: whether the sun's shadow pass runs.
 void Choose(bool sun_shadow);
 
-/// With the GPU idle: points the apply pass at the scene's depth.
-void Resize(vk::ImageView depth);
+/// With the GPU idle: points the apply passes at the scene's depth and colour.
+void Resize(vk::ImageView depth, vk::ImageView scene);
 
 /// The fog's scattered light for shaders to sample in the general layout, null when it is off.
 vk::ImageView ScatteredView();
@@ -37,6 +37,13 @@ void RecordVolumes(vk::CommandBuffer cmd, const Scene::Header& header, u64 addre
 /// Inside a rendering into the scene's colour, with the scene's depth readable: lays the fog over
 /// the scene.
 void RecordApply(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent);
+
+/// Whether the fog is ready, for RecordBehind.
+bool BehindReady();
+
+/// Inside a rendering into a copy's colour, with the scene's depth and colour readable: writes the
+/// scene under the fog, as a copy of the scene and RecordApply over it would.
+void RecordBehind(vk::CommandBuffer cmd, u64 address, vk::Extent2D extent);
 
 /// Once per report: logs the fog's state and the packet's fog values.
 void Log(const u8* packet);

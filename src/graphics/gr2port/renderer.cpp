@@ -819,7 +819,7 @@ bool Thread::ResizeScene(vk::Extent2D output) {
         !Water::Resize(extent, Glass::BehindView()) || !SelfTranslucent::Resize(extent)) {
         return false;
     }
-    Fog::Resize(depth.view);
+    Fog::Resize(depth.view, Look::SceneView());
     if (!Particles::Resize(depth.view, World::AlbedoView(), extent)) {
         return false;
     }
