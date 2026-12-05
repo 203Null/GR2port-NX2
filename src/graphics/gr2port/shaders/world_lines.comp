@@ -37,6 +37,11 @@ float Facing(vec2 packed_normal) {
 // distance over the depth range and the frames it has averaged. The game's velocity pass does the
 // reprojection; surfaces that move on their own count as the camera's motion.
 void main() {
+    // Read before any test: a load after a test that threads take apart waits there for memory,
+    // while the driver makes one ahead of every test once for the dispatch.
+    const vec4 inverse_projection = light.inverse_projection;
+    const mat4 view_to_previous = light.view_to_previous;
+    const float depth_range = light.depth_range;
     const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
     const ivec2 size = textureSize(scene_depth, 0);
     if (any(greaterThanEqual(pixel, size))) {
@@ -53,13 +58,12 @@ void main() {
     const vec2 ndc = vec2(2.0 * uv.x - 1.0, 1.0 - 2.0 * uv.y);
     // Reverse depth to the game's OpenGL depth.
     const float distance_to_eye =
-        1.0 / (light.inverse_projection.z * (1.0 - 2.0 * depth) + light.inverse_projection.w);
-    const vec3 position =
-        vec3(light.inverse_projection.xy * distance_to_eye * ndc, -distance_to_eye);
-    const vec4 previous = light.view_to_previous * vec4(position, 1.0);
+        1.0 / (inverse_projection.z * (1.0 - 2.0 * depth) + inverse_projection.w);
+    const vec3 position = vec3(inverse_projection.xy * distance_to_eye * ndc, -distance_to_eye);
+    const vec4 previous = view_to_previous * vec4(position, 1.0);
     const vec2 motion = previous.xy / previous.w - ndc;
     const vec2 history_pixel = center + 0.5 * vec2(motion.x, -motion.y) * vec2(size);
-    const float scaled_distance = distance_to_eye / light.depth_range;
+    const float scaled_distance = distance_to_eye / depth_range;
     if (any(lessThan(history_pixel, vec2(0.0))) || any(greaterThan(history_pixel, vec2(size)))) {
         imageStore(lines, pixel, vec4(0.0, scaled_distance, 0.0, 0.0));
         return;

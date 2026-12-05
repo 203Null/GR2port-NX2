@@ -33,17 +33,33 @@ float Phase(vec4 terms, float c) {
 // and the clouds toward the eye, dimmed by the clouds' darkness and the sun's shadow, and the share
 // of what lies behind that still shows, at the end of each slice.
 void main() {
+    // Read before any test or loop: a load after a test that threads take apart waits there for
+    // memory at every slice, while the driver makes one ahead of every test once for the dispatch.
+    const vec4 projection = fog.projection;
+    const mat4 view_to_world = fog.view_to_world;
+    const vec4 light_direction = fog.light_direction;
+    const vec4 light_color = fog.light_color;
+    const vec4 cloud_color = fog.cloud_color;
+    const vec4 phase_air = fog.phase_air;
+    const vec4 phase_cloud = fog.phase_cloud;
+    const vec4 noise_place = fog.noise;
+    const float depth_scale = fog.depth_scale;
+    const float noise_scale = fog.noise_scale;
+    const float noise_attenuation = fog.noise_attenuation;
+    const float darkness_scale = fog.darkness_scale;
+    const float shadow_darkness = fog.shadow_darkness;
+    const float cloud_shadow = fog.cloud_shadow;
     const ivec2 column = ivec2(gl_GlobalInvocationID.xy);
     if (column.x >= FogColumns || column.y >= FogRows) {
         return;
     }
     const vec2 ndc = FogNdc(ivec3(column, 0), 0.0);
-    const vec2 slope = ndc * fog.projection.xy;
-    const vec3 ray = -fog.projection.w * vec3(slope, -1.0);
-    const float c = -dot(fog.light_direction.xyz, ray) / length(ray);
-    const vec3 air = fog.light_color.rgb * Phase(fog.phase_air, c);
-    const vec3 cloud = fog.cloud_color.rgb * Phase(fog.phase_cloud, c);
-    const float inverse_reach = 1.0 / (CloudReach * fog.depth_scale);
+    const vec2 slope = ndc * projection.xy;
+    const vec3 ray = -projection.w * vec3(slope, -1.0);
+    const float c = -dot(light_direction.xyz, ray) / length(ray);
+    const vec3 air = light_color.rgb * Phase(phase_air, c);
+    const vec3 cloud = cloud_color.rgb * Phase(phase_cloud, c);
+    const float inverse_reach = 1.0 / (CloudReach * depth_scale);
     const float inverse_sustain = 1.0 / (1.0 - CloudSustain);
     float optical_depth = 0.0;
     // What shows at a slice is what the slice before it stored as left.
@@ -52,25 +68,25 @@ void main() {
     for (int i = 0; i < FogSlices; i++) {
         const float a = float(i) / float(FogSlices);
         const float b = float(i + 1) / float(FogSlices);
-        const float z = 0.5 * fog.projection.z * (a * a + b * b) + fog.projection.w;
+        const float z = 0.5 * projection.z * (a * a + b * b) + projection.w;
         const vec3 position = vec3(-z * slope, z);
-        const vec3 world = (fog.view_to_world * vec4(position, 1.0)).xyz;
-        const float n = textureLod(noise, (world + fog.noise.xyz) * fog.noise.w, 0.0).r;
-        const float amplitude = fog.noise_scale * exp(fog.noise_attenuation * z);
+        const vec3 world = (view_to_world * vec4(position, 1.0)).xyz;
+        const float n = textureLod(noise, (world + noise_place.xyz) * noise_place.w, 0.0).r;
+        const float amplitude = noise_scale * exp(noise_attenuation * z);
         const float shaped = clamp(amplitude * (2.0 * n - 1.0) + 0.5, 0.0, 1.0);
         const float slice = float(FogSlices) * (b * b - a * a);
-        const float path = fog.depth_scale * slice * shaped * shaped;
+        const float path = depth_scale * slice * shaped * shaped;
         const float fade =
             clamp((1.0 - length(position) * inverse_reach) * inverse_sustain, 0.0, 1.0);
         const float smooth_fade = fade * fade * (3.0 - 2.0 * fade);
         const ivec3 cell = ivec3(column, i);
         const vec2 cloud_cell = texelFetch(clouds, cell, 0).rg;
-        const float extinction = max(fog.light_color.w, cloud_cell.r * smooth_fade * DensityScale);
+        const float extinction = max(light_color.w, cloud_cell.r * smooth_fade * DensityScale);
         const float step_depth = path * extinction;
         const float sun = pow(texelFetch(shadow, cell, 0).r, 4.0);
-        const float visible = exp(-fog.darkness_scale * cloud_cell.g);
-        const float air_visible = min(visible, 1.0 + fog.shadow_darkness * (sun - 1.0));
-        const float cloud_visible = min(visible, 1.0 + fog.cloud_shadow * (sun - 1.0));
+        const float visible = exp(-darkness_scale * cloud_cell.g);
+        const float air_visible = min(visible, 1.0 + shadow_darkness * (sun - 1.0));
+        const float cloud_visible = min(visible, 1.0 + cloud_shadow * (sun - 1.0));
         light_in += shown * (air * slice * air_visible + cloud * step_depth * cloud_visible);
         optical_depth += step_depth;
         const float left = exp(-optical_depth);

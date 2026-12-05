@@ -45,8 +45,8 @@ const int TopLevel = 5;
 const float Shares[4] = float[4](0.125, 0.375, 0.625, 0.875);
 const float Turns[4] = float[4](0.8745564, 2.6236691, 4.3727822, 6.1218953);
 
-float DistanceOf(float depth) {
-    return 1.0 / (light.inverse_projection.z * (1.0 - 2.0 * depth) + light.inverse_projection.w);
+float DistanceOf(vec4 inverse_projection, float depth) {
+    return 1.0 / (inverse_projection.z * (1.0 - 2.0 * depth) + inverse_projection.w);
 }
 
 // Whether the world shows at a pixel: neither the sky nor a character in front of it.
@@ -68,6 +68,13 @@ vec2 HistoryCoord(vec2 place, vec2 inverse_size) {
 // over frames with the camera's reprojection. A texel holds its pixel's occlusion, distance over
 // the depth range and the samples averaged. The samples see the characters' depth too.
 void main() {
+    // Read before any test: a load after a test that threads take apart waits there for memory,
+    // while the driver makes one ahead of every test once for the dispatch.
+    const vec4 inverse_projection = light.inverse_projection;
+    const mat4 view_to_previous = light.view_to_previous;
+    const float depth_range = light.depth_range;
+    const float occlusion_select = light.occlusion_select;
+    const float occlusion_intensity = light.occlusion_intensity;
     const ivec2 texel = ivec2(gl_GlobalInvocationID.xy);
     const ivec2 pixel = texel * Scale;
     const ivec2 size = textureSize(scene_depth, 0);
@@ -83,15 +90,14 @@ void main() {
     const vec2 center = vec2(pixel) + 0.5;
     const vec2 ndc =
         vec2(2.0 * center.x * inverse_size.x - 1.0, 1.0 - 2.0 * center.y * inverse_size.y);
-    const float distance_to_eye = DistanceOf(depth);
-    const vec3 position =
-        vec3(light.inverse_projection.xy * distance_to_eye * ndc, -distance_to_eye);
+    const float distance_to_eye = DistanceOf(inverse_projection, depth);
+    const vec3 position = vec3(inverse_projection.xy * distance_to_eye * ndc, -distance_to_eye);
     const vec2 packed_normal = texelFetch(surface_normal, pixel, 0).rg;
     const float packed_squared = dot(packed_normal, packed_normal);
     const vec3 normal = vec3(2.0 * packed_normal * sqrt(max(1.0 - packed_squared, 0.0)),
                              1.0 - 2.0 * packed_squared);
 
-    const bool world_samples = light.occlusion_select > 0.9;
+    const bool world_samples = occlusion_select > 0.9;
     // The turns repeat every 1920x1080 pixels. A larger seed loses the fraction that sets the
     // turn, and the samples of many pixels fall on one vertical line.
     const ivec2 tile = pixel % ivec2(1920, 1080);
@@ -127,22 +133,22 @@ void main() {
         } else {
             continue;
         }
-        const float tap_distance = DistanceOf(tap_depth);
+        const float tap_distance = DistanceOf(inverse_projection, tap_depth);
         const vec2 tap_ndc = vec2(2.0 * float(tap.x) * inverse_size.x - 1.0,
                                   1.0 - 2.0 * float(tap.y) * inverse_size.y);
-        const vec3 v = vec3(light.inverse_projection.xy * tap_distance * tap_ndc - position.xy,
+        const vec3 v = vec3(inverse_projection.xy * tap_distance * tap_ndc - position.xy,
                             distance_to_eye - tap_distance);
         const float squared = dot(v, v);
         const float falloff = max(RadiusSquared - squared, 0.0);
         sum += falloff * falloff * falloff *
                max((dot(v, normal) - Bias) / (squared + Softening), 0.0);
     }
-    const float occluded = 1.0 - max(1.0 - SumWeight * light.occlusion_intensity * sum, 0.0);
+    const float occluded = 1.0 - max(1.0 - SumWeight * occlusion_intensity * sum, 0.0);
 
-    const vec4 previous = light.view_to_previous * vec4(position, 1.0);
+    const vec4 previous = view_to_previous * vec4(position, 1.0);
     const vec2 motion = previous.xy / previous.w - ndc;
     const vec2 history_pixel = center + 0.5 * vec2(motion.x, -motion.y) * vec2(size);
-    const float scaled_distance = distance_to_eye / light.depth_range;
+    const float scaled_distance = distance_to_eye / depth_range;
     const vec4 restart = vec4(occluded, scaled_distance, SamplesPerFrame, 0.0);
     if (any(lessThan(history_pixel, vec2(0.0))) || any(greaterThan(history_pixel, vec2(size)))) {
         imageStore(occlusion, texel, restart);
