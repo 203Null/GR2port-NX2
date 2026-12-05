@@ -444,6 +444,16 @@ const SDL_Event* ForImGui(const SDL_Event* event, SDL_Event& copy) {
     }
 }
 
+bool ToCanvas(float& x, float& y) {
+    const float scale = g_view_scale.load(std::memory_order_relaxed);
+    if (scale <= 0.0f) {
+        return false;
+    }
+    x = (x - g_view_left.load(std::memory_order_relaxed)) / scale;
+    y = (y - g_view_top.load(std::memory_order_relaxed)) / scale;
+    return true;
+}
+
 bool WarpBack() {
     if (!g_mouse_inside.load(std::memory_order_relaxed)) {
         return false;

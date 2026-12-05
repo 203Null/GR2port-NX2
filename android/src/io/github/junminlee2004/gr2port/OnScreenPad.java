@@ -19,7 +19,8 @@ import android.view.WindowInsets;
 // on the touches that land outside its controls; while it edits, a touch picks a control and moves
 // it. The layout holds each control's centre, as a part of the view's width and height, and its
 // size; a control the layout does not name takes its place of the default layout, which follows the
-// view's size.
+// view's size. With a painter the view draws nothing: it gives the painter its controls as sprites
+// and tells it which of them show.
 final class OnScreenPad extends View {
     interface Listener {
         // The pad now: the buttons held, as the bits of the game's pad, and the sticks a byte each
@@ -32,6 +33,15 @@ final class OnScreenPad extends View {
 
         // The control a touch picked while editing.
         void onSelect(int control);
+    }
+
+    // Draws the pad in the view's place, from its sprites.
+    interface Painter {
+        // The sprites changed, and with them what shows.
+        void onLook();
+
+        // What shows changed: a button's hold or a stick's nub.
+        void onShown();
     }
 
     static final int DPAD = 0;
@@ -139,7 +149,8 @@ final class OnScreenPad extends View {
     private final float[] unit = new float[COUNT];
     private int size = 100;
     private float opacity = 0.5f;
-    private float fade = 1f;
+    private Painter painter;
+    private final int[] spriteAt = new int[4];
 
     // The pointers that are down, by their ids: what each does, its touch device and where it is.
     private final int[] roles = new int[POINTERS];
@@ -177,6 +188,23 @@ final class OnScreenPad extends View {
 
     void setListener(Listener to) {
         listener = to;
+    }
+
+    // With a painter the view draws nothing itself.
+    void setPainter(Painter to) {
+        painter = to;
+        setWillNotDraw(to != null);
+    }
+
+    // The pad's look, or only what it shows when look is false, changed.
+    private void changed(boolean look) {
+        if (painter == null) {
+            invalidate();
+        } else if (look) {
+            painter.onLook();
+        } else {
+            painter.onShown();
+        }
     }
 
     // ---- Layout ----
@@ -244,13 +272,7 @@ final class OnScreenPad extends View {
     // How opaque the controls are while the pad plays, 0 to 1.
     void setOpacity(float to) {
         opacity = to;
-        invalidate();
-    }
-
-    // Scales the opacity, 0 to 1, as the controls hide and show.
-    void setFade(float to) {
-        fade = to;
-        invalidate();
+        changed(true);
     }
 
     void setEditing(boolean on) {
@@ -303,7 +325,7 @@ final class OnScreenPad extends View {
             centreX[i] = Math.max(0, Math.min(width, placed[i] ? partX[i] * width : x[i]));
             centreY[i] = Math.max(0, Math.min(height, placed[i] ? partY[i] * height : y[i]));
         }
-        invalidate();
+        changed(true);
     }
 
     // Makes the layout name every control where it now is, so that a change to one leaves the
@@ -491,7 +513,7 @@ final class OnScreenPad extends View {
             listener.onPad(buttons, sticks);
         }
         if (drawn) {
-            invalidate();
+            changed(false);
         }
     }
 
@@ -562,67 +584,23 @@ final class OnScreenPad extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        float alpha = editing ? 1f : opacity * fade;
-        if (alpha <= 0f) {
+        if (painter != null) {
             return;
         }
+        float alpha = editing ? 1f : opacity;
         for (int i = 0; i < 4; i++) {
-            float u = unit[DPAD];
-            float x = centreX[DPAD] + AROUND_X[i] * DPAD_OFFSET * u;
-            float y = centreY[DPAD] + AROUND_Y[i] * DPAD_OFFSET * u;
-            box(canvas, x, y, DPAD_ARM * u, DPAD_ARM * u, 7 * u, (buttons & DPAD_BITS[i]) != 0,
-                alpha, u);
-            // An arrow that points out of the centre.
-            float tip = 9 * u;
-            path.rewind();
-            path.moveTo(x + AROUND_X[i] * tip, y + AROUND_Y[i] * tip);
-            path.lineTo(x - AROUND_X[i] * tip * 0.5f + AROUND_Y[i] * tip,
-                y - AROUND_Y[i] * tip * 0.5f + AROUND_X[i] * tip);
-            path.lineTo(x - AROUND_X[i] * tip * 0.5f - AROUND_Y[i] * tip,
-                y - AROUND_Y[i] * tip * 0.5f - AROUND_X[i] * tip);
-            path.close();
-            fill.setColor(white(alpha));
-            canvas.drawPath(path, fill);
+            arm(canvas, i, (buttons & DPAD_BITS[i]) != 0, alpha);
         }
         for (int i = 0; i < 4; i++) {
-            float u = unit[FACE];
-            float x = centreX[FACE] + AROUND_X[i] * FACE_OFFSET * u;
-            float y = centreY[FACE] + AROUND_Y[i] * FACE_OFFSET * u;
-            float radius = FACE_RADIUS * u;
-            box(canvas, x, y, radius, radius, radius, (buttons & FACE_BITS[i]) != 0, alpha, u);
-            symbol(canvas, i, x, y, radius, alpha, u);
+            face(canvas, i, (buttons & FACE_BITS[i]) != 0, alpha);
         }
         for (int stick = 0; stick < 2; stick++) {
-            int control = LEFT_STICK + stick;
-            float u = unit[control];
-            float radius = STICK_RADIUS * u;
-            box(canvas, centreX[control], centreY[control], radius, radius, radius, false, alpha,
-                u);
-            boolean held = false;
-            for (int role : roles) {
-                held |= role == STICK + stick;
-            }
-            fill.setColor(white(alpha * (held ? 0.75f : 0.45f)));
-            canvas.drawCircle(centreX[control] + tiltX[stick] * STICK_TRAVEL * u,
-                centreY[control] + tiltY[stick] * STICK_TRAVEL * u, STICK_NUB * u, fill);
+            ring(canvas, stick, alpha);
+            nub(canvas, stick, tiltX[stick], tiltY[stick], held(stick), alpha);
         }
         for (int i = L1; i < COUNT; i++) {
-            float u = unit[i];
-            box(canvas, centreX[i], centreY[i], HALF_WIDTH[i] * u, HALF_HEIGHT[i] * u,
-                CORNER[i] * u, (buttons & BITS[i]) != 0, alpha, u);
-            if (LABELS[i] != null) {
-                text.setColor(white(alpha));
-                text.setTextSize(TEXT[i] * u);
-                canvas.drawText(LABELS[i], centreX[i],
-                    centreY[i] - (text.ascent() + text.descent()) / 2, text);
-            }
+            button(canvas, i, (buttons & BITS[i]) != 0, alpha);
         }
-        // The touchpad's button shows the touchpad's outline, with its ridge.
-        float u = unit[TOUCHPAD];
-        line.setColor(white(alpha * 0.6f));
-        line.setStrokeWidth(LINE * 0.7f * u);
-        canvas.drawLine(centreX[TOUCHPAD] - 30 * u, centreY[TOUCHPAD] - 12 * u,
-            centreX[TOUCHPAD] + 30 * u, centreY[TOUCHPAD] - 12 * u, line);
         if (editing && selected >= 0) {
             float s = unit[selected];
             float margin = 8 * density;
@@ -633,6 +611,176 @@ final class OnScreenPad extends View {
                 centreX[selected] + HALF_WIDTH[selected] * s + margin,
                 centreY[selected] + HALF_HEIGHT[selected] * s + margin, line);
         }
+    }
+
+    // Whether a pointer holds the stick.
+    private boolean held(int stick) {
+        boolean held = false;
+        for (int role : roles) {
+            held |= role == STICK + stick;
+        }
+        return held;
+    }
+
+    // One of the D-pad's arms, with an arrow that points out of the centre.
+    private void arm(Canvas canvas, int i, boolean held, float alpha) {
+        float u = unit[DPAD];
+        float x = centreX[DPAD] + AROUND_X[i] * DPAD_OFFSET * u;
+        float y = centreY[DPAD] + AROUND_Y[i] * DPAD_OFFSET * u;
+        box(canvas, x, y, DPAD_ARM * u, DPAD_ARM * u, 7 * u, held, alpha, u);
+        float tip = 9 * u;
+        path.rewind();
+        path.moveTo(x + AROUND_X[i] * tip, y + AROUND_Y[i] * tip);
+        path.lineTo(x - AROUND_X[i] * tip * 0.5f + AROUND_Y[i] * tip,
+            y - AROUND_Y[i] * tip * 0.5f + AROUND_X[i] * tip);
+        path.lineTo(x - AROUND_X[i] * tip * 0.5f - AROUND_Y[i] * tip,
+            y - AROUND_Y[i] * tip * 0.5f - AROUND_X[i] * tip);
+        path.close();
+        fill.setColor(white(alpha));
+        canvas.drawPath(path, fill);
+    }
+
+    // One of the face buttons.
+    private void face(Canvas canvas, int i, boolean held, float alpha) {
+        float u = unit[FACE];
+        float x = centreX[FACE] + AROUND_X[i] * FACE_OFFSET * u;
+        float y = centreY[FACE] + AROUND_Y[i] * FACE_OFFSET * u;
+        float radius = FACE_RADIUS * u;
+        box(canvas, x, y, radius, radius, radius, held, alpha, u);
+        symbol(canvas, i, x, y, radius, alpha, u);
+    }
+
+    // A stick's ring.
+    private void ring(Canvas canvas, int stick, float alpha) {
+        int control = LEFT_STICK + stick;
+        float u = unit[control];
+        float radius = STICK_RADIUS * u;
+        box(canvas, centreX[control], centreY[control], radius, radius, radius, false, alpha, u);
+    }
+
+    // A stick's nub, as far out of the ring's centre as the tilt.
+    private void nub(Canvas canvas, int stick, float x, float y, boolean held, float alpha) {
+        int control = LEFT_STICK + stick;
+        float u = unit[control];
+        fill.setColor(white(alpha * (held ? 0.75f : 0.45f)));
+        canvas.drawCircle(centreX[control] + x * STICK_TRAVEL * u,
+            centreY[control] + y * STICK_TRAVEL * u, STICK_NUB * u, fill);
+    }
+
+    // One of the buttons from L1 on. The touchpad's button shows the touchpad's outline, with its
+    // ridge.
+    private void button(Canvas canvas, int i, boolean held, float alpha) {
+        float u = unit[i];
+        box(canvas, centreX[i], centreY[i], HALF_WIDTH[i] * u, HALF_HEIGHT[i] * u, CORNER[i] * u,
+            held, alpha, u);
+        if (LABELS[i] != null) {
+            text.setColor(white(alpha));
+            text.setTextSize(TEXT[i] * u);
+            canvas.drawText(LABELS[i], centreX[i],
+                centreY[i] - (text.ascent() + text.descent()) / 2, text);
+        }
+        if (i == TOUCHPAD) {
+            line.setColor(white(alpha * 0.6f));
+            line.setStrokeWidth(LINE * 0.7f * u);
+            canvas.drawLine(centreX[i] - 30 * u, centreY[i] - 12 * u, centreX[i] + 30 * u,
+                centreY[i] - 12 * u, line);
+        }
+    }
+
+    // ---- Sprites ----
+
+    // The pad in the pieces a painter draws it from, in the order they are drawn: each of the
+    // D-pad's arms and then of the face buttons at rest and held, the sticks' rings, each nub at
+    // rest and held, and each button from L1 on at rest and held.
+    static final int SPRITES = 40;
+    private static final int SPRITE_FACE = 8;
+    private static final int SPRITE_RING = 16;
+    private static final int SPRITE_NUB = 18;
+    private static final int SPRITE_BUTTON = 22;
+
+    // A sprite's box in the view, in whole pixels: its left, top, width and height. A nub's is
+    // where the nub rests.
+    void spriteBox(int sprite, int[] box) {
+        int control;
+        float x;
+        float y;
+        float halfWidth;
+        float halfHeight;
+        if (sprite < SPRITE_RING) {
+            control = sprite < SPRITE_FACE ? DPAD : FACE;
+            int i = sprite / 2 & 3;
+            float offset = (control == DPAD ? DPAD_OFFSET : FACE_OFFSET) * unit[control];
+            x = centreX[control] + AROUND_X[i] * offset;
+            y = centreY[control] + AROUND_Y[i] * offset;
+            halfWidth = halfHeight = (control == DPAD ? DPAD_ARM : FACE_RADIUS) * unit[control];
+        } else if (sprite < SPRITE_BUTTON) {
+            control = LEFT_STICK + (sprite < SPRITE_NUB ? sprite - SPRITE_RING
+                                                         : (sprite - SPRITE_NUB) / 2);
+            x = centreX[control];
+            y = centreY[control];
+            halfWidth = halfHeight =
+                (sprite < SPRITE_NUB ? STICK_RADIUS : STICK_NUB) * unit[control];
+        } else {
+            control = L1 + (sprite - SPRITE_BUTTON) / 2;
+            x = centreX[control];
+            y = centreY[control];
+            halfWidth = HALF_WIDTH[control] * unit[control];
+            halfHeight = HALF_HEIGHT[control] * unit[control];
+        }
+        // The outline's half past the shape, and its soft edge.
+        float margin = LINE * unit[control] / 2 + 2;
+        box[0] = (int) Math.floor(x - halfWidth - margin);
+        box[1] = (int) Math.floor(y - halfHeight - margin);
+        box[2] = (int) Math.ceil(x + halfWidth + margin) - box[0];
+        box[3] = (int) Math.ceil(y + halfHeight + margin) - box[1];
+    }
+
+    // Draws a sprite where its box is in the view, as opaque as the setting.
+    void drawSprite(Canvas canvas, int sprite) {
+        if (sprite < SPRITE_FACE) {
+            arm(canvas, sprite / 2, (sprite & 1) != 0, opacity);
+        } else if (sprite < SPRITE_RING) {
+            face(canvas, (sprite - SPRITE_FACE) / 2, (sprite & 1) != 0, opacity);
+        } else if (sprite < SPRITE_NUB) {
+            ring(canvas, sprite - SPRITE_RING, opacity);
+        } else if (sprite < SPRITE_BUTTON) {
+            nub(canvas, (sprite - SPRITE_NUB) / 2, 0f, 0f, (sprite & 1) != 0, opacity);
+        } else {
+            button(canvas, L1 + (sprite - SPRITE_BUTTON) / 2, (sprite & 1) != 0, opacity);
+        }
+    }
+
+    // The sprites the pad shows now: writes each one's number and where its box's left top corner
+    // is in the view, in the order they are drawn, and returns their count. A nub goes out of its
+    // ring's centre by whole pixels, which keeps its sprite's pixels as they were drawn.
+    int showing(int[] out) {
+        int count = 0;
+        for (int i = 0; i < 4; i++) {
+            count = show(out, count, i * 2 + ((buttons & DPAD_BITS[i]) != 0 ? 1 : 0), 0f, 0f);
+        }
+        for (int i = 0; i < 4; i++) {
+            count = show(out, count, SPRITE_FACE + i * 2 + ((buttons & FACE_BITS[i]) != 0 ? 1 : 0),
+                0f, 0f);
+        }
+        for (int stick = 0; stick < 2; stick++) {
+            float travel = STICK_TRAVEL * unit[LEFT_STICK + stick];
+            count = show(out, count, SPRITE_RING + stick, 0f, 0f);
+            count = show(out, count, SPRITE_NUB + stick * 2 + (held(stick) ? 1 : 0),
+                tiltX[stick] * travel, tiltY[stick] * travel);
+        }
+        for (int i = L1; i < COUNT; i++) {
+            count = show(out, count,
+                SPRITE_BUTTON + (i - L1) * 2 + ((buttons & BITS[i]) != 0 ? 1 : 0), 0f, 0f);
+        }
+        return count;
+    }
+
+    private int show(int[] out, int count, int sprite, float x, float y) {
+        spriteBox(sprite, spriteAt);
+        out[count * 3] = sprite;
+        out[count * 3 + 1] = spriteAt[0] + Math.round(x);
+        out[count * 3 + 2] = spriteAt[1] + Math.round(y);
+        return count + 1;
     }
 
     private static int white(float alpha) {

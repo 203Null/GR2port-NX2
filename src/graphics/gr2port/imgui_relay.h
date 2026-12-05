@@ -35,6 +35,10 @@ void Forget(const ImGui::Texture* texture);
 /// canvas's coordinates, in copy. Other events come back as they are.
 const SDL_Event* ForImGui(const SDL_Event* event, SDL_Event& copy);
 
+/// Any thread: a pixel of the window, x and y, in the canvas's coordinates. False until the canvas
+/// shows.
+bool ToCanvas(float& x, float& y);
+
 /// ImGui's frame, as it hides the idle cursor: when the mouse is over the window, puts it back
 /// where it is there to show the change, and returns true.
 bool WarpBack();

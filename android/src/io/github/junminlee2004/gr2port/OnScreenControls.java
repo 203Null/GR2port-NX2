@@ -7,6 +7,7 @@ import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -42,7 +43,16 @@ import org.libsdl.app.SDLActivity;
 // settings' panel and the layout's editor are views of this layer: a window of their own would
 // take the focus, at which SDL pauses the game. They take no focus either, which stays the game's
 // for its pads.
-final class OnScreenControls extends FrameLayout implements OnScreenPad.Listener {
+//
+// The game draws the pad and the closed triangle itself, in its own picture, from a sheet of
+// sprites that this layer makes with the views' own drawing. Drawn as views they were a picture
+// of their own over the game's, and each of their changes, a stick's nub that follows a thumb,
+// put that on the screen between two of the game's frames. A frame rate counter that counts the
+// screen's updates, as the Retroid Pocket's own does, showed those as frames: 70 for a game at 30.
+// So this layer draws nothing while the game is played; it draws the open drawer, the panel and
+// the editor.
+final class OnScreenControls extends FrameLayout
+    implements OnScreenPad.Listener, OnScreenPad.Painter {
     private static final String TAG = "GR2port";
     // The settings' bounds (settings.h).
     private static final int SIZE_LOW = 50;
@@ -54,6 +64,9 @@ final class OnScreenControls extends FrameLayout implements OnScreenPad.Listener
     private static native boolean nativeChange(boolean on, int size, int opacity, int hideAfter,
         byte[] layout);
     private static native void nativePad(int buttons, int sticks);
+    private static native void nativeSheet(int[] pixels, int width, int height);
+    private static native void nativeShow(int[] sprites, int count, float alpha, int width,
+        int height);
 
     private interface Setter {
         void set(int value);
@@ -123,6 +136,7 @@ final class OnScreenControls extends FrameLayout implements OnScreenPad.Listener
         setFocusable(false);
 
         pad = new OnScreenPad(context);
+        pad.setPainter(this);
         pad.setSize(size);
         pad.setOpacity(opacity / 100f);
         pad.setLayout(layout);
@@ -155,6 +169,7 @@ final class OnScreenControls extends FrameLayout implements OnScreenPad.Listener
         drawerParams.topMargin = OnScreenEditor.dp(context, 10);
         top.addView(drawer, drawerParams);
         handle = new Handle(context);
+        handle.setOpacity(opacity / 100f);
         handle.setOnClickListener(new OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -164,8 +179,8 @@ final class OnScreenControls extends FrameLayout implements OnScreenPad.Listener
                 }
             }
         });
-        top.addView(handle, new LinearLayout.LayoutParams(OnScreenEditor.dp(context, 76),
-            OnScreenEditor.dp(context, 32)));
+        top.addView(handle, new LinearLayout.LayoutParams(
+            OnScreenEditor.dp(context, HANDLE_WIDTH), OnScreenEditor.dp(context, HANDLE_HEIGHT)));
         addView(top, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL));
         show();
@@ -285,21 +300,158 @@ final class OnScreenControls extends FrameLayout implements OnScreenPad.Listener
         fading.start();
     }
 
-    // The controls and the triangle as opaque as the setting and the hiding make them.
-    private void show() {
-        pad.setFade(fade);
-        handle.setAlpha(opacity / 100f * fade);
-    }
-
     private void setDrawer(boolean open) {
         drawer.setVisibility(open ? VISIBLE : GONE);
         handle.setOpen(open);
+        show();
     }
 
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         handler.removeCallbacks(hide);
+        handler.removeCallbacks(makeSheet);
+        sheetDue = false;
+        sheetMade = false;
+        nativeSheet(null, 0, 0);
+        nativeShow(null, 0, 0f, 0, 0);
+    }
+
+    // ---- The game's picture of the controls ----
+
+    // The triangle's view, in dp.
+    private static final int HANDLE_WIDTH = 76;
+    private static final int HANDLE_HEIGHT = 32;
+    // The sprites: the pad's, then the closed triangle. Where each is in the sheet, its size, and
+    // for a sprite that shows where it goes in this layer.
+    private static final int SPRITES = OnScreenPad.SPRITES + 1;
+    private final int[] sheetX = new int[SPRITES];
+    private final int[] sheetY = new int[SPRITES];
+    private final int[] sheetWidth = new int[SPRITES];
+    private final int[] sheetHeight = new int[SPRITES];
+    private final int[] padShows = new int[OnScreenPad.SPRITES * 3];
+    private final int[] shows = new int[SPRITES * 6];
+    private final int[] box = new int[4];
+    private boolean sheetDue;
+    private boolean sheetMade;
+    private final Runnable makeSheet = new Runnable() {
+        @Override
+        public void run() {
+            sheet();
+        }
+    };
+
+    // One sheet for the changes of one turn of the thread: a slider's move sets more than one.
+    @Override
+    public void onLook() {
+        if (!sheetDue) {
+            sheetDue = true;
+            handler.post(makeSheet);
+        }
+    }
+
+    @Override
+    public void onShown() {
+        show();
+    }
+
+    // Draws every sprite into a sheet, in rows, and gives it to the game.
+    private void sheet() {
+        sheetDue = false;
+        if (getWidth() == 0 || getHeight() == 0 || !isAttachedToWindow()) {
+            return;
+        }
+        int[] boxLeft = new int[SPRITES];
+        int[] boxTop = new int[SPRITES];
+        long area = 0;
+        int widest = 0;
+        for (int i = 0; i < SPRITES; i++) {
+            if (i < OnScreenPad.SPRITES) {
+                pad.spriteBox(i, box);
+            } else {
+                box[2] = dp(HANDLE_WIDTH);
+                box[3] = dp(HANDLE_HEIGHT);
+            }
+            boxLeft[i] = box[0];
+            boxTop[i] = box[1];
+            sheetWidth[i] = box[2];
+            sheetHeight[i] = box[3];
+            area += (long) box[2] * box[3];
+            widest = Math.max(widest, box[2]);
+        }
+        int width = 256;
+        while (width < widest || (long) width * width < area) {
+            width *= 2;
+        }
+        int x = 0;
+        int y = 0;
+        int row = 0;
+        for (int i = 0; i < SPRITES; i++) {
+            if (x + sheetWidth[i] > width) {
+                x = 0;
+                y += row;
+                row = 0;
+            }
+            sheetX[i] = x;
+            sheetY[i] = y;
+            x += sheetWidth[i];
+            row = Math.max(row, sheetHeight[i]);
+        }
+        int height = y + row;
+        Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bitmap);
+        for (int i = 0; i < SPRITES; i++) {
+            canvas.save();
+            canvas.clipRect(sheetX[i], sheetY[i], sheetX[i] + sheetWidth[i],
+                sheetY[i] + sheetHeight[i]);
+            if (i < OnScreenPad.SPRITES) {
+                canvas.translate(sheetX[i] - boxLeft[i], sheetY[i] - boxTop[i]);
+                pad.drawSprite(canvas, i);
+            } else {
+                canvas.translate(sheetX[i], sheetY[i]);
+                handle.paint(canvas, sheetWidth[i], false);
+            }
+            canvas.restore();
+        }
+        int[] pixels = new int[width * height];
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height);
+        bitmap.recycle();
+        nativeSheet(pixels, width, height);
+        sheetMade = true;
+        show();
+    }
+
+    // Tells the game what to draw, as opaque as the hiding makes it: the pad's sprites that show,
+    // none while the editor shows a pad of its own, and the triangle while the drawer is closed.
+    // A sheet that is due tells it once it is made: its sprites are other ones.
+    private void show() {
+        if (sheetDue || !sheetMade) {
+            return;
+        }
+        int count = 0;
+        if (editor == null) {
+            int pads = pad.showing(padShows);
+            for (int i = 0; i < pads; i++) {
+                count = put(count, padShows[i * 3], padShows[i * 3 + 1], padShows[i * 3 + 2]);
+            }
+        }
+        if (editor == null && top.getVisibility() == VISIBLE && drawer.getVisibility() != VISIBLE) {
+            // Where the closed drawer leaves the triangle's view: at the top edge's middle.
+            count = put(count, OnScreenPad.SPRITES, (getWidth() - dp(HANDLE_WIDTH)) / 2, 0);
+        }
+        nativeShow(shows, count, fade, getWidth(), getHeight());
+    }
+
+    // Adds a sprite at x, y of this layer to those that show.
+    private int put(int count, int sprite, int x, int y) {
+        int at = count * 6;
+        shows[at] = sheetX[sprite];
+        shows[at + 1] = sheetY[sprite];
+        shows[at + 2] = sheetWidth[sprite];
+        shows[at + 3] = sheetHeight[sprite];
+        shows[at + 4] = x;
+        shows[at + 5] = y;
+        return count + 1;
     }
 
     // ---- The settings' panel ----
@@ -316,6 +468,7 @@ final class OnScreenControls extends FrameLayout implements OnScreenPad.Listener
         final Context context = themed();
         setDrawer(false);
         top.setVisibility(GONE);
+        show();
         pad.release();
         // Clear, so that the controls behind it show as they will over the game, and it ends the
         // touches that miss the card.
@@ -377,6 +530,7 @@ final class OnScreenControls extends FrameLayout implements OnScreenPad.Listener
             @Override
             public void set(int value) {
                 opacity = value;
+                handle.setOpacity(value / 100f);
                 pad.setOpacity(value / 100f);
             }
         });
@@ -450,6 +604,7 @@ final class OnScreenControls extends FrameLayout implements OnScreenPad.Listener
             });
         addView(editor, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT));
+        show();
     }
 
     // Back to the game: with the controls, or without this layer once they are off.
@@ -532,36 +687,50 @@ final class OnScreenControls extends FrameLayout implements OnScreenPad.Listener
     }
 
     // The triangle at the top edge: it points down at the drawer it opens, and up while the
-    // drawer is open above it.
+    // drawer is open above it. The view draws the open one; the closed one is the game's to draw,
+    // from the sprite paint makes.
     private static final class Handle extends View {
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();
         private boolean open;
+        private float opacity = 1f;
 
         Handle(Context context) {
             super(context);
-            fill.setColor(Color.WHITE);
             edge.setStyle(Paint.Style.STROKE);
             edge.setStrokeJoin(Paint.Join.ROUND);
             edge.setStrokeWidth(OnScreenEditor.dp(context, 1.5f));
-            edge.setColor(0x80000000);
             setFocusable(false);
         }
 
         void setOpen(boolean to) {
-            open = to;
-            invalidate();
+            if (open != to) {
+                open = to;
+                invalidate();
+            }
         }
 
-        @Override
-        public boolean hasOverlappingRendering() {
-            return false;
+        // How opaque the triangle is, 0 to 1.
+        void setOpacity(float to) {
+            opacity = to;
+            if (open) {
+                invalidate();
+            }
         }
 
         @Override
         protected void onDraw(Canvas canvas) {
-            float middle = getWidth() / 2f;
+            if (open) {
+                paint(canvas, getWidth(), true);
+            }
+        }
+
+        // Draws the triangle in a box as wide as width, at its top.
+        void paint(Canvas canvas, float width, boolean open) {
+            fill.setColor(Color.argb(Math.round(opacity * 255f), 255, 255, 255));
+            edge.setColor(Color.argb(Math.round(opacity * 128f), 0, 0, 0));
+            float middle = width / 2f;
             float half = OnScreenEditor.dp(getContext(), 15);
             float near = OnScreenEditor.dp(getContext(), 4);
             float far = OnScreenEditor.dp(getContext(), 18);
