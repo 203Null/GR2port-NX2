@@ -253,8 +253,22 @@ void Shade(uvec4 words, vec4 color_scale) {
     }
     const bool layered = (flags & MaterialLayered) != 0u;
     const float weight = layered ? vertex_color.a : 1.0;
+    // The record's values load together here and the maps are read together below, ahead of the
+    // branches on them: a load or a read after a branch starts only there, and the pixels wait for
+    // each in turn. A material without a normal map reads the white texture, which it drops.
     const uint normal_map = table.materials[index].normal_map;
     const vec4 normal_transform = table.materials[index].normal_transform;
+    const vec4 color_transform = table.materials[index].color_transform;
+    const uint mask_map = table.materials[index].mask;
+    const vec4 mask_transform = table.materials[index].mask_transform;
+    const vec4 constants =
+        vec4(table.materials[index].roughness, table.materials[index].metallic,
+             table.materials[index].translucency, table.materials[index].emissive);
+    const uint hatching = table.materials[index].hatching;
+    const float repeat = table.materials[index].hatching_repeat;
+#ifdef ALPHA_TEST
+    const float punch_through = table.materials[index].punch_through;
+#endif
     const vec2 start = Transformed(normal_transform, texcoord.xy);
 
     vec2 uv = texcoord.xy;
@@ -265,24 +279,18 @@ void Shade(uvec4 words, vec4 color_scale) {
              normal_transform.zw;
     }
 
-    const vec4 color =
-        Sample(color_handle, Transformed(table.materials[index].color_transform, uv));
+    const vec4 color = Sample(color_handle, Transformed(color_transform, uv));
 #ifdef ALPHA_TEST
-    if (color.a < color_scale.w || ScreenDoorShut(table.materials[index].punch_through)) {
+    if (color.a < color_scale.w || ScreenDoorShut(punch_through)) {
         discard;
     }
 #endif
 
-    const vec4 mask =
-        Sample(table.materials[index].mask, Transformed(table.materials[index].mask_transform, uv));
+    const vec4 mask = Sample(mask_map, Transformed(mask_transform, uv));
+    const vec3 mapped = 2.0 * Sample(normal_map, Transformed(normal_transform, uv)).rgb - 1.0;
     vec3 albedo = color.rgb * color_scale.rgb;
-    vec4 surface =
-        mask * vec4(table.materials[index].roughness, table.materials[index].metallic,
-                    table.materials[index].translucency, table.materials[index].emissive);
-    vec3 tangent_normal = vec3(0.0, 0.0, 1.0);
-    if (normal_map != 0u) {
-        tangent_normal = 2.0 * Sample(normal_map, Transformed(normal_transform, uv)).rgb - 1.0;
-    }
+    vec4 surface = mask * constants;
+    vec3 tangent_normal = normal_map != 0u ? mapped : vec3(0.0, 0.0, 1.0);
     if (layered) {
         const vec3 layer =
             Sample(table.materials[index].layered_color,
@@ -309,8 +317,7 @@ void Shade(uvec4 words, vec4 color_scale) {
     if ((flags & MaterialGradation) != 0u) {
         albedo = Gradate(albedo);
     }
-    const float repeat = table.materials[index].hatching_repeat;
-    g_albedo = vec4(albedo, Sample(table.materials[index].hatching, uv * repeat).r);
+    g_albedo = vec4(albedo, Sample(hatching, uv * repeat).r);
     g_normal = PackNormal(TurnedNormal(n, tangent_normal));
     g_surface = surface;
 }
