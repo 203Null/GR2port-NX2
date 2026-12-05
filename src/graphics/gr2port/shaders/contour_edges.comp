@@ -80,9 +80,39 @@ void main() {
     if (Loadable(table.contours[record].vertices, table.contours[record].bones,
                  table.contours[record].skin, table.contours[record].palette)) {
         vec3 p[6];
+#ifdef SPEEDUPS
+        // As ContourClip on each of ContourIndex's six, with the record's words read once and
+        // the six indices, then the six positions, loaded together: a corner at a time, each
+        // load waits for the corner before.
+        const uint first_index = table.contours[record].first_index;
+        const bool blended = ContourBlended(table, record);
+        const Address blended_vertices = table.contours[record].blended;
+        const mat4 projection = table.contours[record].world_view_projection;
+        uint corners[6];
+        for (uint k = 0u; k < 6u; k++) {
+            const uint at = first_index + 6u * local + k;
+            corners[k] = IndexWords(indices).words[at >> 1] >> ((at & 1u) * 16u) & 0xffffu;
+        }
+        vec3 models[6];
+        if (blended) {
+            for (uint k = 0u; k < 6u; k++) {
+                models[k] =
+                    BlendedVertex(AddressAt(blended_vertices, corners[k], 32u)).values[0].xyz;
+            }
+        } else {
+            for (uint k = 0u; k < 6u; k++) {
+                vec3 unskinned;
+                models[k] = ContourModel(table, record, corners[k], unskinned);
+            }
+        }
+        for (uint k = 0u; k < 6u; k++) {
+            p[k] = Ndc(projection * vec4(models[k], 1.0));
+        }
+#else
         for (uint k = 0u; k < 6u; k++) {
             p[k] = Ndc(ContourClip(table, record, ContourIndex(table, indices, record, local, k)));
         }
+#endif
         // As the geometry program's test: a turn below 0 drops the triangle, NaN does not.
         if (!(ContourTurn(p[0], p[2], p[4]) < 0.0)) {
             for (uint e = 0u; e < 3u; e++) {
