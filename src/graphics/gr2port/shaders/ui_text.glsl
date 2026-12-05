@@ -128,6 +128,7 @@ vec4 TextCorner(UiDraw draw, vec4 positions[3], uint corner) {
 
 void main() {
     UiDraw draw = Draw();
+    SpriteValues(draw);
     if (Blanked(draw)) {
         gl_Position = vec4(0.0);
         return;

@@ -185,6 +185,7 @@ vec4 CornerColour(vec4 colours[3], uint index) {
 
 void main() {
     UiDraw draw = Draw();
+    SpriteValues(draw);
     gl_Position = vec4(0.0);
     // A blanked block has no constants and gives no stroke.
     if (IsNull(draw.vertex_palette) || IsNull(draw.vertex_constants)) {

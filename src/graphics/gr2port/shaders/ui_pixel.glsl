@@ -25,6 +25,13 @@ layout(location = 15) flat in uint draw_index;
 // lane: they load into scalar registers once for the wave, and a texture read needs no loop over the
 // lanes' handles. It takes at most one turn a lane: a lane no turn reached shades its own draw.
 uint g_draw;
+#ifdef UI_SPRITE_VALUES
+// ui_vertex.glsl's SpriteValues of the turn's draw.
+layout(location = 13) flat in uvec2 sprite_texture;
+layout(location = 14) flat in uvec3 sprite_constants;
+uvec2 g_sprite_texture;
+uvec3 g_sprite_constants;
+#endif
 
 #define UI_SHADE Shade
 void Shade();
@@ -32,12 +39,20 @@ void Shade();
 void main() {
     for (uint turn = 0u; turn < gl_SubgroupSize; turn++) {
         g_draw = subgroupBroadcastFirst(draw_index);
+#ifdef UI_SPRITE_VALUES
+        g_sprite_texture = subgroupBroadcastFirst(sprite_texture);
+        g_sprite_constants = subgroupBroadcastFirst(sprite_constants);
+#endif
         if (g_draw == draw_index) {
             Shade();
             return;
         }
     }
     g_draw = draw_index;
+#ifdef UI_SPRITE_VALUES
+    g_sprite_texture = sprite_texture;
+    g_sprite_constants = sprite_constants;
+#endif
     Shade();
 }
 #else

@@ -24,3 +24,20 @@ vec4 Sprite(UiDraw draw, UiConstants constants, vec4 colour, vec2 position, uint
     const vec4 texel = Sample(first, at);
     return vec4(texel.rgb * colour.rgb, alpha_scale * colour.w * texel.w);
 }
+
+// The same from the texture and the first three constants, without the draw's block.
+vec4 Sprite(uvec2 first, vec3 constants, vec4 colour, vec2 position, uint x_bits) {
+    const vec2 at = vec2(KeepBits(position.x, x_bits), position.y);
+    const float alpha_scale = constants.x;
+    if (alpha_scale < 0.0) {
+        vec3 color;
+        if (constants.y != 1.0) {
+            color = Sample(first, at).rgb * colour.rgb;
+        } else {
+            color = MovieColor(first, position, constants.z, x_bits);
+        }
+        return vec4(color, -alpha_scale);
+    }
+    const vec4 texel = Sample(first, at);
+    return vec4(texel.rgb * colour.rgb, alpha_scale * colour.w * texel.w);
+}

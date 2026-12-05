@@ -22,6 +22,24 @@ UiConstants VertexConstants(UiDraw draw) {
     return UiConstants(draw.vertex_constants);
 }
 
+// What the sprite pixel program reads of the draw, which its pixels would otherwise wait for the
+// block and then for the constants to load: the first texture and its sampler, the sampler's top
+// bit set for a blanked block, and the bits of the first three pixel constants, 0 for a blanked
+// block. A block of pixel constants holds whole rows of 16 bytes.
+layout(location = 13) flat out uvec2 sprite_texture;
+layout(location = 14) flat out uvec3 sprite_constants;
+
+void SpriteValues(UiDraw draw) {
+    const bool blanked = IsNull(draw.pixel_constants);
+    sprite_texture =
+        uvec2(draw.draw_textures[0], draw.draw_samplers[0] | (blanked ? 0x80000000u : 0u));
+    sprite_constants = uvec3(0u);
+    if (!blanked) {
+        UiWords constants = UiWords(draw.pixel_constants);
+        sprite_constants = uvec3(constants.words[0], constants.words[1], constants.words[2]);
+    }
+}
+
 // Four constants from the first.
 vec4 ConstantVec4(UiConstants constants, uint first) {
     return vec4(constants.constants[first], constants.constants[first + 1u],
