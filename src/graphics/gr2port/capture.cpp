@@ -869,8 +869,10 @@ bool ByMesh(const ClipUnit& a, const ClipUnit& b) {
 // half-full write-combined lines in several places for the reads between items to evict.
 std::array<std::vector<Scene::Command>, static_cast<u32>(Scene::DrawList::Count)> g_commands;
 // The world draws' lists, which CopyCommands writes nearest first: a pixel of what is drawn later
-// fails the depth test before it is shaded. A view distance has a step, 32 to each doubling from
-// 1/8, so that a list sorts by step in one pass. A list's steps are kept beside its commands.
+// fails the depth test before it is shaded. A draw's distance is that of its box's farthest corner:
+// by the nearest, the ground and other wide meshes drew first and what stands on them drew over
+// them. A view distance has a step, 32 to each doubling from 1/8, so that a list sorts by step in
+// one pass. A list's steps are kept beside its commands.
 constexpr u32 WorldLists = static_cast<u32>(Scene::DrawList::Alpha) + 1;
 constexpr u32 DepthSteps = 640;
 std::array<std::vector<u16>, WorldLists> g_command_steps;
@@ -912,12 +914,12 @@ bool WholeLayout(const Meshes::Mesh& mesh) {
            end <= Scene::WholeVertexBytes && end <= mesh.stride;
 }
 
-// The least clip w of a box under the column-major matrix m: the view distance of its nearest
+// The greatest clip w of a box under the column-major matrix m: the view distance of its farthest
 // corner. The distance of the model's origin for a box without bounds.
 float BoxDistance(const float* m, const float* low, const float* high) {
     float distance = m[15];
     for (u32 k = 0; k < 3; k++) {
-        distance += std::min(m[4 * k + 3] * low[k], m[4 * k + 3] * high[k]);
+        distance += std::max(m[4 * k + 3] * low[k], m[4 * k + 3] * high[k]);
     }
     return std::isfinite(distance) ? distance : m[15];
 }
@@ -1626,8 +1628,8 @@ public:
         u32 depth = 0;
         stack[depth++] = {0, 0, mesh.chunks};
         std::array<std::array<u32, 2>, MaxRuns> runs;
-        // The view distance of the nearest box corner of the chunks drawn.
-        float nearest = std::numeric_limits<float>::infinity();
+        // The view distance of the farthest box corner of the chunks drawn.
+        float farthest = -std::numeric_limits<float>::infinity();
         u32 run_count = 0;
         while (depth != 0) {
             const Node node = stack[--depth];
@@ -1669,9 +1671,10 @@ public:
             double corner = double{m[15]};
             for (u32 k = 0; k < 3; k++) {
                 corner +=
-                    double{m[4 * k + 3]} * centre[k] - std::abs(double{m[4 * k + 3]}) * half[k];
+                    double{m[4 * k + 3]} * centre[k] + std::abs(double{m[4 * k + 3]}) * half[k];
             }
-            nearest = std::min(nearest, std::isfinite(corner) ? static_cast<float>(corner) : m[15]);
+            farthest =
+                std::max(farthest, std::isfinite(corner) ? static_cast<float>(corner) : m[15]);
             if (run_count != 0 && (runs[run_count - 1][1] == low || run_count == MaxRuns)) {
                 // The next chunks, or with no room for a run, the chunks between too.
                 runs[run_count - 1][1] = high;
@@ -1688,7 +1691,7 @@ public:
             header.view_runs += run_count - 1;
         }
         // The draw's runs share one step, so they stay in the order of its indices.
-        const u32 step = DepthStep(nearest);
+        const u32 step = DepthStep(farthest);
         u32 drawn = 0;
         for (u32 run = 0; run < run_count; run++) {
             const u32 start = std::max(first, runs[run][0] * Meshes::ChunkIndices);
