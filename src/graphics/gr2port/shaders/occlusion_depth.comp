@@ -6,24 +6,39 @@
 layout(local_size_x = 16, local_size_y = 16) in;
 
 layout(set = 0, binding = 0) uniform sampler2D scene_depth;
-layout(set = 0, binding = 1, r32f) uniform writeonly image2D level_image;
+// The levels from 1 to 5.
+layout(set = 0, binding = 1, r32f) uniform writeonly image2D level_images[5];
 layout(set = 0, binding = 2) uniform sampler2D character_depth;
-
-layout(push_constant) uniform Constants {
-    int level;
-};
 
 // The game's depth mips for its SSAO (CS 0x1c24124): a texel of a level reads the full depth, the
 // nearer of the world and the characters, at its place scaled by the level, one pixel along each
 // axis by the other axis's parity.
-void main() {
-    const ivec2 texel = ivec2(gl_GlobalInvocationID.xy);
-    if (any(greaterThanEqual(texel, imageSize(level_image)))) {
+void WriteLevel(int level, ivec2 texel) {
+    if (any(greaterThanEqual(texel, imageSize(level_images[level - 1])))) {
         return;
     }
     const ivec2 size = textureSize(scene_depth, 0);
     const ivec2 source = min((texel << level) + (texel.yx & ivec2(1)), size - ivec2(1));
     const float depth =
         max(texelFetch(scene_depth, source, 0).r, texelFetch(character_depth, source, 0).r);
-    imageStore(level_image, texel, vec4(depth));
+    imageStore(level_images[level - 1], texel, vec4(depth));
+}
+
+// One dispatch over the first level writes every level: a group's threads write its 16x16 texels
+// of the first level, and its first 64, next 16, next 4 and next one also write the 8x8, 4x4, 2x2
+// and one texels of the levels above that lie over them. Their reads then fall among the pixels
+// the group reads for the first level, where a level on its own reads one pixel in many.
+void main() {
+    WriteLevel(1, ivec2(gl_GlobalInvocationID.xy));
+    const ivec2 group = ivec2(gl_WorkGroupID.xy);
+    const int thread = int(gl_LocalInvocationIndex);
+    if (thread < 64) {
+        WriteLevel(2, 8 * group + ivec2(thread & 7, thread >> 3));
+    } else if (thread < 80) {
+        WriteLevel(3, 4 * group + ivec2(thread & 3, (thread >> 2) & 3));
+    } else if (thread < 84) {
+        WriteLevel(4, 2 * group + ivec2(thread & 1, (thread >> 1) & 1));
+    } else if (thread == 84) {
+        WriteLevel(5, group);
+    }
 }

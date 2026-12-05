@@ -110,7 +110,7 @@ u32 g_lines_image = 0;
 s32 g_lines_frame = 0;
 Image g_depth_levels;
 std::array<vk::ImageView, DepthLevels> g_depth_level_views;
-std::array<vk::DescriptorSet, DepthLevels> g_depth_level_sets;
+std::array<vk::DescriptorSet, 1> g_depth_level_set;
 // The surface pipelines, in the order of the draw lists.
 std::array<Pipeline, 4> g_surface_pipelines;
 Pipeline g_decals;
@@ -179,7 +179,7 @@ bool CreateSet(const Device& d) {
     }};
     const std::array<vk::DescriptorSetLayoutBinding, 3> depth_level_bindings{{
         {0, Combined, 1, Compute, &g_sampler},
-        {1, Storage, 1, Compute},
+        {1, Storage, DepthLevels, Compute},
         {2, Combined, 1, Compute, &g_sampler},
     }};
     g_set_layout = CreateSetLayout(d, bindings);
@@ -187,11 +187,11 @@ bool CreateSet(const Device& d) {
     g_occlusion_layout = CreateSetLayout(d, occlusion_bindings);
     g_depth_level_layout = CreateSetLayout(d, depth_level_bindings);
     const std::array<vk::DescriptorPoolSize, 2> sizes{{
-        {Combined, LineImages * static_cast<u32>(bindings.size() + 3 + 5) + 2 * DepthLevels},
+        {Combined, LineImages * static_cast<u32>(bindings.size() + 3 + 5) + 2},
         {Storage, 2 * LineImages + DepthLevels},
     }};
     g_pool = d.device
-                 .createDescriptorPool({.maxSets = 3 * LineImages + DepthLevels,
+                 .createDescriptorPool({.maxSets = 3 * LineImages + 1,
                                         .poolSizeCount = static_cast<u32>(sizes.size()),
                                         .pPoolSizes = sizes.data()},
                                        nullptr, dl)
@@ -202,7 +202,7 @@ bool CreateSet(const Device& d) {
     }
     return AllocateSets(d, g_set_layout, g_sets) && AllocateSets(d, g_lines_layout, g_lines_sets) &&
            AllocateSets(d, g_occlusion_layout, g_occlusion_sets) &&
-           AllocateSets(d, g_depth_level_layout, g_depth_level_sets);
+           AllocateSets(d, g_depth_level_layout, g_depth_level_set);
 }
 
 // Makes a compute pass's image writes readable, and orders the next frames' writes after this
@@ -451,7 +451,7 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format, vk::Fo
                                                  occlusion_sets, &scale_info);
     const std::array depth_level_sets{g_depth_level_layout};
     g_depth_level_pipeline =
-        CreateComputePipeline(device, OCCLUSION_DEPTH_COMP, sizeof(s32), depth_level_sets);
+        CreateComputePipeline(device, OCCLUSION_DEPTH_COMP, 0, depth_level_sets);
     return std::ranges::all_of(g_surface_pipelines,
                                [](const Pipeline& pipeline) { return !!pipeline.pipeline; }) &&
            g_decals.pipeline && g_front_decals.pipeline && g_light.pipeline &&
@@ -589,16 +589,17 @@ bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_de
         };
         g_device->device.updateDescriptorSets(writes, {}, dl);
     }
+    std::array<vk::DescriptorImageInfo, DepthLevels> levels;
     for (u32 k = 0; k < DepthLevels; k++) {
-        const vk::DescriptorImageInfo level{.imageView = g_depth_level_views[k],
-                                            .imageLayout = vk::ImageLayout::eGeneral};
-        const std::array<vk::WriteDescriptorSet, 3> writes{
-            write(g_depth_level_sets[k], 0, Combined, &depth_info),
-            write(g_depth_level_sets[k], 1, Storage, &level),
-            write(g_depth_level_sets[k], 2, Combined, &character_depth_info),
-        };
-        g_device->device.updateDescriptorSets(writes, {}, dl);
+        levels[k] = {.imageView = g_depth_level_views[k], .imageLayout = vk::ImageLayout::eGeneral};
     }
+    std::array<vk::WriteDescriptorSet, 3> level_writes{
+        write(g_depth_level_set[0], 0, Combined, &depth_info),
+        write(g_depth_level_set[0], 1, Storage, levels.data()),
+        write(g_depth_level_set[0], 2, Combined, &character_depth_info),
+    };
+    level_writes[1].descriptorCount = DepthLevels;
+    g_device->device.updateDescriptorSets(level_writes, {}, dl);
     return Metaballs::Resize(extent, g_surfaces[1].view);
 }
 
@@ -767,16 +768,11 @@ void RecordOcclusion(vk::CommandBuffer cmd, u64 address) {
     const auto groups = [](u32 pixels) {
         return (pixels + LinesGroupPixels - 1) / LinesGroupPixels;
     };
+    // A group of the first level's dispatch also writes its texels of the levels above.
     cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_depth_level_pipeline.pipeline, dl);
-    for (u32 k = 0; k < DepthLevels; k++) {
-        const s32 level = static_cast<s32>(k) + 1;
-        cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_depth_level_pipeline.layout, 0,
-                               g_depth_level_sets[k], {}, dl);
-        cmd.pushConstants(g_depth_level_pipeline.layout, vk::ShaderStageFlagBits::eCompute, 0,
-                          sizeof(level), &level, dl);
-        cmd.dispatch(groups(std::max(g_depth_levels.extent.width >> k, 1u)),
-                     groups(std::max(g_depth_levels.extent.height >> k, 1u)), 1, dl);
-    }
+    cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_depth_level_pipeline.layout, 0,
+                           g_depth_level_set, {}, dl);
+    cmd.dispatch(groups(g_depth_levels.extent.width), groups(g_depth_levels.extent.height), 1, dl);
     const vk::MemoryBarrier2 levels_written{
         .srcStageMask = vk::PipelineStageFlagBits2::eComputeShader,
         .srcAccessMask = vk::AccessFlagBits2::eShaderStorageWrite,
