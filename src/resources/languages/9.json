@@ -33,6 +33,7 @@
     "Refresh Rate": "주사율",
     "VSync": "수직 동기화",
     "FPS Cap": "FPS 제한",
+    "Max GPU Clock": "GPU 최대 클럭",
     "Aspect Ratio": "화면 비율",
     "Render Resolution": "렌더링 해상도",
     "Language": "언어",
@@ -450,6 +451,7 @@
     "Shows the game in a window, in a borderless window that fills the screen, or in exclusive fullscreen.": "게임을 창, 화면을 채우는 테두리 없는 창, 또는 독점 전체 화면으로 표시합니다.",
     "Size of the window, or the screen's resolution in exclusive fullscreen. Your monitor's own resolution gives the sharpest picture.": "창의 크기, 또는 독점 전체 화면에서의 화면 해상도입니다. 모니터 고유 해상도가 가장 선명합니다.",
     "Waits for the monitor's refresh to show each frame, which stops tearing. Triple Buffered queues one more frame: steadier, with a little more delay.": "모니터 주사에 맞춰 각 프레임을 표시해 화면 찢김을 막습니다. '삼중 버퍼링'은 프레임을 하나 더 대기시켜 더 안정적이지만 지연이 조금 늘어납니다.",
-    "Highest frame rate the game runs at. 30 FPS matches the PS4. Higher caps are smoother and work the graphics card and processor harder.": "게임이 실행되는 최대 프레임 레이트입니다. 30 FPS가 PS4와 같습니다. 제한이 높을수록 부드럽고 그래픽 카드와 프로세서의 부하가 커집니다."
+    "Highest frame rate the game runs at. 30 FPS matches the PS4. Higher caps are smoother and work the graphics card and processor harder.": "게임이 실행되는 최대 프레임 레이트입니다. 30 FPS가 PS4와 같습니다. 제한이 높을수록 부드럽고 그래픽 카드와 프로세서의 부하가 커집니다.",
+    "Pins the GPU clock to the maximum for Adreno GPUs.": "Adreno GPU에서 GPU 클럭을 최대로 고정합니다."
   }
 }

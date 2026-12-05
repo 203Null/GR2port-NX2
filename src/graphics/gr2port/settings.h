@@ -321,6 +321,10 @@ struct Graphics {
     /// driver gives the process, or on an integrated GPU its share of RAM. With less, textures
     /// keep fewer mip levels. The Steam Deck preset sets 4 GB, the others 0.
     u32 texture_streaming_mb{0};
+    /// If max_gpu_clock is true, the GPU keeps its top clock while the renderer's commands run, in
+    /// place of the clock its governor chooses: Android's Max GPU Clock, for an Adreno that Turnip
+    /// draws on. The renderer reads it when it starts. Presets leave it.
+    bool max_gpu_clock{false};
     /// If pass_times is true, the renderer times each pass on the GPU and writes a line per report
     /// in the log and a row per frame in gr2port_pass_times.csv in the log folder. The renderer
     /// reads it when it starts. Presets leave it.

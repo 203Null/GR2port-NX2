@@ -10,6 +10,12 @@ struct SDL_Window;
 
 namespace Gr2Port {
 
+#ifdef __ANDROID__
+/// Whether Mesa's Turnip is the driver of a GPU the renderer's loader lists, for the launcher,
+/// which shows Max GPU Clock before a device is made: found once, on an instance of its own.
+bool TurnipLoads();
+#endif
+
 /// The renderer's Vulkan instance and device. Every call goes through dispatch.
 struct Device {
     vk::detail::DispatchLoaderDynamic dispatch;

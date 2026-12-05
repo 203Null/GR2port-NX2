@@ -33,6 +33,7 @@
     "Refresh Rate": "Vernieuwingsfrequentie",
     "VSync": "VSync",
     "FPS Cap": "FPS-limiet",
+    "Max GPU Clock": "Maximale GPU-klok",
     "Aspect Ratio": "Beeldverhouding",
     "Render Resolution": "Renderresolutie",
     "Language": "Taal",
@@ -450,6 +451,7 @@
     "Shows the game in a window, in a borderless window that fills the screen, or in exclusive fullscreen.": "Toont het spel in een venster, in een randloos venster dat het scherm vult, of in exclusief volledig scherm.",
     "Size of the window, or the screen's resolution in exclusive fullscreen. Your monitor's own resolution gives the sharpest picture.": "Grootte van het venster, of de schermresolutie in exclusief volledig scherm. De eigen resolutie van je monitor geeft het scherpste beeld.",
     "Waits for the monitor's refresh to show each frame, which stops tearing. Triple Buffered queues one more frame: steadier, with a little more delay.": "Wacht op de verversing van de monitor om elk frame te tonen, wat tearing voorkomt. Drievoudig gebufferd zet één frame meer in de rij: stabieler, met iets meer vertraging.",
-    "Highest frame rate the game runs at. 30 FPS matches the PS4. Higher caps are smoother and work the graphics card and processor harder.": "Hoogste framerate waarop het spel draait. 30 FPS komt overeen met de PS4. Hogere limieten zijn vloeiender en belasten de grafische kaart en processor zwaarder."
+    "Highest frame rate the game runs at. 30 FPS matches the PS4. Higher caps are smoother and work the graphics card and processor harder.": "Hoogste framerate waarop het spel draait. 30 FPS komt overeen met de PS4. Hogere limieten zijn vloeiender en belasten de grafische kaart en processor zwaarder.",
+    "Pins the GPU clock to the maximum for Adreno GPUs.": "Houdt de GPU-klok op het maximum bij Adreno-GPU's."
   }
 }

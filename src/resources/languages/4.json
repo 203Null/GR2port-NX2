@@ -33,6 +33,7 @@
     "Refresh Rate": "Bildwiederholfrequenz",
     "VSync": "VSync",
     "FPS Cap": "FPS-Limit",
+    "Max GPU Clock": "Maximaler GPU-Takt",
     "Aspect Ratio": "Seitenverhältnis",
     "Render Resolution": "Renderauflösung",
     "Language": "Sprache",
@@ -450,6 +451,7 @@
     "Shows the game in a window, in a borderless window that fills the screen, or in exclusive fullscreen.": "Zeigt das Spiel in einem Fenster, in einem randlosen Fenster über den ganzen Bildschirm oder im exklusiven Vollbild.",
     "Size of the window, or the screen's resolution in exclusive fullscreen. Your monitor's own resolution gives the sharpest picture.": "Größe des Fensters oder Bildschirmauflösung im exklusiven Vollbild. Die native Auflösung deines Monitors liefert das schärfste Bild.",
     "Waits for the monitor's refresh to show each frame, which stops tearing. Triple Buffered queues one more frame: steadier, with a little more delay.": "Wartet für jeden Frame auf die Bildwiederholung des Monitors und verhindert so Tearing. Dreifachpufferung reiht einen Frame mehr ein: gleichmäßiger, mit etwas mehr Verzögerung.",
-    "Highest frame rate the game runs at. 30 FPS matches the PS4. Higher caps are smoother and work the graphics card and processor harder.": "Höchste Bildrate, mit der das Spiel läuft. 30 FPS entsprechen der PS4. Höhere Limits sind flüssiger und fordern Grafikkarte und Prozessor stärker."
+    "Highest frame rate the game runs at. 30 FPS matches the PS4. Higher caps are smoother and work the graphics card and processor harder.": "Höchste Bildrate, mit der das Spiel läuft. 30 FPS entsprechen der PS4. Höhere Limits sind flüssiger und fordern Grafikkarte und Prozessor stärker.",
+    "Pins the GPU clock to the maximum for Adreno GPUs.": "Hält den GPU-Takt bei Adreno-GPUs auf dem Maximum."
   }
 }

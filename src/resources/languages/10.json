@@ -33,6 +33,7 @@
     "Refresh Rate": "更新率",
     "VSync": "垂直同步",
     "FPS Cap": "FPS 上限",
+    "Max GPU Clock": "GPU 最高時脈",
     "Aspect Ratio": "長寬比",
     "Render Resolution": "渲染解析度",
     "Language": "語言",
@@ -450,6 +451,7 @@
     "Shows the game in a window, in a borderless window that fills the screen, or in exclusive fullscreen.": "以視窗、填滿螢幕的無邊框視窗或獨佔全螢幕顯示遊戲。",
     "Size of the window, or the screen's resolution in exclusive fullscreen. Your monitor's own resolution gives the sharpest picture.": "視窗的大小，或獨佔全螢幕時的螢幕解析度。使用螢幕原生解析度最清晰。",
     "Waits for the monitor's refresh to show each frame, which stops tearing. Triple Buffered queues one more frame: steadier, with a little more delay.": "配合螢幕更新顯示每個影格，避免畫面撕裂。「三重緩衝」會多排隊一個影格，更穩定但延遲稍高。",
-    "Highest frame rate the game runs at. 30 FPS matches the PS4. Higher caps are smoother and work the graphics card and processor harder.": "遊戲執行的最高影格率。30 FPS 與 PS4 相同。上限越高越流暢，顯示卡與處理器的負擔也越重。"
+    "Highest frame rate the game runs at. 30 FPS matches the PS4. Higher caps are smoother and work the graphics card and processor harder.": "遊戲執行的最高影格率。30 FPS 與 PS4 相同。上限越高越流暢，顯示卡與處理器的負擔也越重。",
+    "Pins the GPU clock to the maximum for Adreno GPUs.": "在 Adreno GPU 上將 GPU 時脈固定在最高。"
   }
 }

@@ -345,6 +345,7 @@ void ApplyPreset(Values& values, const Settings::Preset& preset) {
     graphics.frame_generation = values.graphics.frame_generation;
     graphics.frame_generation_version = values.graphics.frame_generation_version;
     graphics.low_latency = values.graphics.low_latency;
+    graphics.max_gpu_clock = values.graphics.max_gpu_clock;
     graphics.hud_gravity_meter = values.graphics.hud_gravity_meter;
     graphics.hud_health_bar = values.graphics.hud_health_bar;
     graphics.hud_crosshair = values.graphics.hud_crosshair;
@@ -899,7 +900,30 @@ const auto Table = std::to_array<Setting>({
      },
      "Highest frame rate the game runs at. 30 FPS matches the PS4. Higher caps are smoother and "
      "work the graphics card and processor harder."},
+#ifdef __ANDROID__
+    // The last setting, which the page and the launcher list only where Turnip draws
+    // (ListedCount). The renderer reads it when it starts.
+    {"Max GPU Clock", &SwitchNames,
+     [](const Values& values) { return values.graphics.max_gpu_clock ? 0 : 1; },
+     [](Values& values, int choice) { values.graphics.max_gpu_clock = choice == 0; },
+     "Pins the GPU clock to the maximum for Adreno GPUs."},
+#endif
 });
+
+#ifdef __ANDROID__
+std::atomic<bool> g_turnip{false};
+#endif
+
+// How many of the settings, from the first, the page and the launcher list: all but Android's Max
+// GPU Clock, the last, which they list only where Turnip draws.
+int ListedCount() {
+    const int count = static_cast<int>(Table.size());
+#ifdef __ANDROID__
+    return g_turnip.load(std::memory_order_relaxed) ? count : count - 1;
+#else
+    return count;
+#endif
+}
 
 // The name of the setting's choice in values, and the count of choices to cycle through.
 std::string NameOf(const Setting& setting, const Values& values) {
@@ -1359,7 +1383,7 @@ void OpenGraphicsPage(u64 system) {
 }
 
 void Move(int step) {
-    const int count = static_cast<int>(Table.size());
+    const int count = ListedCount();
     const int shown = static_cast<int>(g_slots.size());
     g_cursor = (g_cursor + step + count) % count;
     const int top = std::clamp(g_top, g_cursor - shown + 1, g_cursor);
@@ -1621,7 +1645,7 @@ float Opacity(const OwnRow& row) {
 
 // Shows where the page's rows lie among all the settings, on a bar beside them.
 void ShowBar() {
-    const float count = static_cast<float>(Table.size());
+    const float count = static_cast<float>(ListedCount());
     const float shown = static_cast<float>(g_slots.size());
     if (g_phase == Phase::List || g_phase == Phase::Pressing || g_phase == Phase::Leaving ||
         count <= shown || !Loaded(g_slots.front())) {
@@ -1994,7 +2018,7 @@ void AfterDrawClip(u64 handle, u64 context, DrawFunction draw) {
 }
 
 size_t SettingCount() {
-    return Table.size();
+    return static_cast<size_t>(ListedCount());
 }
 
 const char* SettingLabel(size_t setting) {
@@ -2017,8 +2041,18 @@ void ChooseSetting(size_t setting, Values& values, int choice) {
     Table[setting].set(values, choice);
 }
 
+const char* SettingTip(size_t setting) {
+    return Table[setting].tip;
+}
+
 void SetGpuVendor(u32 vendor) {
     g_vendor.store(vendor, std::memory_order_relaxed);
 }
+
+#ifdef __ANDROID__
+void SetTurnip(bool draws) {
+    g_turnip.store(draws, std::memory_order_relaxed);
+}
+#endif
 
 } // namespace Gr2Port::GraphicsMenu

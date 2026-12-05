@@ -33,6 +33,7 @@
     "Refresh Rate": "Virkistystaajuus",
     "VSync": "VSync",
     "FPS Cap": "FPS-raja",
+    "Max GPU Clock": "GPU:n enimmäistaajuus",
     "Aspect Ratio": "Kuvasuhde",
     "Render Resolution": "Renderöintitarkkuus",
     "Language": "Kieli",

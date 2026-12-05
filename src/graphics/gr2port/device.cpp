@@ -158,7 +158,7 @@ bool HasValidation(const Device& d) {
 // Mesa's driver for the GPU, from the app's native libraries, in place of the system driver, else
 // the system's own. The GPU's kernel driver tells which: Turnip on an Adreno (KGSL), PanVK on a
 // Mali (kbase), whose own driver has no BC textures.
-PFN_vkGetInstanceProcAddr AndroidLoader() {
+PFN_vkGetInstanceProcAddr OpenAndroidLoader() {
     const bool mali = access("/dev/mali0", F_OK) == 0;
     const char* const driver = mali ? "libvulkan_panfrost.so" : "libvulkan_freedreno.so";
     const char* const name = mali ? "PanVK" : "Turnip";
@@ -190,11 +190,26 @@ PFN_vkGetInstanceProcAddr AndroidLoader() {
                ? reinterpret_cast<PFN_vkGetInstanceProcAddr>(dlsym(loader, "vkGetInstanceProcAddr"))
                : nullptr;
 }
+
+// The loader, opened once: the launcher's look at the driver (TurnipLoads) comes before the
+// renderer's instance.
+PFN_vkGetInstanceProcAddr AndroidLoader() {
+    static const PFN_vkGetInstanceProcAddr loader = OpenAndroidLoader();
+    return loader;
+}
 #endif
 
 bool CreateInstance(Device& d) {
 #ifdef __ANDROID__
     const auto get_proc = AndroidLoader();
+    // Max GPU Clock: KGSL keeps the GPU at its top clock while GR2port's commands run (the bundled
+    // Turnip's TU_KGSL_PWR, which it reads as it makes the device's queue). Left to its governor,
+    // the clock under a frame cap falls until a frame fills most of the cap's time: on the Adreno
+    // 740 at 30 fps a frame of 21.5 ms took 27 ms, and one in 200 ran past the cap's 33.3 ms where
+    // none does at the top clock, which costs 0.2 W more of 8.9 W.
+    if (Settings::Get().graphics.max_gpu_clock) {
+        setenv("TU_KGSL_PWR", "max", 0);
+    }
 #else
     const auto get_proc =
         reinterpret_cast<PFN_vkGetInstanceProcAddr>(SDL_Vulkan_GetVkGetInstanceProcAddr());
@@ -323,6 +338,42 @@ bool PickGpu(Device& d) {
 }
 
 } // namespace
+
+#ifdef __ANDROID__
+bool TurnipLoads() {
+    static const bool loads = [] {
+        // A Mali's driver is never Turnip, and its loader stays shut until the renderer starts.
+        const auto get_proc = access("/dev/mali0", F_OK) == 0 ? nullptr : AndroidLoader();
+        if (get_proc == nullptr) {
+            return false;
+        }
+        vk::detail::DispatchLoaderDynamic dispatch;
+        dispatch.init(get_proc);
+        const vk::ApplicationInfo application{
+            .pApplicationName = "GR2port",
+            .apiVersion = ApiVersion,
+        };
+        const auto [result, instance] =
+            vk::createInstance({.pApplicationInfo = &application}, nullptr, dispatch);
+        if (result != vk::Result::eSuccess) {
+            return false;
+        }
+        dispatch.init(instance);
+        const auto [listed, gpus] = instance.enumeratePhysicalDevices(dispatch);
+        const bool turnip =
+            listed == vk::Result::eSuccess &&
+            std::ranges::any_of(gpus, [&](const vk::PhysicalDevice gpu) {
+                return gpu.getProperties2<vk::PhysicalDeviceProperties2,
+                                          vk::PhysicalDeviceDriverProperties>(dispatch)
+                           .get<vk::PhysicalDeviceDriverProperties>()
+                           .driverID == vk::DriverId::eMesaTurnip;
+            });
+        instance.destroy(nullptr, dispatch);
+        return turnip;
+    }();
+    return loads;
+}
+#endif
 
 void ImageBarrier(const Device& device, vk::CommandBuffer cmd, vk::Image image,
                   vk::ImageLayout from, vk::ImageLayout to, vk::PipelineStageFlags2 src_stage,
@@ -659,6 +710,9 @@ bool CreateDevice(SDL_Window* window, Device& d) {
              d.dynamic_blend, d.low_latency2, d.anti_lag, d.device_clock, driver.driverName.data(),
              driver.driverInfo.data());
     GraphicsMenu::SetGpuVendor(properties.vendorID);
+#ifdef __ANDROID__
+    GraphicsMenu::SetTurnip(d.driver_id == vk::DriverId::eMesaTurnip);
+#endif
     if (Catcher::On) {
         Catcher::LogDevice(d);
     }

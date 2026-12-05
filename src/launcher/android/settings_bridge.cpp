@@ -30,6 +30,7 @@
 #include "input/input_handler.h"
 #include "launcher/input_config.h"
 
+#include "graphics/gr2port/device.h"
 #include "graphics/gr2port/graphics_menu.h"
 #include "graphics/gr2port/settings.h"
 
@@ -46,6 +47,8 @@ constexpr std::array<std::string_view, 9> DisplayRows{
     "Upscaler Quality",  "Upscaler Sharpening", "Frame Generation", "Low Latency"};
 constexpr std::array<std::string_view, 2> WindowRows{"Display Mode", "Monitor Resolution"};
 constexpr std::string_view PresetRow = "Preset";
+// The Graphics page's row for an Adreno, which shows what it does below it.
+constexpr std::string_view ClockRow = "Max GPU Clock";
 
 struct Toggle {
     std::string_view text;
@@ -247,6 +250,9 @@ Page GraphicsPage() {
         if (std::ranges::find(DisplayRows, label) == DisplayRows.end() &&
             std::ranges::find(WindowRows, label) == WindowRows.end()) {
             page.rows.push_back(MenuRow(i));
+            if (label == ClockRow) {
+                page.rows.push_back({Note(GraphicsMenu::SettingTip(i)), nullptr});
+            }
         }
     }
     page.rows.push_back(
@@ -492,6 +498,7 @@ void Open() {
     EmulatorSettings.Load();
     UserSettings.Load();
     Core::Recompiled::Configure();
+    GraphicsMenu::SetTurnip(TurnipLoads());
     m.values = Settings::Get();
     const std::string title =
         EmulatorSettings.IsUseUnifiedInputConfig() ? "default" : GameCheck::DumpTitleId();

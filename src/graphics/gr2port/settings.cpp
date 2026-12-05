@@ -207,6 +207,7 @@ void ReadGraphics(const json& section, Graphics& graphics) {
     graphics.low_latency = ReadName(section, "low_latency", graphics.low_latency, LowLatencyNames);
     graphics.texture_streaming_mb =
         ReadU32(section, "texture_streaming_mb", graphics.texture_streaming_mb);
+    graphics.max_gpu_clock = ReadBool(section, "max_gpu_clock", graphics.max_gpu_clock);
     graphics.pass_times = ReadBool(section, "pass_times", graphics.pass_times);
 }
 
@@ -383,6 +384,7 @@ json ToJson(const Values& values) {
         {"hud_health_bar", values.graphics.hud_health_bar},
         {"hud_crosshair", values.graphics.hud_crosshair},
         {"texture_streaming_mb", values.graphics.texture_streaming_mb},
+        {"max_gpu_clock", values.graphics.max_gpu_clock},
         {"pass_times", values.graphics.pass_times},
     };
 }

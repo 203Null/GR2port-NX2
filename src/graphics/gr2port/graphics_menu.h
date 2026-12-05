@@ -44,6 +44,12 @@ void AfterDrawClip(u64 handle, u64 context, DrawFunction draw);
 /// Renderer: the vendor of its GPU, which decides whether the page offers DLSS.
 void SetGpuVendor(u32 vendor);
 
+#ifdef __ANDROID__
+/// Whether Turnip draws, as the renderer's device found it or, before the game starts, as the
+/// launcher did (TurnipLoads): only then do the page and the launcher list Max GPU Clock.
+void SetTurnip(bool draws);
+#endif
+
 /// The page's settings in its order, for a launcher that shows them: how many there are.
 size_t SettingCount();
 
@@ -62,5 +68,8 @@ int SettingPicks(size_t setting, const Settings::Values& values);
 
 /// Gives values another choice of a setting, as Left and Right do on the page.
 void ChooseSetting(size_t setting, Settings::Values& values, int choice);
+
+/// What a setting does, in English: the page's tip.
+const char* SettingTip(size_t setting);
 
 } // namespace Gr2Port::GraphicsMenu
