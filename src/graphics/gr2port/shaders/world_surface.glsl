@@ -288,6 +288,12 @@ void Shade(uvec4 words, vec4 color_scale) {
 
     const vec4 mask = Sample(mask_map, Transformed(mask_transform, uv));
     const vec3 mapped = 2.0 * Sample(normal_map, Transformed(normal_transform, uv)).rgb - 1.0;
+#ifndef ALPHA_TEST
+    // Without the alpha test no pixel stops before the maps are read, so the hatching is read
+    // with them. With it the read stays past the discard, where it takes its level from the
+    // pixels that went on.
+    const float hatch = Sample(hatching, uv * repeat).r;
+#endif
     vec3 albedo = color.rgb * color_scale.rgb;
     vec4 surface = mask * constants;
     vec3 tangent_normal = normal_map != 0u ? mapped : vec3(0.0, 0.0, 1.0);
@@ -317,7 +323,11 @@ void Shade(uvec4 words, vec4 color_scale) {
     if ((flags & MaterialGradation) != 0u) {
         albedo = Gradate(albedo);
     }
+#ifdef ALPHA_TEST
     g_albedo = vec4(albedo, Sample(hatching, uv * repeat).r);
+#else
+    g_albedo = vec4(albedo, hatch);
+#endif
     g_normal = PackNormal(TurnedNormal(n, tangent_normal));
     g_surface = surface;
 }
