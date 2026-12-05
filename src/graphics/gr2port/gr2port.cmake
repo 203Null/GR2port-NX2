@@ -302,6 +302,7 @@ gr2port_add_shader(particle_compact.comp particle_compact_comp)
 gr2port_add_shader(particle_merge.comp particle_merge_comp)
 gr2port_add_shader(particle_step.comp particle_step_comp)
 gr2port_add_shader(particle_half.frag particle_half_frag)
+gr2port_add_shader(particle_half.frag particle_half_merge_frag -DMERGE)
 gr2port_add_shader(antialias_off.comp antialias_off_comp)
 gr2port_add_shader(upscale_sharpen.comp upscale_sharpen_comp)
 # Snapdragon Game Super Resolution 2's passes (sgsr2.cpp).

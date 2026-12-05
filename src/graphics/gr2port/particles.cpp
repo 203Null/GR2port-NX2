@@ -64,6 +64,7 @@
 #include "graphics/gr2port/shaders/particle_gem_shadow_vert.h"
 #include "graphics/gr2port/shaders/particle_gem_vert.h"
 #include "graphics/gr2port/shaders/particle_half_frag.h"
+#include "graphics/gr2port/shaders/particle_half_merge_frag.h"
 #include "graphics/gr2port/shaders/particle_merge_comp.h"
 #include "graphics/gr2port/shaders/particle_mesh_shadow_frag.h"
 #include "graphics/gr2port/shaders/particle_step_comp.h"
@@ -347,11 +348,12 @@ Pipeline g_half_composite_in_draws;
 vk::DescriptorSetLayout g_half_layout;
 vk::DescriptorPool g_half_pool;
 // As g_draw_set, with the half depth's copy; and the scene's depth, the half colour and the half
-// depth for the passes.
+// depth for the passes, and the half depth's copy for the merge.
 vk::DescriptorSet g_half_set;
 vk::DescriptorSet g_downsample_set;
 vk::DescriptorSet g_composite_set;
 vk::DescriptorSet g_merge_set;
+vk::DescriptorSet g_merge_before_set;
 Image g_half_color;
 Image g_half_depth;
 Image g_half_depth_copy;
@@ -641,14 +643,15 @@ void Build() {
                                         .push_constant_bytes = sizeof(u32),
                                         .set_layouts = half_sets,
                                     });
+        const std::array merge_sets{g_half_layout, g_half_layout};
         batch.Add(g_half_depth_merge, {
                                           .vertex = FULLSCREEN_VERT,
-                                          .fragment = PARTICLE_HALF_FRAG,
+                                          .fragment = PARTICLE_HALF_MERGE_FRAG,
                                           .depth = g_depth_format,
                                           .depth_test = true,
                                           .depth_compare = vk::CompareOp::eGreaterOrEqual,
                                           .push_constant_bytes = sizeof(u32),
-                                          .set_layouts = half_sets,
+                                          .set_layouts = merge_sets,
                                       });
         batch.Add(g_half_composite_in_draws, {
                                                  .vertex = FULLSCREEN_VERT,
@@ -1536,6 +1539,8 @@ void MergeHalfDepth(vk::CommandBuffer cmd, const Image& depth, vk::Extent2D exte
     };
     cmd.beginRendering(
         {.renderArea = {{0, 0}, extent}, .layerCount = 1, .pDepthAttachment = &target}, dl);
+    cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, g_half_depth_merge.layout, 1,
+                           g_merge_before_set, {}, dl);
     DrawHalfPass(cmd, g_half_depth_merge, g_merge_set, HalfDepthMerge, extent);
     cmd.endRendering(dl);
 }
@@ -1754,11 +1759,11 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format, vk::Fo
         const std::array<vk::DescriptorPoolSize, 3> half_sizes{{
             {Sampled, 4},
             {Sampler, 2},
-            {vk::DescriptorType::eCombinedImageSampler, 3},
+            {vk::DescriptorType::eCombinedImageSampler, 4},
         }};
         g_half_pool =
             device.device
-                .createDescriptorPool({.maxSets = 4,
+                .createDescriptorPool({.maxSets = 5,
                                        .poolSizeCount = static_cast<u32>(half_sizes.size()),
                                        .pPoolSizes = half_sizes.data()},
                                       nullptr, dl)
@@ -1766,7 +1771,8 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format, vk::Fo
         if (!g_half_layout || !g_half_pool) {
             return false;
         }
-        const std::array half_layouts{g_draw_layout, g_half_layout, g_half_layout, g_half_layout};
+        const std::array half_layouts{g_draw_layout, g_half_layout, g_half_layout, g_half_layout,
+                                      g_half_layout};
         const auto [half_result, half_sets] = device.device.allocateDescriptorSets(
             {.descriptorPool = g_half_pool,
              .descriptorSetCount = static_cast<u32>(half_layouts.size()),
@@ -1779,6 +1785,7 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format, vk::Fo
         g_downsample_set = half_sets[1];
         g_composite_set = half_sets[2];
         g_merge_set = half_sets[3];
+        g_merge_before_set = half_sets[4];
         WriteSampledImage(g_half_set, 0, g_curves.view, vk::ImageLayout::eGeneral);
     }
     StartPipelineBuild(Build);
@@ -1837,6 +1844,8 @@ bool Resize(vk::ImageView depth, vk::ImageView albedo, vk::Extent2D extent) {
         WriteSampledImage(g_half_set, 2, g_half_depth_copy.view,
                           vk::ImageLayout::eDepthStencilReadOnlyOptimal);
         WriteCombinedImage(g_merge_set, g_half_depth.view,
+                           vk::ImageLayout::eDepthStencilReadOnlyOptimal);
+        WriteCombinedImage(g_merge_before_set, g_half_depth_copy.view,
                            vk::ImageLayout::eDepthStencilReadOnlyOptimal);
         WriteSampledImage(g_half_set, 5, g_background.view,
                           vk::ImageLayout::eShaderReadOnlyOptimal);
