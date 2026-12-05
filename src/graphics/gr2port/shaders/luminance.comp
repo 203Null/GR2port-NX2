@@ -3,6 +3,10 @@
 
 #version 460
 #extension GL_GOOGLE_include_directive : require
+#ifdef SUBGROUP
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_KHR_shader_subgroup_arithmetic : require
+#endif
 
 #include "scene.glsl"
 
@@ -17,13 +21,27 @@ layout(push_constant) uniform Constants {
 };
 
 // The game's luminance program: one pixel of each 8x8 tile, at an offset that changes each frame.
-// All tiles add to one sum, here with an atomic in fixed point.
+// All tiles add to one sum, here with an atomic in fixed point. With SUBGROUP a subgroup's tiles
+// add first, a tile past the picture as 0, and one of them takes the atomic.
 void main() {
     const uvec2 tile = gl_GlobalInvocationID.xy * 8u;
+#ifdef SUBGROUP
+    int value = 0;
+    if (all(lessThan(tile, size))) {
+        const ivec2 pixel = ivec2(min(tile + offset, size - 1u));
+        const float luminance = dot(texelFetch(scene, pixel, 0).rgb, vec3(0.299, 0.587, 0.114));
+        value = int(round(log(max(luminance, 1e-6)) * MeterScale));
+    }
+    const int sum = subgroupAdd(value);
+    if (subgroupElect()) {
+        atomicAdd(meter.log_sum, sum);
+    }
+#else
     if (any(greaterThanEqual(tile, size))) {
         return;
     }
     const ivec2 pixel = ivec2(min(tile + offset, size - 1u));
     const float luminance = dot(texelFetch(scene, pixel, 0).rgb, vec3(0.299, 0.587, 0.114));
     atomicAdd(meter.log_sum, int(round(log(max(luminance, 1e-6)) * MeterScale)));
+#endif
 }

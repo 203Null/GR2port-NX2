@@ -25,6 +25,7 @@
 #include "graphics/gr2port/shaders/exposure_comp.h"
 #include "graphics/gr2port/shaders/fullscreen_vert.h"
 #include "graphics/gr2port/shaders/luminance_comp.h"
+#include "graphics/gr2port/shaders/luminance_subgroup_comp.h"
 #include "graphics/gr2port/shaders/sky_frag.h"
 #include "graphics/gr2port/shaders/tonemap_composite_frag.h"
 #include "graphics/gr2port/shaders/tonemap_composite_speedups_frag.h"
@@ -469,7 +470,12 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format) {
                                                .push_constant_bytes = sizeof(u64),
                                                .set_layouts = texture_set,
                                            });
-    g_luminance = CreateComputePipeline(device, LUMINANCE_COMP, sizeof(LuminancePush), scene_set);
+    // Under Turnip an atomic a tile costs more than a subgroup's sum.
+    g_luminance = CreateComputePipeline(device,
+                                        device.driver_id == vk::DriverId::eMesaTurnip
+                                            ? std::span<const u32>{LUMINANCE_SUBGROUP_COMP}
+                                            : std::span<const u32>{LUMINANCE_COMP},
+                                        sizeof(LuminancePush), scene_set);
     g_exposure = CreateComputePipeline(device, EXPOSURE_COMP, sizeof(ExposurePush));
     const std::array pair_set{g_pair_layout};
     g_extract = CreateGraphicsPipeline(device, {
