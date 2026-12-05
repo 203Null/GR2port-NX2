@@ -53,6 +53,13 @@ layout(push_constant) uniform Push {
     uint slot_room;
 };
 
+// The four indices that start at a word's low half (odd 0) or at its high half (odd 1), given that
+// word, the next, and the one after when odd.
+uvec4 FourIndices(uint a, uint b, uint c, uint odd) {
+    return odd != 0u ? uvec4(a >> 16, b & 0xffffu, b >> 16, c & 0xffffu)
+                     : uvec4(a & 0xffffu, a >> 16, b & 0xffffu, b >> 16);
+}
+
 shared uint index_sums[256];
 shared uint slot_sums[256];
 shared bool merged;
@@ -137,11 +144,47 @@ void main() {
         for (uint k = lane; k < shown; k += 256u) {
             live.words[slot_at + k] = (draw << 20) | live.words[list + k];
         }
-        for (uint i = lane; i < count * shown; i += 256u) {
-            const uint k = i / count;
-            const uint index = first_index + (i - k * count);
-            const uint vertex = mesh_indices.words[index >> 1] >> ((index & 1u) * 16u) & 0xffffu;
-            merged_indices.words[index_at + i] = ((slot_in_run + k) << 16) | vertex;
+        // A lane writes four of an instance's indices a turn: the turn's words load together, so
+        // the lane waits for memory once, and the four leave in adjacent stores. An instance's
+        // last turn may hold fewer. The command's turns go an instance after the last, and a
+        // lane's are 256 apart.
+        const uint turns = (count + 3u) >> 2;
+        const uint instance_step = 256u / max(turns, 1u);
+        const uint turn_step = 256u - instance_step * turns;
+        const uint odd = first_index & 1u;
+        const uint first_word = first_index >> 1;
+        // A word past the command's last reads that last word.
+        const uint last_word = (first_index + count - 1u) >> 1;
+        uint k = lane / max(turns, 1u);
+        uint turn = lane - k * turns;
+        while (count != 0u && k < shown) {
+            const uint i = 4u * turn;
+            const uint word = first_word + (i >> 1);
+            const uvec4 four =
+                ((slot_in_run + k) << 16) |
+                FourIndices(mesh_indices.words[word], mesh_indices.words[min(word + 1u, last_word)],
+                            mesh_indices.words[min(word + 1u + odd, last_word)], odd);
+            const uint place = index_at + k * count + i;
+            if (i + 4u <= count) {
+                merged_indices.words[place] = four.x;
+                merged_indices.words[place + 1u] = four.y;
+                merged_indices.words[place + 2u] = four.z;
+                merged_indices.words[place + 3u] = four.w;
+            } else {
+                merged_indices.words[place] = four.x;
+                if (i + 1u < count) {
+                    merged_indices.words[place + 1u] = four.y;
+                }
+                if (i + 2u < count) {
+                    merged_indices.words[place + 2u] = four.z;
+                }
+            }
+            turn += turn_step;
+            k += instance_step;
+            if (turn >= turns) {
+                turn -= turns;
+                k++;
+            }
         }
         index_at += count * shown;
         slot_in_run += shown;
