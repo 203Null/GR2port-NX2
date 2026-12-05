@@ -15,6 +15,7 @@
 #include "graphics/gr2port/pass_times.h"
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/point_lights.h"
+#include "graphics/gr2port/scene_ring.h"
 #include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/shaders/deferred_frag.h"
 #include "graphics/gr2port/shaders/deferred_speedups_frag.h"
@@ -79,6 +80,9 @@ constexpr u32 DepthLevels = 5;
 constexpr u32 DepthLevelMinSize = 1u << DepthLevels;
 // A decal's box, as twelve triangles.
 constexpr u32 DecalBoxVertices = 36;
+// The depth bias of a decal's front faces, in the depth format's steps and by the faces' slope.
+constexpr float DecalDepthBias = 8192.0f;
+constexpr float DecalSlopeBias = 2.0f;
 
 const Device* g_device = nullptr;
 Memory* g_memory = nullptr;
@@ -110,6 +114,9 @@ std::array<vk::DescriptorSet, DepthLevels> g_depth_level_sets;
 // The surface pipelines, in the order of the draw lists.
 std::array<Pipeline, 4> g_surface_pipelines;
 Pipeline g_decals;
+// For a decal whose box is whole inside the view's depth: the box's front faces, which fail where
+// the surface is nearer than they are.
+Pipeline g_front_decals;
 Pipeline g_light;
 Pipeline g_lines_pipeline;
 Pipeline g_occlusion_pipeline;
@@ -236,8 +243,8 @@ Pipeline CreateSurfacePipeline(const Device& d, vk::Format depth_format,
 
 // The game's Decal pass, with the surfaces drawn so far as attachments and depth readable: the back
 // faces of each decal's box cover its pixels once, and blend the decal into what the box holds.
-void RecordDecals(vk::CommandBuffer cmd, u32 decals, u64 address, vk::Image depth,
-                  std::span<const vk::RenderingAttachmentInfo> colors) {
+void RecordDecals(vk::CommandBuffer cmd, u32 decals, std::span<const u8> fronts, u64 address,
+                  const Image& depth, std::span<const vk::RenderingAttachmentInfo> colors) {
     const auto& dl = g_device->dispatch;
     const vk::PipelineStageFlags2 depth_tests = vk::PipelineStageFlagBits2::eEarlyFragmentTests |
                                                 vk::PipelineStageFlagBits2::eLateFragmentTests;
@@ -257,7 +264,7 @@ void RecordDecals(vk::CommandBuffer cmd, u32 decals, u64 address, vk::Image dept
         .dstAccessMask = vk::AccessFlagBits2::eShaderSampledRead,
         .oldLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal,
         .newLayout = vk::ImageLayout::eDepthStencilReadOnlyOptimal,
-        .image = depth,
+        .image = depth.image,
         .subresourceRange = {vk::ImageAspectFlagBits::eDepth, 0, 1, 0, 1},
     };
     cmd.pipelineBarrier2({.memoryBarrierCount = 1,
@@ -265,21 +272,44 @@ void RecordDecals(vk::CommandBuffer cmd, u32 decals, u64 address, vk::Image dept
                           .imageMemoryBarrierCount = 1,
                           .pImageMemoryBarriers = &depth_barrier},
                          dl);
+    // The depth the pixel program reads is also the front faces' test.
+    const vk::RenderingAttachmentInfo depth_attachment{
+        .imageView = depth.view,
+        .imageLayout = vk::ImageLayout::eDepthStencilReadOnlyOptimal,
+        .loadOp = vk::AttachmentLoadOp::eLoad,
+        .storeOp = vk::AttachmentStoreOp::eNone,
+    };
     cmd.beginRendering({.renderArea = {{0, 0}, g_extent},
                         .layerCount = 1,
                         .colorAttachmentCount = static_cast<u32>(colors.size()),
-                        .pColorAttachments = colors.data()},
+                        .pColorAttachments = colors.data(),
+                        .pDepthAttachment = &depth_attachment},
                        dl);
     const std::array sets{Textures::Set(), g_sets[0]};
     const DecalPush push{
         .decals = address + Scene::WorldDecalsOffset,
         .light = address + Scene::LightOffset,
     };
-    cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, g_decals.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, g_decals.layout, 0, sets, {}, dl);
     cmd.pushConstants(g_decals.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
                       &push, dl);
-    cmd.draw(DecalBoxVertices, decals, 0, 0, dl);
+    // The decals in their order, each run of one kind as a draw.
+    for (u32 first = 0; first < decals;) {
+        const bool front = first < fronts.size() && fronts[first] != 0;
+        u32 end = first + 1;
+        while (end < decals && (end < fronts.size() && fronts[end] != 0) == front) {
+            end++;
+        }
+        cmd.bindPipeline(vk::PipelineBindPoint::eGraphics,
+                         front ? g_front_decals.pipeline : g_decals.pipeline, dl);
+        if (front) {
+            // The front faces' depth is nearer by more than the rasterizer's and the pixel
+            // program's differences, so a pixel whose surface is in the box passes.
+            cmd.setDepthBias(DecalDepthBias, 0.0f, DecalSlopeBias, dl);
+        }
+        cmd.draw(DecalBoxVertices, end - first, 0, first, dl);
+        first = end;
+    }
     cmd.endRendering(dl);
     depth_barrier.srcStageMask = vk::PipelineStageFlagBits2::eFragmentShader;
     depth_barrier.srcAccessMask = vk::AccessFlagBits2::eNone;
@@ -370,12 +400,29 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format, vk::Fo
                                                   .vertex = WORLD_DECAL_VERT,
                                                   .fragment = decal_fragment,
                                                   .colors = SurfaceFormats,
+                                                  .depth = depth_format,
                                                   .cull = vk::CullModeFlagBits::eFront,
                                                   .alpha_blend = true,
                                                   .keep_target_alpha = true,
                                                   .push_constant_bytes = sizeof(DecalPush),
                                                   .set_layouts = decal_sets,
                                               });
+    g_front_decals =
+        CreateGraphicsPipeline(device, {
+                                           .vertex = WORLD_DECAL_VERT,
+                                           .fragment = decal_fragment,
+                                           .colors = SurfaceFormats,
+                                           .depth = depth_format,
+                                           .cull = vk::CullModeFlagBits::eBack,
+                                           .depth_test = true,
+                                           .depth_write = false,
+                                           .depth_compare = vk::CompareOp::eGreaterOrEqual,
+                                           .depth_bias = true,
+                                           .alpha_blend = true,
+                                           .keep_target_alpha = true,
+                                           .push_constant_bytes = sizeof(DecalPush),
+                                           .set_layouts = decal_sets,
+                                       });
     const std::array light_sets{Textures::SetLayout(), Shadows::SetLayout(), g_set_layout};
     const std::span<const u32> light_fragment = Settings::Speedups()
                                                     ? std::span<const u32>{DEFERRED_SPEEDUPS_FRAG}
@@ -407,9 +454,9 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format, vk::Fo
         CreateComputePipeline(device, OCCLUSION_DEPTH_COMP, sizeof(s32), depth_level_sets);
     return std::ranges::all_of(g_surface_pipelines,
                                [](const Pipeline& pipeline) { return !!pipeline.pipeline; }) &&
-           g_decals.pipeline && g_light.pipeline && g_lines_pipeline.pipeline &&
-           g_occlusion_pipeline.pipeline && g_depth_level_pipeline.pipeline &&
-           Metaballs::Start(device, memory, depth_format);
+           g_decals.pipeline && g_front_decals.pipeline && g_light.pipeline &&
+           g_lines_pipeline.pipeline && g_occlusion_pipeline.pipeline &&
+           g_depth_level_pipeline.pipeline && Metaballs::Start(device, memory, depth_format);
 }
 
 void Choose(bool decals) {
@@ -632,7 +679,8 @@ void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8
         for (vk::RenderingAttachmentInfo& color : colors) {
             color.loadOp = vk::AttachmentLoadOp::eLoad;
         }
-        RecordDecals(cmd, header.world_decals, address, depth.image, colors);
+        RecordDecals(cmd, header.world_decals, SceneRing::SlotCommands(slot).decal_fronts, address,
+                     depth, colors);
         PassTimes::Mark(cmd, PassTimes::Pass::WorldDecals);
         depth_attachment.loadOp = vk::AttachmentLoadOp::eLoad;
         cmd.beginRendering({.renderArea = {{0, 0}, g_extent},

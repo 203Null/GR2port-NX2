@@ -2370,6 +2370,22 @@ public:
         out.translucency = Load<float>(record + WorldDecalTranslucency);
         out.color_map = color_map;
         out.normal_map = Textures::Get(normal);
+        // The box's corners in clip space, x and y from -1 to 1 and z from 0 to 1: whole inside
+        // the view's depth or not, by more than the vertex program's sums can differ from these.
+        // The far margin is small: depth nears w with distance.
+        const float* m = world_view_projection.data();
+        bool front = true;
+        for (u32 corner = 0; corner < 8; corner++) {
+            const float x = (corner & 1) != 0 ? 1.0f : -1.0f;
+            const float y = (corner & 2) != 0 ? 1.0f : -1.0f;
+            const float z = (corner & 4) != 0 ? 1.0f : 0.0f;
+            const float depth = m[2] * x + m[6] * y + m[10] * z + m[14];
+            const float w = m[3] * x + m[7] * y + m[11] * z + m[15];
+            front = front && w > 0.0f && depth > -0.99f * w && w - depth > 1e-5f * w;
+        }
+        std::vector<u8>& fronts = SceneRing::SlotCommands(SceneRing::WritingSlot()).decal_fronts;
+        fronts.resize(header.world_decals);
+        fronts.back() = front ? 1 : 0;
     }
 
     // A Branch deformer record: the renderer's kernel sways the instance's copy of the shape's

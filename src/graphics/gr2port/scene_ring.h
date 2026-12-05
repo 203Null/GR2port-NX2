@@ -59,6 +59,9 @@ struct Commands {
     std::vector<Scene::Command> casters;
     /// As the packet's at Scene::ParticleIndexedCommandsOffset.
     std::vector<Scene::Command> particles;
+    /// For each world decal, whether its box is whole between the view's near and far planes: its
+    /// front faces then cover the pixels its back faces do.
+    std::vector<u8> decal_fronts;
 };
 
 /// The commands of slot slot's frame: the draw thread writes those of WritingSlot, and the render
