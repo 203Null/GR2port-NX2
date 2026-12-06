@@ -12,6 +12,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
@@ -27,7 +28,9 @@
 #include "core/language/language.h"
 #include "core/recompiled/recompiled.h"
 #include "core/user_settings.h"
+#include "input/game_functions.h"
 #include "input/input_handler.h"
+#include "input/pad_bindings.h"
 #include "launcher/input_config.h"
 
 #include "graphics/gr2port/device.h"
@@ -37,6 +40,8 @@
 namespace Gr2Port::Launcher {
 
 namespace {
+
+namespace Game = Input::GameFunctions;
 
 using json = nlohmann::json;
 
@@ -125,6 +130,9 @@ struct Model {
     std::filesystem::path input_config;
     Deadzones deadzones{};
     Deadzones saved_deadzones{};
+    // The pad buttons of the game's functions, which the Button Bindings page changes.
+    PadBindings pad;
+    PadBindings saved_pad;
     User* player = nullptr;
     std::string online_id;
     std::string password;
@@ -176,6 +184,19 @@ json Slider(std::string_view label, int low, int high, int value, int fallback,
 // action sends nothing.
 json Button(std::string_view label, std::string_view action) {
     return {{"kind", "button"}, {"label", label}, {"action", action}};
+}
+
+// A function of the game and the pad buttons that do it, by the input config's names; the screen
+// names them as layout's prompts show them. The screen takes a pad button for it and sends that
+// name, or nothing to leave the function without a button. If together is true, it takes two
+// buttons held together, the first held while the second is pressed ("l3,r2").
+json Binding(std::string_view label, const std::vector<std::string>& inputs, bool together,
+             std::string_view layout) {
+    return {{"kind", "binding"},
+            {"label", label},
+            {"inputs", inputs},
+            {"together", together},
+            {"layout", layout}};
 }
 
 json Text(std::string_view label, std::string_view text, bool secret) {
@@ -335,6 +356,108 @@ Page ControllerPage() {
                  g_model.values.mouse.prompts = std::string(PromptChoices[picked].second);
              }
          }});
+    return page;
+}
+
+// The PlayStation button a function is on in a control type, or empty when the type uses a
+// stick, a touch pad flick or a button held with another, as in the desktop launcher's dialog.
+std::string_view GameButton(const Game::Function& function, u32 type) {
+    const auto buttons = Input::PadBindings::GameButtons();
+    if (std::ranges::find(buttons, function.output) != buttons.end()) {
+        return function.output;
+    }
+    if (function.name == "gr2_evade" && type == 0) {
+        return "r2";
+    }
+    if (function.name == "gr2_normal_style") {
+        return type == 0 ? "touchpad_center" : type >= 2 ? "r2" : "";
+    }
+    return {};
+}
+
+// The input config name of a photo function's pad binding, after its key line's
+// ("gr2_hide_ui" -> "gr2_hide_ui_pad"); empty for a function without one.
+std::string PhotoName(const Game::Function& function) {
+    std::string name = std::string(function.name) + "_pad";
+    const auto photo = Input::PadBindings::PhotoFunctions();
+    return std::ranges::find(photo, name) != photo.end() ? name : std::string{};
+}
+
+// The desktop launcher's Button Bindings dialog as a page: the game's functions that are on one
+// PlayStation button in the control type the game used last, and the photo mode's, each with the
+// pad buttons that do it. A pad button given to a function leaves the function it did.
+Page BindingsPage() {
+    Model& m = g_model;
+    Page page{"Button Bindings", {}};
+    if (m.input_config.empty()) {
+        page.rows.push_back({Note("The bindings show once the game is in its folder."), nullptr});
+        return page;
+    }
+    const u32 type = std::min(m.values.mouse.control_type, Game::TypeCount - 1);
+    const std::string& layout = m.values.mouse.prompts;
+    for (const Game::Function& function : Game::Functions()) {
+        std::vector<std::string> inputs;
+        if (const std::string photo = PhotoName(function); !photo.empty()) {
+            if (const auto bound = m.pad.photo.find(photo); bound != m.pad.photo.end()) {
+                for (const auto input : std::views::split(bound->second, ',')) {
+                    inputs.emplace_back(input.begin(), input.end());
+                }
+            }
+            page.rows.push_back(
+                {Binding(function.label, inputs, !Input::PadBindings::IsHeldAlone(photo), layout),
+                 [photo](const std::string& value) {
+                     auto& bindings = g_model.pad.photo;
+                     if (!value.empty()) {
+                         if (!Input::PadBindings::IsPhotoBinding(photo, value)) {
+                             return;
+                         }
+                         for (auto& [other, bound] : bindings) {
+                             if (other != photo && bound == value) {
+                                 bound.clear();
+                             }
+                         }
+                     }
+                     bindings[photo] = value;
+                 }});
+            continue;
+        }
+        const std::string_view button = GameButton(function, type);
+        if (button.empty()) {
+            continue;
+        }
+        if (const auto bound = m.pad.buttons.find(button);
+            bound != m.pad.buttons.end() && !bound->second.empty()) {
+            inputs.push_back(bound->second);
+        }
+        for (const std::string_view paddle : Input::PadBindings::Paddles()) {
+            if (const auto bound = m.pad.paddles.find(paddle);
+                bound != m.pad.paddles.end() && bound->second == button) {
+                inputs.emplace_back(paddle);
+            }
+        }
+        page.rows.push_back({Binding(function.label, inputs, false, layout),
+                             [button = std::string(button)](const std::string& value) {
+                                 PadBindings& pad = g_model.pad;
+                                 if (value.empty()) {
+                                     pad.buttons[button].clear();
+                                     std::erase_if(pad.paddles, [&](const auto& paddle) {
+                                         return paddle.second == button;
+                                     });
+                                     return;
+                                 }
+                                 if (!Input::PadBindings::IsPadInput(value)) {
+                                     return;
+                                 }
+                                 for (auto& [other, bound] : pad.buttons) {
+                                     if (other != button && bound == value) {
+                                         bound.clear();
+                                     }
+                                 }
+                                 pad.buttons[button] = value;
+                             }});
+    }
+    page.rows.push_back({Button("Reset Bindings", ""),
+                         [](const std::string&) { g_model.pad = DefaultPadBindings(); }});
     return page;
 }
 
@@ -507,7 +630,7 @@ Page FilesPage() {
 }
 
 std::vector<Page> Pages() {
-    return {DisplayPage(), GraphicsPage(), ControllerPage(), OnScreenPage(),
+    return {DisplayPage(), GraphicsPage(), ControllerPage(), BindingsPage(), OnScreenPage(),
             GeneralPage(), OnlinePage(),   ExtrasPage(),     FilesPage()};
 }
 
@@ -544,6 +667,8 @@ void Open() {
     m.input_config = title.empty() ? std::filesystem::path{} : Input::GetInputConfigFile(title);
     m.deadzones = m.input_config.empty() ? DefaultDeadzones() : ReadDeadzones(m.input_config);
     m.saved_deadzones = m.deadzones;
+    m.pad = m.input_config.empty() ? DefaultPadBindings() : ReadPadBindings(m.input_config);
+    m.saved_pad = m.pad;
     UserManager& users = UserManagement;
     m.player = users.GetUserByPlayerIndex(1);
     if (m.player == nullptr && !users.GetUsers().user.empty()) {
@@ -574,6 +699,7 @@ void SetDefaults() {
     }
     EmulatorSettings.SetGyroDeadzone(InputSettings{}.gyro_deadzone.value, false);
     m.deadzones = DefaultDeadzones();
+    m.pad = DefaultPadBindings();
 }
 
 bool Save() {
@@ -583,6 +709,16 @@ bool Save() {
     if (!m.input_config.empty() && m.deadzones != m.saved_deadzones) {
         if (SaveConfigLines(m.input_config, DeadzoneLines(m.deadzones))) {
             m.saved_deadzones = m.deadzones;
+        } else {
+            saved = false;
+        }
+    }
+    const bool pad_changed = m.pad.buttons != m.saved_pad.buttons ||
+                             m.pad.paddles != m.saved_pad.paddles ||
+                             m.pad.photo != m.saved_pad.photo;
+    if (!m.input_config.empty() && pad_changed) {
+        if (SavePadBindings(m.input_config, m.pad)) {
+            m.saved_pad = m.pad;
         } else {
             saved = false;
         }

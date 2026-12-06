@@ -924,6 +924,28 @@ public class LauncherActivity extends Activity {
             });
             return frame;
         }
+        case "binding": {
+            LinearLayout frame = rowFrame(LinearLayout.VERTICAL, null);
+            frame.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+            frame.addView(text(label, 16, TEXT));
+            TextView value = text(PadCapture.text(row), 14, TEXT_DIM);
+            value.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            frame.addView(value);
+            final boolean together = row.optBoolean("together");
+            frame.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    new PadCapture(LauncherActivity.this, label, together,
+                        new PadCapture.Done() {
+                            @Override
+                            public void onDone(String inputs) {
+                                change(index, inputs, true);
+                            }
+                        }).show();
+                }
+            });
+            return frame;
+        }
         case "slider": {
             final SeekBar bar = new SeekBar(this);
             LinearLayout frame = rowFrame(LinearLayout.VERTICAL, bar);
