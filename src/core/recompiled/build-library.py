@@ -164,6 +164,31 @@ def ndk_llvm(ndk):
     return found[0].parents[1]
 
 
+# What the kernel names (the Features of /proc/cpuinfo) the instructions each level of the
+# architecture gives a compiler over the level before.
+ARM_LEVELS = (('armv8.1-a', {'atomics', 'asimdrdm'}), ('armv8.2-a', set()), ('armv8.3-a', {'jscvt', 'fcma', 'lrcpc'}),
+              ('armv8.4-a', {'ilrcpc', 'flagm', 'asimddp'}), ('armv8.5-a', {'flagm2', 'frint'}))
+
+
+def device_march(cpuinfo):
+    """The -march of a build on an Android device for itself: the newest level of the architecture,
+    to armv8.5-a, that all of the device's cores run, by cpuinfo, the text of its /proc/cpuinfo,
+    whose Features are what the cores share. A device of an older level whose cores have the RCpc
+    loads takes them too (a Snapdragon 865 is armv8.2-a with them): the code of a newer level
+    stops there at its first instruction that the cores do not know."""
+    features = set()
+    for line in cpuinfo.splitlines():
+        if line.startswith('Features'):
+            features = set(line.split(':', 1)[1].split())
+            break
+    march, covered = 'armv8-a', set()
+    for level, needs in ARM_LEVELS:
+        if not needs <= features:
+            break
+        march, covered = level, covered | needs
+    return march + ('+rcpc' if 'lrcpc' in features - covered else '')
+
+
 def target_flags(target, toolchain, sysroot, headers):
     """The compile flags and the shared library link's leading and trailing flags for target;
     headers: Zydis's include directories (the runtime's headers include it)."""
@@ -182,11 +207,13 @@ def target_flags(target, toolchain, sysroot, headers):
         # what the cores of the Retroid Pocket 6 share (LSE atomics, RCpc loads), without the SVE
         # its kernel does not offer.
         triple = ['--target=aarch64-linux-android30']
+        march = 'armv8.5-a'
         if sysroot:
             # On the device: the app's clang runs through a link named clang, and finds its headers
-            # and lld from where the link is.
+            # and lld from where the link is. The device builds for its own cores.
             triple += [f'--sysroot={sysroot}', '-no-canonical-prefixes']
-        return triple + ['-march=armv8.5-a', '-fPIC', '-D_GNU_SOURCE'] + include, triple + ['-shared'], ['-lm']
+            march = device_march(pathlib.Path('/proc/cpuinfo').read_text())
+        return triple + [f'-march={march}', '-fPIC', '-D_GNU_SOURCE'] + include, triple + ['-shared'], ['-lm']
     # Another architecture's Linux: its triple, and lld, which links any of them.
     cross = target != host_target()
     triple = ([f'--target={target.split("-")[0]}-linux-gnu'] if cross else []) + \
