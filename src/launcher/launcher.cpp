@@ -625,6 +625,7 @@ bool Run() {
             SetForegroundWindow(window);
             PadNavigation::Start();
             ShowDriverNotice(window);
+            ShowIntelDriverNotice(window);
             ShowFolderNotice(window);
             // The updater's answer comes on a thread of its own; the window looks for it.
             state.found = Updater::Check();

@@ -380,6 +380,8 @@
     "Panther Mode Camera Sensitivity": "Kameraets følsomhet (Panther Mode)",
     "Your Intel GPU stopped responding. Would you like to disable Windows GPU preemption? It fixes this crashing. Windows asks for an administrator's permission and then restarts at once: progress since your last save is lost.": "Intel-GPU-en din sluttet å svare. Vil du slå av GPU-preemption i Windows? Det løser disse krasjene. Windows ber om tillatelse fra en administrator og starter deretter på nytt med en gang: fremdrift siden du lagret sist, går tapt.",
     "Yes & restart": "Ja og start på nytt",
-    "No": "Nei"
+    "No": "Nei",
+    "Downgrade your graphics driver": "Nedgrader grafikkdriveren",
+    "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Intel Iris Xe-grafikkdriveren din er versjon {0}. Drivere som er nyere enn {1}, kan vise svart skjerm i Gravity Rush 2. Gå tilbake til versjon {1}, den siste stabile driveren, for å unngå det."
   }
 }

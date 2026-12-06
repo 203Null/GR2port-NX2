@@ -380,6 +380,8 @@
     "Panther Mode Camera Sensitivity": "Ευαισθησία κάμερας (Panther Mode)",
     "Your Intel GPU stopped responding. Would you like to disable Windows GPU preemption? It fixes this crashing. Windows asks for an administrator's permission and then restarts at once: progress since your last save is lost.": "Η GPU της Intel σταμάτησε να αποκρίνεται. Θέλετε να απενεργοποιήσετε την προεκχώρηση GPU (GPU preemption) των Windows; Διορθώνει αυτά τα σφάλματα. Τα Windows ζητούν άδεια διαχειριστή και επανεκκινούνται αμέσως: η πρόοδος από την τελευταία αποθήκευση χάνεται.",
     "Yes & restart": "Ναι και επανεκκίνηση",
-    "No": "Όχι"
+    "No": "Όχι",
+    "Downgrade your graphics driver": "Υποβαθμίστε το πρόγραμμα οδήγησης γραφικών",
+    "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Το πρόγραμμα οδήγησης γραφικών Intel Iris Xe είναι στην έκδοση {0}. Τα προγράμματα οδήγησης που είναι νεότερα από την {1} μπορεί να δείχνουν μαύρη οθόνη στο Gravity Rush 2. Επιστρέψτε στην έκδοση {1}, το τελευταίο σταθερό πρόγραμμα οδήγησης, για να το αποφύγετε."
   }
 }

@@ -34,23 +34,29 @@ u32 NvidiaVersion(LARGE_INTEGER version) {
     return HIWORD(version.LowPart) % 10 * 10000 + LOWORD(version.LowPart);
 }
 
-// The driver version of the first NVIDIA RTX GPU; none for a PC without one, or when Windows
-// does not tell the version.
-std::optional<u32> RtxDriverVersion() {
+constexpr UINT IntelVendor = 0x8086;
+
+// Intel's driver 31.0.101.5592, the last one that shows Gravity Rush 2 on an Iris Xe GPU without a
+// black screen, as Windows numbers a driver: four 16-bit numbers, the first highest.
+constexpr u64 IntelStableDriver = (u64{31} << 48) | (u64{101} << 16) | 5592;
+
+// The driver version of the first GPU of vendor whose name holds name; none for a PC without one,
+// or when Windows does not tell the version.
+std::optional<LARGE_INTEGER> DriverVersion(UINT vendor, std::wstring_view name) {
     IDXGIFactory1* factory = nullptr;
     if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&factory)))) {
         return std::nullopt;
     }
-    std::optional<u32> found;
+    std::optional<LARGE_INTEGER> found;
     IDXGIAdapter1* adapter = nullptr;
     for (UINT i = 0; !found && SUCCEEDED(factory->EnumAdapters1(i, &adapter)); i++) {
         DXGI_ADAPTER_DESC1 desc{};
         LARGE_INTEGER version{};
-        if (SUCCEEDED(adapter->GetDesc1(&desc)) && desc.VendorId == NvidiaVendor &&
+        if (SUCCEEDED(adapter->GetDesc1(&desc)) && desc.VendorId == vendor &&
             (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) == 0 &&
-            std::wstring_view{desc.Description}.find(L"RTX") != std::wstring_view::npos &&
+            std::wstring_view{desc.Description}.find(name) != std::wstring_view::npos &&
             SUCCEEDED(adapter->CheckInterfaceSupport(__uuidof(IDXGIDevice), &version))) {
-            found = NvidiaVersion(version);
+            found = version;
         }
         adapter->Release();
     }
@@ -65,17 +71,24 @@ std::wstring Shown(u32 version) {
            std::to_wstring(hundredths);
 }
 
+// A version as Windows writes a driver's: 31.0.101.5592.
+std::wstring Dotted(u64 version) {
+    return std::to_wstring(version >> 48) + L"." + std::to_wstring(version >> 32 & 0xffff) + L"." +
+           std::to_wstring(version >> 16 & 0xffff) + L"." + std::to_wstring(version & 0xffff);
+}
+
 } // namespace
 
 void ShowDriverNotice(HWND owner) {
     if (!EmulatorSettings.IsNvidiaDriverNotice()) {
         return;
     }
-    const std::optional<u32> version = RtxDriverVersion();
-    if (!version || *version >= OldestDriver) {
+    const std::optional<LARGE_INTEGER> driver = DriverVersion(NvidiaVendor, L"RTX");
+    const u32 version = driver ? NvidiaVersion(*driver) : OldestDriver;
+    if (version >= OldestDriver) {
         return;
     }
-    const std::array<std::wstring, 2> versions{Shown(*version), Shown(OldestDriver)};
+    const std::array<std::wstring, 2> versions{Shown(version), Shown(OldestDriver)};
     const std::wstring heading = Language::Text(L"Update your graphics driver");
     const std::wstring text = Language::Text(
         L"Your NVIDIA graphics driver is version {0}. Update it to version {1} or newer to use "
@@ -97,6 +110,46 @@ void ShowDriverNotice(HWND owner) {
     BOOL ticked = FALSE;
     if (SUCCEEDED(TaskDialogIndirect(&config, nullptr, nullptr, &ticked)) && ticked) {
         EmulatorSettings.SetNvidiaDriverNotice(false);
+        EmulatorSettings.Save();
+    }
+}
+
+void ShowIntelDriverNotice(HWND owner) {
+    if (!EmulatorSettings.IsIntelDriverNotice()) {
+        return;
+    }
+    const std::optional<LARGE_INTEGER> driver = DriverVersion(IntelVendor, L"Iris(R) Xe");
+    const u64 version = driver ? static_cast<u64>(driver->QuadPart) : 0;
+    if (version <= IntelStableDriver) {
+        return;
+    }
+    const std::array<std::wstring, 2> versions{Dotted(version), Dotted(IntelStableDriver)};
+    const std::wstring heading = Language::Text(L"Downgrade your graphics driver");
+    const std::wstring text = Language::Text(
+        L"Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a "
+        L"black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to "
+        L"avoid it.",
+        versions);
+    const std::wstring ok = Language::Text(L"OK");
+    const std::wstring never = Language::Text(L"Don't show again");
+    constexpr int DontShow = 100;
+    const std::array<TASKDIALOG_BUTTON, 2> buttons{{{IDOK, ok.c_str()}, {DontShow, never.c_str()}}};
+
+    TASKDIALOGCONFIG config{};
+    config.cbSize = sizeof(config);
+    config.hwndParent = owner;
+    // Escape and a pad's back button close it as OK does.
+    config.dwFlags = TDF_POSITION_RELATIVE_TO_WINDOW | TDF_ALLOW_DIALOG_CANCELLATION;
+    config.pszWindowTitle = Title;
+    config.pszMainIcon = TD_WARNING_ICON;
+    config.pszMainInstruction = heading.c_str();
+    config.pszContent = text.c_str();
+    config.cButtons = static_cast<UINT>(buttons.size());
+    config.pButtons = buttons.data();
+    config.nDefaultButton = IDOK;
+    int chosen = IDOK;
+    if (SUCCEEDED(TaskDialogIndirect(&config, &chosen, nullptr, nullptr)) && chosen == DontShow) {
+        EmulatorSettings.SetIntelDriverNotice(false);
         EmulatorSettings.Save();
     }
 }

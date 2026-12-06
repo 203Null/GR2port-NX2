@@ -454,6 +454,8 @@
     "Highest frame rate the game runs at. 30 FPS matches the PS4. Higher caps are smoother and work the graphics card and processor harder.": "Hoogste framerate waarop het spel draait. 30 FPS komt overeen met de PS4. Hogere limieten zijn vloeiender en belasten de grafische kaart en processor zwaarder.",
     "Pins the GPU clock to the maximum for Adreno GPUs.": "Houdt de GPU-klok op het maximum bij Adreno-GPU's.",
     "Your Intel GPU stopped responding. Would you like to disable Windows GPU preemption? It fixes this crashing. Windows asks for an administrator's permission and then restarts at once: progress since your last save is lost.": "Je Intel-GPU reageert niet meer. Wil je GPU-preëmptie van Windows uitschakelen? Dat verhelpt deze crashes. Windows vraagt toestemming van een beheerder en start daarna meteen opnieuw op: voortgang sinds je laatste opslag gaat verloren.",
-    "Yes & restart": "Ja en opnieuw opstarten"
+    "Yes & restart": "Ja en opnieuw opstarten",
+    "Downgrade your graphics driver": "Zet je grafische stuurprogramma terug naar een oudere versie",
+    "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Je grafische Intel Iris Xe-stuurprogramma is versie {0}. Stuurprogramma's nieuwer dan {1} kunnen in Gravity Rush 2 een zwart scherm geven. Ga terug naar versie {1}, het laatste stabiele stuurprogramma, om dat te voorkomen."
   }
 }
