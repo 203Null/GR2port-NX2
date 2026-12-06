@@ -22,6 +22,7 @@
 
 #include "common/logging/log.h"
 #include "common/path_util.h"
+#include "common/scm_rev.h"
 #include "core/emulator_settings.h"
 #include "core/game_check/game_check.h"
 #include "core/game_check/game_patches.h"
@@ -787,6 +788,12 @@ Java_io_github_junminlee2004_gr2port_LauncherActivity_nativeChange(JNIEnv* env, 
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_io_github_junminlee2004_gr2port_LauncherActivity_nativeDefaults(JNIEnv* env, jclass) {
     return Answer(env, [] { SetDefaults(); });
+}
+
+// This build's commit, by which the updater tells whether a release is ahead of it.
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_io_github_junminlee2004_gr2port_LauncherActivity_nativeBuild(JNIEnv* env, jclass) {
+    return Bytes(env, Common::g_scm_rev);
 }
 
 extern "C" JNIEXPORT jboolean JNICALL

@@ -20,13 +20,20 @@ import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.storage.StorageManager;
 import android.os.storage.StorageVolume;
 import android.provider.DocumentsContract;
 import android.provider.Settings;
 import android.text.Editable;
+import android.text.Html;
 import android.text.InputType;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
 import android.text.TextWatcher;
+import android.text.style.BulletSpan;
+import android.text.style.StyleSpan;
 import android.text.util.Linkify;
 import android.util.Log;
 import android.util.TypedValue;
@@ -43,6 +50,7 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.Switch;
@@ -67,6 +75,7 @@ public class LauncherActivity extends Activity {
     private static native byte[] nativeChange(int page, int row, byte[] value);
     private static native byte[] nativeDefaults();
     private static native boolean nativeSave();
+    private static native byte[] nativeBuild();
 
     // White on black.
     private static final int BACKGROUND = Color.BLACK;
@@ -105,6 +114,11 @@ public class LauncherActivity extends Activity {
     // The row a picked folder goes to, while the folder picker or All files access is open.
     private int folderRow = -1;
     private boolean askedAccess;
+    // The release the updater found, until the launcher has offered it, and whether its
+    // download waits for the launcher to be on the screen again.
+    private Updater.Release update;
+    private boolean updateDownloaded;
+    private boolean resumed;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -122,6 +136,9 @@ public class LauncherActivity extends Activity {
         home = buildHome();
         setContentView(home);
         hideSystemBars();
+        if (loaded) {
+            checkForUpdate();
+        }
     }
 
     @Override
@@ -135,6 +152,7 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        resumed = false;
         save();
     }
 
@@ -161,6 +179,146 @@ public class LauncherActivity extends Activity {
                     + "own folder.", Toast.LENGTH_LONG).show();
             }
         }
+        resumed = true;
+        askUpdate();
+        if (updateDownloaded) {
+            updateDownloaded = false;
+            Updater.install(this);
+        }
+    }
+
+    // The updater's answer comes on a thread of its own.
+    private void checkForUpdate() {
+        final String build = new String(nativeBuild(), StandardCharsets.UTF_8);
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final Updater.Release release = Updater.check(LauncherActivity.this, build);
+                if (release == null) {
+                    return;
+                }
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        update = release;
+                        askUpdate();
+                    }
+                });
+            }
+        }, "GR2port:Updater").start();
+    }
+
+    // Shows the name and notes of the release the updater found, as the desktop launcher does,
+    // and installs the release when the player wants it. The offer waits for the launcher's
+    // first screen, as the desktop launcher's waits for its dialogs to close.
+    private void askUpdate() {
+        if (update == null || !resumed || settings != null) {
+            return;
+        }
+        final Updater.Release release = update;
+        update = null;
+        SpannableStringBuilder message = new SpannableStringBuilder(release.name);
+        message.setSpan(new StyleSpan(Typeface.BOLD), 0, message.length(),
+            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        // The notes end in the empty lines of their last paragraph.
+        Spanned notes = Html.fromHtml(release.notes, Html.FROM_HTML_MODE_COMPACT);
+        int end = notes.length();
+        while (end > 0 && Character.isWhitespace(notes.charAt(end - 1))) {
+            end--;
+        }
+        message.append("\n\n").append(notes, 0, end).append("\n\nDo you want to update now?");
+        // Html draws the point of a list's line a few pixels wide and against its text.
+        for (BulletSpan point : message.getSpans(0, message.length(), BulletSpan.class)) {
+            message.setSpan(new BulletSpan(dp(8), TEXT, dp(2)), message.getSpanStart(point),
+                message.getSpanEnd(point), message.getSpanFlags(point));
+            message.removeSpan(point);
+        }
+        show(new AlertDialog.Builder(this)
+            .setTitle("Update Available")
+            .setMessage(message)
+            .setPositiveButton("Update", new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface dialog, int which) {
+                    installUpdate(release);
+                }
+            })
+            .setNegativeButton("Not Now", null)
+            .create());
+    }
+
+    // Downloads a release behind a progress window and opens it in Android's installer.
+    private void installUpdate(final Updater.Release release) {
+        final Updater.Download download = new Updater.Download();
+        final ProgressBar bar =
+            new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setIndeterminate(true);
+        bar.setProgressTintList(ColorStateList.valueOf(Color.WHITE));
+        bar.setProgressBackgroundTintList(ColorStateList.valueOf(0x4DFFFFFF));
+        bar.setIndeterminateTintList(ColorStateList.valueOf(Color.WHITE));
+        FrameLayout holder = new FrameLayout(this);
+        holder.setPadding(dp(24), dp(8), dp(24), 0);
+        holder.addView(bar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT));
+        final AlertDialog progress = new AlertDialog.Builder(this)
+            .setTitle("Update Available")
+            .setMessage("Downloading the update...")
+            .setView(holder)
+            .setNegativeButton("Cancel", new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface dialog, int which) {
+                    download.stopped = true;
+                }
+            })
+            .setCancelable(false)
+            .create();
+        show(progress);
+        // The bar follows the download while its window shows. It counts in KB, which fit its
+        // numbers.
+        final Handler handler = new Handler(Looper.getMainLooper());
+        handler.post(new Runnable() {
+            @Override
+            public void run() {
+                if (!progress.isShowing()) {
+                    return;
+                }
+                final long size = download.size;
+                bar.setIndeterminate(size <= 0);
+                if (size > 0) {
+                    bar.setMax((int) (size / 1024));
+                    bar.setProgress((int) (download.received / 1024));
+                }
+                handler.postDelayed(this, 100);
+            }
+        });
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                final boolean whole = Updater.download(LauncherActivity.this, release, download);
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        progress.dismiss();
+                        if (!whole) {
+                            if (!download.stopped) {
+                                updateFailed();
+                            }
+                        } else if (resumed) {
+                            Updater.install(LauncherActivity.this);
+                        } else {
+                            updateDownloaded = true;
+                        }
+                    }
+                });
+            }
+        }, "GR2port:Updater").start();
+    }
+
+    private void updateFailed() {
+        show(new AlertDialog.Builder(this)
+            .setTitle("Update Available")
+            .setMessage("The update could not be installed.")
+            .setPositiveButton("OK", null)
+            .create());
     }
 
     // Choose Folder: the game reads its folder by path, which outside the app's own folder takes
@@ -501,6 +659,7 @@ public class LauncherActivity extends Activity {
         settings = null;
         setContentView(home);
         homeSettings.requestFocus();
+        askUpdate();
     }
 
     private void save() {

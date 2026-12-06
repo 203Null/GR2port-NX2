@@ -20,6 +20,8 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- All files access, which the player turns on for a game folder outside the app's own. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <!-- The launcher's updater opens a release's APK in Android's installer. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application android:label="Gravity Rush 2&#8482;"
         android:icon="@mipmap/ic_launcher"
@@ -49,6 +51,12 @@
             android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
             android:preferMinimalPostProcessing="true"
             android:exported="true" />
+
+        <!-- Android's installer reads the APK the launcher's updater downloaded through it. -->
+        <provider android:name=".UpdateProvider"
+            android:authorities="io.github.junminlee2004.gr2port.update"
+            android:grantUriPermissions="true"
+            android:exported="false" />
     </application>
 
 </manifest>
