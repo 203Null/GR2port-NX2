@@ -4416,14 +4416,17 @@ static void plan_patches(void) {
         }
     /* The bytes the patches change in functions. */
     Write *writes = NULL;
-    size_t write_count = 0;
+    size_t write_count = 0, write_capacity = 0;
     for (uint32_t p = 0; p < patch_count; ++p)
         for (size_t i = 0; i < patches[p].count; ++i) {
             const PatchLine *l = &patches[p].lines[i];
             for (uint32_t k = 0; k < l->size; ++k) {
                 const uint64_t off = l->off + k;
                 if (function_at(off) < 0 || ((const uint8_t *)(uintptr_t)base)[off] == l->bytes[k]) continue;
-                writes = realloc(writes, (write_count + 1) * sizeof(*writes));
+                /* Doubled: a C library that moves a large block as it grows (Android's) copied
+                 * these megabytes at every page of them. */
+                if (write_count == write_capacity)
+                    writes = realloc(writes, (write_capacity = write_capacity ? write_capacity * 2 : 4096) * sizeof(*writes));
                 writes[write_count++] = (Write){off, p, l->bytes[k]};
             }
         }
