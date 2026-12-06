@@ -8,6 +8,7 @@
 #include <cstring>
 #include <mutex>
 #include <numbers>
+#include <string>
 #include <unordered_set>
 #include <utility>
 
@@ -427,6 +428,43 @@ bool GameController::SetVibration(u8 smallMotor, u8 largeMotor) {
     return true;
 }
 
+// A Retroid Pocket's built-in controls in their Nintendo layout.
+constexpr Uint16 RetroidVendor = 0x2022;
+constexpr Uint16 RetroidNintendoLayout = 0x3001;
+
+bool SendsNintendoPrints(SDL_JoystickID id) {
+    return SDL_GetGamepadVendorForID(id) == RetroidVendor &&
+           SDL_GetGamepadProductForID(id) == RetroidNintendoLayout;
+}
+
+// SDL takes the A an Android pad sends for its bottom face button, B for its right one, X for its
+// left one and Y for its top one. A pad that sends its Nintendo prints has each at the other button
+// of its pair: its mapping with the pairs exchanged gives every button its place. A mapping
+// exchanged before stays as it is.
+static void PlaceFaceButtons(SDL_JoystickID id) {
+    char* const current = SDL_GetGamepadMappingForID(id);
+    if (current == nullptr) {
+        return;
+    }
+    std::string mapping{current};
+    SDL_free(current);
+    bool exchanged = false;
+    for (const auto& [first, second] :
+         {std::pair{",a:b0,", ",b:b1,"}, std::pair{",x:b2,", ",y:b3,"}}) {
+        const size_t one = mapping.find(first);
+        const size_t other = mapping.find(second);
+        if (one != std::string::npos && other != std::string::npos) {
+            // The digit of each field.
+            std::swap(mapping[one + 4], mapping[other + 4]);
+            exchanged = true;
+        }
+    }
+    if (exchanged && SDL_SetGamepadMapping(id, mapping.c_str())) {
+        LOG_INFO(Input, "Pad {:04x}:{:04x} sends its Nintendo prints: face buttons mapped by place",
+                 SDL_GetGamepadVendorForID(id), SDL_GetGamepadProductForID(id));
+    }
+}
+
 static bool is_first_check = true;
 
 void GameControllers::TryOpenSDLControllers() {
@@ -476,6 +514,9 @@ void GameControllers::TryOpenSDLControllers() {
         if (assigned_ids.contains(id))
             continue;
 
+        if (SendsNintendoPrints(id)) {
+            PlaceFaceButtons(id);
+        }
         SDL_Gamepad* pad = SDL_OpenGamepad(id);
         if (!pad) {
             continue;

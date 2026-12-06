@@ -225,17 +225,26 @@ final class PadCapture extends Dialog {
         }
     }
 
-    // The input config's name of the pad button a key event is of, or null for another key.
+    // Whether a pad printed as Nintendo's, A on the right and B at the bottom, sends each face
+    // button's print: the built-in controls of a Retroid Pocket in their Nintendo layout. The game
+    // takes its face buttons by their places, and so does this window.
+    private static boolean sendsNintendoPrints(InputDevice device) {
+        return device != null && device.getVendorId() == 0x2022 && device.getProductId() == 0x3001;
+    }
+
+    // The input config's name of the pad button a key event is of, or null for another key. A is
+    // the bottom face button, B the right one, X the left one and Y the top one.
     private static String name(KeyEvent event) {
+        boolean prints = sendsNintendoPrints(event.getDevice());
         switch (event.getKeyCode()) {
         case KeyEvent.KEYCODE_BUTTON_A:
-            return "cross";
+            return prints ? "circle" : "cross";
         case KeyEvent.KEYCODE_BUTTON_B:
-            return "circle";
+            return prints ? "cross" : "circle";
         case KeyEvent.KEYCODE_BUTTON_X:
-            return "square";
+            return prints ? "triangle" : "square";
         case KeyEvent.KEYCODE_BUTTON_Y:
-            return "triangle";
+            return prints ? "square" : "triangle";
         case KeyEvent.KEYCODE_BUTTON_L1:
             return "l1";
         case KeyEvent.KEYCODE_BUTTON_R1:
@@ -312,8 +321,9 @@ final class PadCapture extends Dialog {
     }
 
     // The names of the layout the Button Prompts setting holds. Automatic is the layout of the
-    // first pad connected: Xbox for a pad that names itself one, as the built-in controls of a
-    // Retroid Pocket do in their Xbox layout. PlayStation's for any other.
+    // first pad connected: Nintendo's for the built-in controls of a Retroid Pocket in their
+    // Nintendo layout, Xbox for a pad that names itself one, as they do in their Xbox layout.
+    // PlayStation's for any other.
     private static String[] names(String setting) {
         String layout = setting;
         if ("auto".equals(setting)) {
@@ -323,7 +333,9 @@ final class PadCapture extends Dialog {
                 if (device != null && !device.isVirtual()
                         && (device.getSources() & InputDevice.SOURCE_GAMEPAD)
                             == InputDevice.SOURCE_GAMEPAD) {
-                    if (device.getName().contains("Xbox")) {
+                    if (sendsNintendoPrints(device)) {
+                        layout = "switch";
+                    } else if (device.getName().contains("Xbox")) {
                         layout = "xbox";
                     }
                     break;

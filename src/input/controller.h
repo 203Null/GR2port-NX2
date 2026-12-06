@@ -183,4 +183,9 @@ public:
     void ResetLightbarColors();
 };
 
+/// Whether a pad printed as Nintendo's, A on the right and B at the bottom, sends each face
+/// button's print, where SDL takes A for the bottom button: the built-in controls of a Retroid
+/// Pocket in their Nintendo layout. The game gives its face buttons their places again.
+bool SendsNintendoPrints(SDL_JoystickID id);
+
 } // namespace Input
