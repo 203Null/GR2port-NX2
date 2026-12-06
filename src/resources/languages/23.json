@@ -377,6 +377,9 @@
     "Motion Sensitivity": "Citlivost pohybového ovládání",
     "Camera Sensitivity": "Citlivost kamery",
     "Special Attack Camera Sensitivity": "Citlivost kamery (speciální útok)",
-    "Panther Mode Camera Sensitivity": "Citlivost kamery (Panther Mode)"
+    "Panther Mode Camera Sensitivity": "Citlivost kamery (Panther Mode)",
+    "Your Intel GPU stopped responding. Would you like to disable Windows GPU preemption? It fixes this crashing. Windows asks for an administrator's permission and then restarts at once: progress since your last save is lost.": "Váš grafický procesor Intel přestal reagovat. Chcete vypnout preempci GPU ve Windows? Opraví to tyto pády. Windows požádá o svolení správce a pak se hned restartuje: postup od vašeho posledního uložení bude ztracen.",
+    "Yes & restart": "Ano a restartovat",
+    "No": "Ne"
   }
 }

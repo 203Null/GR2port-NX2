@@ -377,6 +377,9 @@
     "Motion Sensitivity": "Ευαισθησία ελέγχου κίνησης",
     "Camera Sensitivity": "Ευαισθησία κάμερας",
     "Special Attack Camera Sensitivity": "Ευαισθησία κάμερας (ειδική επίθεση)",
-    "Panther Mode Camera Sensitivity": "Ευαισθησία κάμερας (Panther Mode)"
+    "Panther Mode Camera Sensitivity": "Ευαισθησία κάμερας (Panther Mode)",
+    "Your Intel GPU stopped responding. Would you like to disable Windows GPU preemption? It fixes this crashing. Windows asks for an administrator's permission and then restarts at once: progress since your last save is lost.": "Η GPU της Intel σταμάτησε να αποκρίνεται. Θέλετε να απενεργοποιήσετε την προεκχώρηση GPU (GPU preemption) των Windows; Διορθώνει αυτά τα σφάλματα. Τα Windows ζητούν άδεια διαχειριστή και επανεκκινούνται αμέσως: η πρόοδος από την τελευταία αποθήκευση χάνεται.",
+    "Yes & restart": "Ναι και επανεκκίνηση",
+    "No": "Όχι"
   }
 }

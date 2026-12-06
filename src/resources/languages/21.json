@@ -377,6 +377,9 @@
     "Motion Sensitivity": "‫حساسية التحكم بالحركة‬",
     "Camera Sensitivity": "‫حساسية الكاميرا‬",
     "Special Attack Camera Sensitivity": "‫حساسية الكاميرا (هجوم خاص)‬",
-    "Panther Mode Camera Sensitivity": "‫حساسية الكاميرا (Panther Mode)‬"
+    "Panther Mode Camera Sensitivity": "‫حساسية الكاميرا (Panther Mode)‬",
+    "Your Intel GPU stopped responding. Would you like to disable Windows GPU preemption? It fixes this crashing. Windows asks for an administrator's permission and then restarts at once: progress since your last save is lost.": "‫توقفت وحدة معالجة الرسومات Intel لديك عن الاستجابة. هل تريد تعطيل استباق وحدة معالجة الرسومات (GPU preemption) في Windows؟ هذا يصلح هذه الأعطال. يطلب Windows إذن المسؤول ثم يعيد التشغيل فورًا: يُفقد التقدّم منذ آخر حفظ.‬",
+    "Yes & restart": "‫نعم وإعادة التشغيل‬",
+    "No": "‫لا‬"
   }
 }

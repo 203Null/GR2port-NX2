@@ -377,6 +377,9 @@
     "Motion Sensitivity": "Sensibilitatea comenzilor de mișcare",
     "Camera Sensitivity": "Sensibilitatea camerei",
     "Special Attack Camera Sensitivity": "Sensibilitatea camerei (atac special)",
-    "Panther Mode Camera Sensitivity": "Sensibilitatea camerei (Panther Mode)"
+    "Panther Mode Camera Sensitivity": "Sensibilitatea camerei (Panther Mode)",
+    "Your Intel GPU stopped responding. Would you like to disable Windows GPU preemption? It fixes this crashing. Windows asks for an administrator's permission and then restarts at once: progress since your last save is lost.": "Placa grafică Intel a încetat să răspundă. Vrei să dezactivezi preempțiunea GPU din Windows? Rezolvă aceste blocări. Windows cere permisiunea unui administrator și apoi repornește imediat: progresul de la ultima salvare se pierde.",
+    "Yes & restart": "Da și repornește",
+    "No": "Nu"
   }
 }

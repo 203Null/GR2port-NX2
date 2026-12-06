@@ -377,6 +377,9 @@
     "Motion Sensitivity": "Rörelsestyrningens känslighet",
     "Camera Sensitivity": "Kamerans känslighet",
     "Special Attack Camera Sensitivity": "Kamerans känslighet (specialattack)",
-    "Panther Mode Camera Sensitivity": "Kamerans känslighet (Panther Mode)"
+    "Panther Mode Camera Sensitivity": "Kamerans känslighet (Panther Mode)",
+    "Your Intel GPU stopped responding. Would you like to disable Windows GPU preemption? It fixes this crashing. Windows asks for an administrator's permission and then restarts at once: progress since your last save is lost.": "Din Intel-GPU slutade svara. Vill du inaktivera GPU-preemption i Windows? Det åtgärdar de här krascherna. Windows ber om en administratörs tillstånd och startar sedan om direkt: framsteg sedan ditt senaste sparande går förlorade.",
+    "Yes & restart": "Ja och starta om",
+    "No": "Nej"
   }
 }

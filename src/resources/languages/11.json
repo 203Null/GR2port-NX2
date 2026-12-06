@@ -452,6 +452,8 @@
     "Size of the window, or the screen's resolution in exclusive fullscreen. Your monitor's own resolution gives the sharpest picture.": "窗口的大小，或独占全屏时的屏幕分辨率。使用显示器原生分辨率最清晰。",
     "Waits for the monitor's refresh to show each frame, which stops tearing. Triple Buffered queues one more frame: steadier, with a little more delay.": "配合显示器刷新显示每帧，避免画面撕裂。“三重缓冲”会多排队一帧，更稳定但延迟稍高。",
     "Highest frame rate the game runs at. 30 FPS matches the PS4. Higher caps are smoother and work the graphics card and processor harder.": "游戏运行的最高帧率。30 FPS 与 PS4 相同。上限越高越流畅，显卡与处理器的负担也越重。",
-    "Pins the GPU clock to the maximum for Adreno GPUs.": "在 Adreno GPU 上将 GPU 频率固定在最高。"
+    "Pins the GPU clock to the maximum for Adreno GPUs.": "在 Adreno GPU 上将 GPU 频率固定在最高。",
+    "Your Intel GPU stopped responding. Would you like to disable Windows GPU preemption? It fixes this crashing. Windows asks for an administrator's permission and then restarts at once: progress since your last save is lost.": "Intel GPU 已停止响应。要禁用 Windows GPU 抢占吗？这可以修复此崩溃问题。Windows 会请求管理员权限，然后立即重启：上次存档之后的进度将会丢失。",
+    "Yes & restart": "是，重启"
   }
 }

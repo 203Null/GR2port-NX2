@@ -65,6 +65,8 @@ target_sources(gr2port PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/intel_barriers.h
     ${CMAKE_CURRENT_LIST_DIR}/intel_indirect.cpp
     ${CMAKE_CURRENT_LIST_DIR}/intel_indirect.h
+    ${CMAKE_CURRENT_LIST_DIR}/intel_preemption.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/intel_preemption.h
     ${CMAKE_CURRENT_LIST_DIR}/look.cpp
     ${CMAKE_CURRENT_LIST_DIR}/look.h
     ${CMAKE_CURRENT_LIST_DIR}/loading_tip.cpp

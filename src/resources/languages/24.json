@@ -377,6 +377,9 @@
     "Motion Sensitivity": "Mozgásvezérlés érzékenysége",
     "Camera Sensitivity": "Kamera érzékenysége",
     "Special Attack Camera Sensitivity": "Kamera érzékenysége (különleges támadás)",
-    "Panther Mode Camera Sensitivity": "Kamera érzékenysége (Panther Mode)"
+    "Panther Mode Camera Sensitivity": "Kamera érzékenysége (Panther Mode)",
+    "Your Intel GPU stopped responding. Would you like to disable Windows GPU preemption? It fixes this crashing. Windows asks for an administrator's permission and then restarts at once: progress since your last save is lost.": "Az Intel GPU-d nem válaszol. Szeretnéd kikapcsolni a Windows GPU-preempcióját? Ez megszünteti ezeket az összeomlásokat. A Windows rendszergazdai engedélyt kér, majd azonnal újraindul: az utolsó mentésed óta elért előrehaladás elvész.",
+    "Yes & restart": "Igen, és újraindítás",
+    "No": "Nem"
   }
 }

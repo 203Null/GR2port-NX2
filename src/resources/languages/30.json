@@ -377,6 +377,9 @@
     "Motion Sensitivity": "Чутливість керування рухом",
     "Camera Sensitivity": "Чутливість камери",
     "Special Attack Camera Sensitivity": "Чутливість камери (особлива атака)",
-    "Panther Mode Camera Sensitivity": "Чутливість камери (Panther Mode)"
+    "Panther Mode Camera Sensitivity": "Чутливість камери (Panther Mode)",
+    "Your Intel GPU stopped responding. Would you like to disable Windows GPU preemption? It fixes this crashing. Windows asks for an administrator's permission and then restarts at once: progress since your last save is lost.": "Ваш графічний процесор Intel перестав відповідати. Бажаєте вимкнути витіснення GPU у Windows? Це усуває такі збої. Windows запитає дозвіл адміністратора й одразу перезавантажиться: прогрес від останнього збереження буде втрачено.",
+    "Yes & restart": "Так і перезавантажити",
+    "No": "Ні"
   }
 }

@@ -46,6 +46,7 @@
 #include "graphics/gr2port/hud_parts.h"
 #include "graphics/gr2port/imgui_relay.h"
 #include "graphics/gr2port/intel_indirect.h"
+#include "graphics/gr2port/intel_preemption.h"
 #include "graphics/gr2port/look.h"
 #include "graphics/gr2port/low_latency.h"
 #include "graphics/gr2port/memory.h"
@@ -790,6 +791,7 @@ bool Thread::Rebuild() {
     camera_drawn = false;
     kept_clip_frame = 0;
     swapchain_size = {};
+    IntelPreemption::OfferToTurnOff(d);
     // Windows takes the GPU from a process whose work it resets a fourth time within its limit
     // time, 60 s by default (bug check 0x142), and Intel's Windows driver then returns a null
     // device, which the loader faults on. A third loss within the limit time, with a margin,

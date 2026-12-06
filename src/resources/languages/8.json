@@ -452,6 +452,8 @@
     "Size of the window, or the screen's resolution in exclusive fullscreen. Your monitor's own resolution gives the sharpest picture.": "Размер окна или разрешение экрана в эксклюзивном полноэкранном режиме. Родное разрешение монитора дает самую четкую картинку.",
     "Waits for the monitor's refresh to show each frame, which stops tearing. Triple Buffered queues one more frame: steadier, with a little more delay.": "Ждет обновления монитора, чтобы показать каждый кадр, и так убирает разрывы изображения. «Тройная буферизация» держит в очереди еще один кадр: стабильнее, но с чуть большей задержкой.",
     "Highest frame rate the game runs at. 30 FPS matches the PS4. Higher caps are smoother and work the graphics card and processor harder.": "Максимальная частота кадров игры. 30 FPS соответствует PS4. Более высокий предел дает большую плавность и сильнее нагружает видеокарту и процессор.",
-    "Pins the GPU clock to the maximum for Adreno GPUs.": "Удерживает частоту GPU на максимуме на графических процессорах Adreno."
+    "Pins the GPU clock to the maximum for Adreno GPUs.": "Удерживает частоту GPU на максимуме на графических процессорах Adreno.",
+    "Your Intel GPU stopped responding. Would you like to disable Windows GPU preemption? It fixes this crashing. Windows asks for an administrator's permission and then restarts at once: progress since your last save is lost.": "Ваш графический процессор Intel перестал отвечать. Хотите отключить вытеснение GPU в Windows? Это устраняет такие сбои. Windows запросит разрешение администратора и сразу перезагрузится: прогресс с последнего сохранения будет потерян.",
+    "Yes & restart": "Да и перезагрузить"
   }
 }

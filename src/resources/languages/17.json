@@ -452,6 +452,8 @@
     "Size of the window, or the screen's resolution in exclusive fullscreen. Your monitor's own resolution gives the sharpest picture.": "Tamanho da janela, ou resolução da tela em tela cheia exclusiva. A resolução nativa do seu monitor dá a imagem mais nítida.",
     "Waits for the monitor's refresh to show each frame, which stops tearing. Triple Buffered queues one more frame: steadier, with a little more delay.": "Espera a atualização do monitor para mostrar cada quadro, o que evita o tearing. Buffer triplo enfileira um quadro a mais: mais estável, com um pouco mais de atraso.",
     "Highest frame rate the game runs at. 30 FPS matches the PS4. Higher caps are smoother and work the graphics card and processor harder.": "Taxa de quadros máxima do jogo. 30 FPS corresponde ao PS4. Limites maiores são mais suaves e exigem mais da placa de vídeo e do processador.",
-    "Pins the GPU clock to the maximum for Adreno GPUs.": "Fixa a frequência da GPU no máximo nas GPUs Adreno."
+    "Pins the GPU clock to the maximum for Adreno GPUs.": "Fixa a frequência da GPU no máximo nas GPUs Adreno.",
+    "Your Intel GPU stopped responding. Would you like to disable Windows GPU preemption? It fixes this crashing. Windows asks for an administrator's permission and then restarts at once: progress since your last save is lost.": "Sua GPU Intel parou de responder. Deseja desativar a preempção de GPU do Windows? Isso corrige esses travamentos. O Windows pede a permissão de um administrador e reinicia na hora: o progresso desde o seu último salvamento será perdido.",
+    "Yes & restart": "Sim e reiniciar"
   }
 }

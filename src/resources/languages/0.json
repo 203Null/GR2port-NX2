@@ -452,6 +452,8 @@
     "Size of the window, or the screen's resolution in exclusive fullscreen. Your monitor's own resolution gives the sharpest picture.": "ウィンドウのサイズ、または排他的フルスクリーンでの画面解像度です。モニター本来の解像度が最も鮮明です。",
     "Waits for the monitor's refresh to show each frame, which stops tearing. Triple Buffered queues one more frame: steadier, with a little more delay.": "モニターのリフレッシュに合わせて各フレームを表示し、画面のティアリングを防ぎます。「トリプルバッファリング」はフレームを1枚多く待機させ、より安定しますが遅延が少し増えます。",
     "Highest frame rate the game runs at. 30 FPS matches the PS4. Higher caps are smoother and work the graphics card and processor harder.": "ゲームの最大フレームレートです。30 FPSがPS4と同じです。上限が高いほどなめらかになり、グラフィックカードとプロセッサーの負荷が増えます。",
-    "Pins the GPU clock to the maximum for Adreno GPUs.": "Adreno GPUで、GPUクロックを最大に固定します。"
+    "Pins the GPU clock to the maximum for Adreno GPUs.": "Adreno GPUで、GPUクロックを最大に固定します。",
+    "Your Intel GPU stopped responding. Would you like to disable Windows GPU preemption? It fixes this crashing. Windows asks for an administrator's permission and then restarts at once: progress since your last save is lost.": "Intel GPUが応答しなくなりました。WindowsのGPUプリエンプションを無効にしますか？このクラッシュが直ります。Windowsが管理者の許可を求めたあと、すぐに再起動します。最後のセーブ以降の進行状況は失われます。",
+    "Yes & restart": "はい、再起動する"
   }
 }
