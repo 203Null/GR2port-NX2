@@ -26,6 +26,8 @@ done
 # The NDK's flags add debug information, a stack protector and fortified calls: a compiler that
 # reads only the generator's C runs without them, and its build stays small.
 FLAGS="-g0 -fno-stack-protector -U_FORTIFY_SOURCE"
+# LLVM_APPEND_VC_REV: SRC may lie in another project's checkout, whose commit LLVM would put in
+# the programs' version as its own, and the same compiler would differ from one build to the next.
 # shellcheck disable=SC2086
 cmake -G Ninja -S "$SRC/llvm" -B "$BUILD" \
     -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
@@ -35,7 +37,7 @@ cmake -G Ninja -S "$SRC/llvm" -B "$BUILD" \
     -DLLVM_HOST_TRIPLE=aarch64-linux-android30 \
     -DLLVM_DEFAULT_TARGET_TRIPLE=aarch64-linux-android30 \
     ${LLVM_NATIVE_TOOL_DIR:+-DLLVM_NATIVE_TOOL_DIR="$LLVM_NATIVE_TOOL_DIR"} \
-    -DLLVM_TOOL_LLVM_DRIVER_BUILD=ON $OFF \
+    -DLLVM_TOOL_LLVM_DRIVER_BUILD=ON $OFF -DLLVM_APPEND_VC_REV=OFF \
     -DCLANG_TOOL_CLANG_SCAN_DEPS_BUILD=OFF -DCLANG_TOOL_CLANG_INSTALLAPI_BUILD=OFF \
     -DCLANG_ENABLE_STATIC_ANALYZER=OFF -DCLANG_PLUGIN_SUPPORT=OFF \
     -DCLANG_DEFAULT_LINKER=lld -DCLANG_DEFAULT_RTLIB=compiler-rt \
