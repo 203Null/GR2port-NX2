@@ -124,10 +124,11 @@ if [ -n "$ANDROID_LLVM" ] && [ -n "$ANDROID_PYTHON" ]; then
     } | shasum -a 256 | cut -d ' ' -f 1 > "$WORK/assets/recompiler.txt"
     (cd "$GENERATOR" && zip -q -r -0 -X "$WORK/assets/recompiler.zip" .)
 fi
-# The licenses of the driver and the compiler, where their builds left them (Python's is in its
+# The licenses of the drivers and the compiler, where their builds left them (Python's is in its
 # library).
 mkdir -p "$WORK/assets/licenses"
 for license in ${ANDROID_TURNIP:+"$(dirname "$ANDROID_TURNIP")/LICENSE-mesa.rst"} \
+    ${ANDROID_PANVK:+"$(dirname "$ANDROID_PANVK")/NOTICE-panvk.md"} \
     ${ANDROID_RADV:+"$(dirname "$ANDROID_RADV")/NOTICE-radv-xclipse.txt"} \
     ${ANDROID_LLVM:+"$ANDROID_LLVM/LICENSE-llvm.txt"}; do
     [ ! -f "$license" ] || cp "$license" "$WORK/assets/licenses/"

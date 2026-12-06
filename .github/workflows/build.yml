@@ -246,6 +246,7 @@ jobs:
     env:
       NDK_VERSION: 30.0.16248370
       MESA_COMMIT: fe8e268fa378c2fde8f1109e710fccda15566139
+      RADV_XCLIPSE_COMMIT: cc87fdf71267dd0acc3b470920a6566a1a46f0be
       ADRENOTOOLS_COMMIT: 8fae8ce254dfc1344527e05301e43f37dea2df80
       DEPS: ${{ github.workspace }}/android-deps
     steps:
@@ -323,6 +324,31 @@ jobs:
         path: ${{ env.DEPS }}/turnip
         key: ${{ steps.turnip.outputs.cache-primary-key }}
 
+    - name: Cache RADV for Samsung Xclipse
+      id: radv
+      uses: actions/cache/restore@v5
+      with:
+        path: ${{ env.DEPS }}/radv
+        key: android-radv-xclipse-${{ env.RADV_XCLIPSE_COMMIT }}-ndk-${{ env.NDK_VERSION }}-${{ hashFiles('.github/workflows/scripts/android-radv-xclipse.sh') }}
+
+    - name: Build RADV for Samsung Xclipse
+      if: steps.radv.outputs.cache-hit != 'true'
+      run: |
+        git init -q "$DEPS/src/radv" && cd "$DEPS/src/radv"
+        git fetch -q --depth 1 https://github.com/JimVulkan/radv-xclipse.git "$RADV_XCLIPSE_COMMIT"
+        git checkout -q FETCH_HEAD
+        "$GITHUB_WORKSPACE/.github/workflows/scripts/android-radv-xclipse.sh" "$DEPS/src/radv" "$DEPS/radv-build"
+        mkdir -p "$DEPS/radv"
+        cp "$DEPS/radv-build/libvulkan_radeon.so" "$DEPS/radv-build/NOTICE-radv-xclipse.txt" "$DEPS/radv/"
+        rm -rf "$DEPS/src" "$DEPS/radv-build"
+
+    - name: Save RADV for Samsung Xclipse
+      if: steps.radv.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v5
+      with:
+        path: ${{ env.DEPS }}/radv
+        key: ${{ steps.radv.outputs.cache-primary-key }}
+
     # The compiler of the app's own recompilation of the game: the longest of these builds, so it
     # comes last of them, and the cache keeps what the APK takes of it.
     - name: Cache clang and lld for Android
@@ -355,7 +381,17 @@ jobs:
         path: ${{ env.DEPS }}/llvm
         key: ${{ steps.llvm.outputs.cache-primary-key }}
 
-    # Python for Android, python.org's own build, and libadrenotools, which loads Turnip.
+    # PanVK for Mali GPUs on Arm's kernel driver, its project's own build of its release 26.3.1,
+    # with the project's notices at the release's commit.
+    - name: Fetch PanVK
+      run: |
+        mkdir -p "$DEPS/panvk" && cd "$DEPS/panvk"
+        curl -fsSL -o libvulkan_panfrost.so https://github.com/zenithblue-oss/panvk-kbase-android/releases/download/panvk-kbase-v26.3.1/libvulkan_panfrost-android-aarch64.so
+        echo "62c2b3f98ca987d5ab50b6f01e2d2c1c5b3ee995fe93666aa5da9415f65c3348  libvulkan_panfrost.so" | sha256sum -c
+        curl -fsSL -o NOTICE-panvk.md https://raw.githubusercontent.com/zenithblue-oss/panvk-kbase-android/3c82008657f3edd44cc5fbed4c2f80f8a29c90fc/NOTICE.md
+        echo "9537624c66bab3ba87d68eb70f71f2749d2dcc1941903caf49c115d45e8cfd05  NOTICE-panvk.md" | sha256sum -c
+
+    # Python for Android, python.org's own build, and libadrenotools, which loads the drivers.
     - name: Fetch Python and libadrenotools
       run: |
         mkdir -p "$DEPS/python" && cd "$DEPS/python"
@@ -402,6 +438,8 @@ jobs:
         ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         ANDROID_TURNIP: ${{ env.DEPS }}/turnip/libvulkan_freedreno.so
+        ANDROID_PANVK: ${{ env.DEPS }}/panvk/libvulkan_panfrost.so
+        ANDROID_RADV: ${{ env.DEPS }}/radv/libvulkan_radeon.so
         ANDROID_LLVM: ${{ env.DEPS }}/llvm
         ANDROID_PYTHON: ${{ env.DEPS }}/python/prefix
         ANDROID_VERSION_CODE: ${{ needs.get-info.outputs.commits }}
