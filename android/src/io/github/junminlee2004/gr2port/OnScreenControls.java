@@ -477,7 +477,7 @@ final class OnScreenControls extends FrameLayout
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(OnScreenEditor.rounded(OnScreenEditor.CARD, OnScreenEditor.LINE,
-            dp(1), dp(16)));
+            dp(1), 0));
         card.setPadding(dp(20), dp(14), dp(20), dp(16));
 
         LinearLayout head = row(context);

@@ -98,10 +98,11 @@ final class OnScreenPad extends View {
     static final int REST = 0x80808080;
 
     // Sizes in dp, at a size of 100%. Each control's half width and height, and its corners'
-    // radius (0 for the groups and the sticks, which draw their own shapes).
+    // radius (0 for a square cornered one, and for the groups and the sticks, which draw their
+    // own shapes).
     private static final float[] HALF_WIDTH = {62, 72, 58, 58, 38, 38, 38, 38, 20, 20, 31, 35, 50};
     private static final float[] HALF_HEIGHT = {62, 72, 58, 58, 20, 20, 20, 20, 20, 20, 13, 13, 22};
-    private static final float[] CORNER = {0, 0, 0, 0, 12, 12, 12, 12, 20, 20, 13, 13, 10};
+    private static final float[] CORNER = {0, 0, 0, 0, 0, 0, 0, 0, 20, 20, 13, 13, 10};
     private static final float[] TEXT = {0, 0, 0, 0, 16, 16, 16, 16, 13, 13, 10, 10, 0};
     // A D-pad arm is a square at its offset from the centre; a touch presses the arms it points at
     // from outside the centre's rest to the reach.
@@ -627,7 +628,7 @@ final class OnScreenPad extends View {
         float u = unit[DPAD];
         float x = centreX[DPAD] + AROUND_X[i] * DPAD_OFFSET * u;
         float y = centreY[DPAD] + AROUND_Y[i] * DPAD_OFFSET * u;
-        box(canvas, x, y, DPAD_ARM * u, DPAD_ARM * u, 7 * u, held, alpha, u);
+        box(canvas, x, y, DPAD_ARM * u, DPAD_ARM * u, 0, held, alpha, u);
         float tip = 9 * u;
         path.rewind();
         path.moveTo(x + AROUND_X[i] * tip, y + AROUND_Y[i] * tip);

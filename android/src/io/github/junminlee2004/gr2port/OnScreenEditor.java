@@ -32,7 +32,7 @@ final class OnScreenEditor extends FrameLayout implements OnScreenPad.Listener {
 
     static final int TEXT = Color.WHITE;
     static final int TEXT_DIM = 0xB3FFFFFF;
-    static final int CARD = 0xF0101010;
+    static final int CARD = 0xFF101010;
     static final int LINE = 0x40FFFFFF;
     private static final int RIPPLE = 0x33FFFFFF;
 
@@ -57,7 +57,7 @@ final class OnScreenEditor extends FrameLayout implements OnScreenPad.Listener {
 
         final LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(rounded(CARD, LINE, dp(context, 1), dp(context, 16)));
+        card.setBackground(rounded(CARD, LINE, dp(context, 1), 0));
         card.setPadding(dp(context, 16), dp(context, 10), dp(context, 16), dp(context, 12));
         card.setClickable(true);
         title = label(context, "Edit Layout", 16, TEXT);
