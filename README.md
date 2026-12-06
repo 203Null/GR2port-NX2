@@ -14,18 +14,18 @@ SPDX-FileCopyrightText: 2026 GR2port
 SPDX-License-Identifier: GPL-2.0-or-later
 -->
 <h1 align="center">
-  <b>GR2port - a genuine native PC port for Gravity Rush 2</b>
+  <b>GR2port - a genuine native port for Gravity Rush 2</b>
 </h1>
 
 **No CPU emulation, no GPU emulation, no GPU command translation, no shader recompiler, no reading and/or writing PM4:** 
 
 <b>
 
-GR2port executes the x86-64 instructions in the Gravity Rush 2 game executable natively on PC (for CPUs that don't suppport SSE4a, AVX2, BMI1, F16C, MOVBE, those instructions are patched AOT with equivalent instructions compatible for that CPU by using trampolines - this is NOT CPU emulation since the executable is still x86-64 and is executed natively on your x86-64 CPU on PC, and the overhead is lower than a JIT patcher, or completely emulating the PS4 CPU, or recompiling the game executable - the one exception is macOS, which requires statically recompiling the game's x86-64 executable and modules to arm64 libraries and a separate native runtime for running them without relying on an interpreter: 0 instructions interpreted in gameplay. Additionally, only 5 functions out of 37,271 are translated via a JIT). 
+GR2port executes the x86-64 instructions in the Gravity Rush 2 game executable natively on PC (for CPUs that don't suppport SSE4a, AVX2, BMI1, F16C, MOVBE, those instructions are patched AOT with equivalent instructions compatible for that CPU by using trampolines - this is NOT CPU emulation since the executable is still x86-64 and is executed natively on your x86-64 CPU on PC, and the overhead is lower than a JIT patcher, or completely emulating the PS4 CPU, or recompiling the game executable - the exceptions are android and macOS, which require statically recompiling the game's x86-64 executable and modules to arm64 libraries and a separate runtime for natively running them without relying on an interpreter: 0 instructions interpreted in gameplay. Additionally, only 5 functions out of 37,271 are translated via a JIT). 
 
 <b>
 
-**The game's graphics were completely rewritten for PC** via a native Vulkan renderer (the game’s render passes have been rebuilt as its own Vulkan code: `glass.cpp, shadows.cpp, contours.cpp, deformers.cpp, enemies.cpp, world.cpp` etc.) in `src/graphics/gr2port` that runs **handwritten (`src/graphics/gr2port/shaders`) GLSL shaders** that recreate visuals produced by the original GCN shaders. 
+**The game's graphics were completely rewritten for PC, macOS, and Android** via a native Vulkan renderer (the game’s render passes have been rebuilt as its own Vulkan code: `glass.cpp, shadows.cpp, contours.cpp, deformers.cpp, enemies.cpp, world.cpp` etc.) in `src/graphics/gr2port` that runs **handwritten (`src/graphics/gr2port/shaders`) GLSL shaders** that recreate visuals produced by the original GCN shaders. 
 
 <b>
   
@@ -34,11 +34,11 @@ Each frame, GR2port takes the game's scene at the start of its frame graph and d
 
 <b>
 
-**As a disclaimer, this port does not rewrite the entire source code of the game (just the graphics source code). Since the game's executable already contains x86-64 code, a developmental shortcut was made to natively execute the code in the game's executable directly (x86-64 PCs only - see explanation above for how recompiled libraries are natively executed instead for ARM devices).  It does, however, port the graphics by reverse engineering each graphical pass and rewriting them natively for Vulkan** (this is not static recompilation). The original game logic is patched via a runtime memory patcher for PC enhancements and to prevent the game from wasting resources building PS4 GPU Commands (unused by the native renderer). Thus, this project is a fully native runtime that runs Gravity Rush 2 by natively executing original code and porting (rewriting not translating, recompiling AOT/JIT, or running via an abstraction layer) the game's graphics renderer.
+**As a disclaimer, this port does not rewrite the entire source code of the game (just the graphics source code). Since the game's executable already contains x86-64 code, a developmental shortcut was made to natively execute the code in the game's executable directly (x86-64 PCs only - see explanation above for how recompiled libraries are natively executed instead for ARM devices).  It does, however, port the graphics by reverse engineering each graphical pass and rewriting them natively for Vulkan** (this is not static recompilation). The original game logic is patched via a runtime memory patcher for enhancements and to prevent the game from wasting resources building PS4 GPU Commands (unused by the native renderer). Thus, this project is a fully native runtime that runs Gravity Rush 2 by natively executing original code and porting (rewriting not translating, recompiling AOT/JIT, or running via an abstraction layer) the game's graphics renderer.
 
 <b>
   
-**All shader pipelines are precompiled** at boot and stored on disk so there is no shader stutter during gameplay. There is no AOT/JIT GCN -> SPV shader translation. This project utilizes its own original, human readable, handwritten GLSL shaders. As such, shader translation is unnecessary and is unused by this project. A runtime translates the firmware libraries the game calls on the PS4's operating system into native PC operating system solutions (little to no performance overhead like WINE).
+**All shader pipelines are precompiled** at boot and stored on disk so there is no shader stutter during gameplay. There is no AOT/JIT GCN -> SPV shader translation. This project utilizes its own original, human readable, handwritten GLSL shaders. As such, shader translation is unnecessary and is unused by this project. A runtime translates the firmware libraries the game calls on the PS4's operating system into native PC, macOS, and android operating system solutions (little to no performance overhead like WINE).
 
 <img width="1904" height="1200" alt="ep03_5_12" src="https://github.com/user-attachments/assets/39858c3f-7500-4adb-ab9b-ecb0614aa6f8" /></b>
 Screenshot © Sony Interactive Entertainment LLC. Not covered by this project's GPL 2.0 license.
@@ -59,7 +59,10 @@ Screenshot © Sony Interactive Entertainment LLC. Not covered by this project's 
 **Screenshots © Sony Interactive Entertainment LLC. Not covered by this project's GPL 2.0 license.**
 
 # **System Requirements**
-Generally, a GPU with **Vulkan 1.3** support is required. For NVIDIA GPUs, a GPU architecture equivalent to or newer than Maxwell is required. For AMD GPUs, a GPU architecture equivalent to or newer than Polaris is required. For Intel GPUs, a GPU as new as Intel UHD Graphics is required (2017+). For macOS, only Apple silicon devices are supported. The minimum hardware requirements for apple silicon macs are an M1 air base model or a macbook neo.
+Generally, a GPU with **Vulkan 1.3** support is required. 
+For NVIDIA GPUs, a GPU architecture equivalent to or newer than Maxwell is required. For AMD GPUs, a GPU architecture equivalent to or newer than Polaris is required. For Intel GPUs, a GPU as new as Intel UHD Graphics is required (2017+). 
+For macOS, only Apple silicon devices are supported. The minimum hardware requirements for apple silicon macs are an M1 air base model or a macbook neo.
+For android, a snapdragon 8 gen 2 / snapdragon G2 gen 2 with at least 8 GB of RAM is required for a native 1080p locked 30fps experience. Mali and Xclipse GPU support is experimental and not officially supported. 
 
 | | 720p 60 (locked) LOW PRESET | 800p 60 (locked) STEAM DECK PRESET | 4K 60 (locked) PS4 ORIGINAL PRESET | 4K 120 (locked) PS4 ORIGINAL PRESET |
 |---|---|---|---|---|
@@ -106,6 +109,7 @@ Generally, a GPU with **Vulkan 1.3** support is required. For NVIDIA GPUs, a GPU
 - extra photo mode features (Hide UI)
 - All GR2fork patches
 - GR2fork Halloween items
+- SGSR 2 upscaling
 - FSR 3.1 + FSR 4.1 + DLSS support (Windows + Linux) + XeSS support (Windows Only)
 - FSR 3.1 Frame Generation
 - NVIDIA Reflex Low Latency + AMD Antilag 2 + generic device agnostic low latency mode
