@@ -6,7 +6,8 @@
 # (android/), compiled with javac and d8, the app's icon (android/res), the launcher's art
 # (src/resources/launcher) and the native libraries without their debug information:
 # the build's libmain.so and libadrenotools' hooks, Turnip when ANDROID_TURNIP names its
-# libvulkan_freedreno.so and PanVK when ANDROID_PANVK names its libvulkan_panfrost.so. A debug
+# libvulkan_freedreno.so, PanVK when ANDROID_PANVK names its libvulkan_panfrost.so and RADV for
+# Samsung Xclipse when ANDROID_RADV names its libvulkan_radeon.so. A debug
 # APK, signed with the debug key of ~/.android/debug.keystore,
 # which is made when missing.
 #   android-apk.sh BUILD APK     BUILD: the Android build's folder, APK: the file to make
@@ -127,6 +128,7 @@ fi
 # library).
 mkdir -p "$WORK/assets/licenses"
 for license in ${ANDROID_TURNIP:+"$(dirname "$ANDROID_TURNIP")/LICENSE-mesa.rst"} \
+    ${ANDROID_RADV:+"$(dirname "$ANDROID_RADV")/NOTICE-radv-xclipse.txt"} \
     ${ANDROID_LLVM:+"$ANDROID_LLVM/LICENSE-llvm.txt"}; do
     [ ! -f "$license" ] || cp "$license" "$WORK/assets/licenses/"
 done
@@ -138,7 +140,8 @@ DEBUG=--debug-mode
     -A "$WORK/assets" -o "$WORK/unaligned.apk" "$WORK/res.zip"
 HOOKS=$BUILD/adrenotools/src/hook
 for lib in "$BUILD/libmain.so" "$HOOKS/libhook_impl.so" "$HOOKS/libmain_hook.so" \
-    ${ANDROID_TURNIP:+"$ANDROID_TURNIP"} ${ANDROID_PANVK:+"$ANDROID_PANVK"}; do
+    ${ANDROID_TURNIP:+"$ANDROID_TURNIP"} ${ANDROID_PANVK:+"$ANDROID_PANVK"} \
+    ${ANDROID_RADV:+"$ANDROID_RADV"}; do
     "$STRIP" --strip-debug -o "$WORK/lib/arm64-v8a/$(basename "$lib")" "$lib"
 done
 (cd "$WORK/dex" && zip -q "$WORK/unaligned.apk" classes.dex)

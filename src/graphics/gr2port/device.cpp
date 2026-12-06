@@ -17,7 +17,11 @@
 #include <SDL3/SDL_properties.h>
 #include <SDL3/SDL_video.h>
 #include <adrenotools/driver.h>
+#include <dirent.h>
 #include <dlfcn.h>
+#include <drm/drm.h>
+#include <fcntl.h>
+#include <sys/ioctl.h>
 #include <unistd.h>
 #endif
 #include <SDL3/SDL_vulkan.h>
@@ -154,17 +158,70 @@ bool HasValidation(const Device& d) {
 }
 
 #ifdef __ANDROID__
+// Whether one of the device's DRM render nodes is the kernel driver's of this name, which is how
+// a Mesa driver for DRM knows its GPU.
+bool HasDrmDriver(const char* name) {
+    DIR* const nodes = opendir("/dev/dri");
+    if (nodes == nullptr) {
+        return false;
+    }
+    bool found = false;
+    while (const dirent* const node = readdir(nodes)) {
+        if (std::strncmp(node->d_name, "renderD", 7) != 0) {
+            continue;
+        }
+        const int fd = open((std::string{"/dev/dri/"} + node->d_name).c_str(), O_RDWR | O_CLOEXEC);
+        if (fd < 0) {
+            continue;
+        }
+        // The kernel fills at most name_len characters and ends none.
+        char driver[64]{};
+        drm_version version{};
+        version.name = driver;
+        version.name_len = sizeof(driver) - 1;
+        found = ioctl(fd, DRM_IOCTL_VERSION, &version) == 0 && std::strcmp(driver, name) == 0;
+        close(fd);
+        if (found) {
+            break;
+        }
+    }
+    closedir(nodes);
+    return found;
+}
+
+// Mesa's driver for the device's GPU, which its kernel driver tells: PanVK on a Mali (kbase) and
+// RADV for Samsung Xclipse on an Xclipse (Samsung's amdgpu), whose own drivers have not all of
+// the BC textures, and Turnip on any other, an Adreno's (KGSL).
+enum class MesaDriver { Turnip, PanVK, Radv };
+
+MesaDriver DriverOfGpu() {
+    static const MesaDriver driver = [] {
+        if (access("/dev/mali0", F_OK) == 0) {
+            return MesaDriver::PanVK;
+        }
+        return HasDrmDriver("amdgpu") ? MesaDriver::Radv : MesaDriver::Turnip;
+    }();
+    return driver;
+}
+
 // Android's Vulkan loader for the renderer: a copy of the system's that libadrenotools makes load
 // Mesa's driver for the GPU, from the app's native libraries, in place of the system driver, else
-// the system's own. The GPU's kernel driver tells which: Turnip on an Adreno (KGSL), PanVK on a
-// Mali (kbase), whose own driver has no BC textures.
+// the system's own.
 PFN_vkGetInstanceProcAddr OpenAndroidLoader() {
-    const bool mali = access("/dev/mali0", F_OK) == 0;
-    const char* const driver = mali ? "libvulkan_panfrost.so" : "libvulkan_freedreno.so";
-    const char* const name = mali ? "PanVK" : "Turnip";
+    // In MesaDriver's order.
+    static constexpr std::array Libraries{"libvulkan_freedreno.so", "libvulkan_panfrost.so",
+                                          "libvulkan_radeon.so"};
+    static constexpr std::array Names{"Turnip", "PanVK", "RADV"};
+    const auto mesa = static_cast<size_t>(DriverOfGpu());
+    const char* const driver = Libraries[mesa];
+    const char* const name = Names[mesa];
     // PanVK keeps a decoded copy of each BC texture, by default in a lossy compression; exact
     // copies show the textures as they are.
     setenv("PANVK_BC_AFRC", "0", 0);
+    // RADV for Samsung Xclipse stores a BC7 texture, which the GPU does not read, as BC3 by
+    // default and as ASTC with this: 39 dB to the texture in place of 32 by its project's
+    // measure, in the same memory, for twice the time to load one.
+    setenv("RADV_XCLIPSE_BC7_ASTC", "1", 0);
     // Turnip times each render pass tiled and direct and keeps the faster, also for passes of a
     // few indirect draws such as GR2port's. Its default leaves those direct and judges the others
     // by bandwidth: on the Adreno 740 the world's surfaces drew direct and the far shadow cascade
@@ -342,8 +399,9 @@ bool PickGpu(Device& d) {
 #ifdef __ANDROID__
 bool TurnipLoads() {
     static const bool loads = [] {
-        // A Mali's driver is never Turnip, and its loader stays shut until the renderer starts.
-        const auto get_proc = access("/dev/mali0", F_OK) == 0 ? nullptr : AndroidLoader();
+        // Only an Adreno's driver is Turnip, and another GPU's loader stays shut until the
+        // renderer starts.
+        const auto get_proc = DriverOfGpu() == MesaDriver::Turnip ? AndroidLoader() : nullptr;
         if (get_proc == nullptr) {
             return false;
         }
