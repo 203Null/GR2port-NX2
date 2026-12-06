@@ -235,6 +235,13 @@ std::string LayoutOfPad(SDL_JoystickID id) {
     if (layout.empty() && vendor == EightBitDoVendor) {
         layout = "xbox";
     }
+    // A pad of a vendor SDL does not know may name its layout itself: the built-in controls of a
+    // Retroid Pocket in their Xbox layout are an "Xbox Wireless Controller".
+    const char* const name = SDL_GetGamepadNameForID(id);
+    if (layout.empty() && type == SDL_GAMEPAD_TYPE_STANDARD && name != nullptr &&
+        std::string_view{name}.find("Xbox") != std::string_view::npos) {
+        layout = "xbox";
+    }
     const char* type_name = SDL_GetGamepadStringForType(type);
     LOG_INFO(Input, "Pad {:04x}:{:04x} ({}): button prompt layout \"{}\"", vendor, product,
              type_name != nullptr ? type_name : "unknown", layout);
