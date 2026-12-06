@@ -883,7 +883,8 @@ void Thread::TakeSettings() {
     World::Choose(now.decals);
     // The light reads the last lines and the last occlusion.
     constexpr auto Off = Settings::Quality::Off;
-    if ((graphics.outlines && !now.outlines) ||
+    constexpr auto NoOutlines = Settings::Outlines::Off;
+    if ((graphics.outlines != NoOutlines && now.outlines == NoOutlines) ||
         (graphics.ambient_occlusion != Off && now.ambient_occlusion == Off)) {
         World::ClearHistories();
     }
@@ -1388,12 +1389,20 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                          graphics.shadows == Settings::Quality::Max;
         std::memcpy(packet.data + Scene::LightOffset + offsetof(Scene::Light, fine_shadows), &fine,
                     sizeof(fine));
+        if (graphics.outlines == Settings::Outlines::Comic) {
+            // The comic look's lines keep their near strength at any distance.
+            u8* const light = packet.data + Scene::LightOffset;
+            float blend;
+            std::memcpy(&blend, light + offsetof(Scene::Light, contour_blend), sizeof(blend));
+            std::memcpy(light + offsetof(Scene::Light, contour_distant_blend), &blend,
+                        sizeof(blend));
+        }
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Deformers);
         Deformers::Record(cmd, header, packet.address);
         PassTimes::Mark(cmd, PassTimes::Pass::Deformers);
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Kernels);
         Vegetation::RecordKernels(cmd, header, packet.address, game_step);
-        if (graphics.outlines) {
+        if (graphics.outlines != Settings::Outlines::Off) {
             Contours::RecordEdges(cmd, header, packet.address, scene_slots[packet.slot].buffer,
                                   offset);
         }
@@ -1474,9 +1483,9 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                   vk::PipelineStageFlagBits2::eFragmentShader |
                       vk::PipelineStageFlagBits2::eComputeShader,
                   vk::AccessFlagBits2::eShaderSampledRead);
-    if (drawn && graphics.outlines) {
+    if (drawn && graphics.outlines != Settings::Outlines::Off) {
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Lines);
-        World::RecordLines(cmd, packet.address);
+        World::RecordLines(cmd, packet.address, graphics.outlines == Settings::Outlines::Comic);
     }
     PassTimes::Mark(cmd, PassTimes::Pass::Lines);
     if (timestamps) {
@@ -1651,7 +1660,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                                scene_slots[packet.slot].buffer, offset, extent);
         PassTimes::Mark(cmd, PassTimes::Pass::CharacterGlass);
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Contours, rendering);
-        if (graphics.outlines) {
+        if (graphics.outlines != Settings::Outlines::Off) {
             if (d.driver_id == vk::DriverId::eMesaTurnip && header.contour_triangles != 0) {
                 // Outlines that start while the characters they trace are still drawing cost the
                 // Adreno 740 under Turnip about 27 ms more per 1080p frame; a render pass of their

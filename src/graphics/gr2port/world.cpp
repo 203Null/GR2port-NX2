@@ -67,7 +67,8 @@ struct LightPush {
 struct FramePush {
     u64 light;
     s32 frame;
-    u32 padding;
+    /// 1 for the lines' comic look's outlines; 0 for the game's lines and the occlusion.
+    u32 comic;
 };
 
 // The world's lines and its ambient occlusion: their value, the scaled distance, the samples
@@ -758,11 +759,12 @@ void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8
     PassTimes::Mark(cmd, PassTimes::Pass::SurfacesEnd);
 }
 
-void RecordLines(vk::CommandBuffer cmd, u64 address) {
+void RecordLines(vk::CommandBuffer cmd, u64 address, bool comic) {
     const auto& dl = g_device->dispatch;
     const FramePush push{
         .light = address + Scene::LightOffset,
         .frame = g_lines_frame,
+        .comic = comic ? 1u : 0u,
     };
     cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_lines_pipeline.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_lines_pipeline.layout, 0,

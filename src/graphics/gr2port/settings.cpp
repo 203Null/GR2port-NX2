@@ -68,6 +68,12 @@ constexpr std::pair<Quality, std::string_view> ShadowQualityNames[] = {
     {Quality::Lowest, "lowest"},
 };
 
+constexpr std::pair<Outlines, std::string_view> OutlineNames[] = {
+    {Outlines::Original, "original"},
+    {Outlines::Off, "off"},
+    {Outlines::Comic, "comic"},
+};
+
 constexpr std::pair<Upscaler, std::string_view> UpscalerNames[] = {
     {Upscaler::Off, "off"},   {Upscaler::Fsr3, "fsr3"}, {Upscaler::Fsr4, "fsr4"},
     {Upscaler::Dlss, "dlss"}, {Upscaler::Xess, "xess"}, {Upscaler::Sgsr2, "sgsr2"},
@@ -148,7 +154,12 @@ void ReadGraphics(const json& section, Graphics& graphics) {
     graphics.motion_blur = ReadSwitchedQuality(section, "motion_blur", graphics.motion_blur);
     graphics.antialiasing = ReadBool(section, "antialiasing", graphics.antialiasing);
     graphics.bloom = ReadBool(section, "bloom", graphics.bloom);
-    graphics.outlines = ReadBool(section, "outlines", graphics.outlines);
+    // Older files hold the outlines as a switch: true is the game's, false Off.
+    if (const auto outlines = section.find("outlines");
+        outlines != section.end() && outlines->is_boolean()) {
+        graphics.outlines = outlines->get<bool>() ? Outlines::Original : Outlines::Off;
+    }
+    graphics.outlines = ReadName(section, "outlines", graphics.outlines, OutlineNames);
     graphics.decals = ReadBool(section, "decals", graphics.decals);
     graphics.glass_refraction = ReadBool(section, "glass_refraction", graphics.glass_refraction);
     graphics.fog_shadows = ReadBool(section, "fog_shadows", graphics.fog_shadows);
@@ -375,7 +386,7 @@ json ToJson(const Values& values) {
         {"motion_blur", NameOf(values.graphics.motion_blur, QualityNames)},
         {"antialiasing", values.graphics.antialiasing},
         {"bloom", values.graphics.bloom},
-        {"outlines", values.graphics.outlines},
+        {"outlines", NameOf(values.graphics.outlines, OutlineNames)},
         {"decals", values.graphics.decals},
         {"glass_refraction", values.graphics.glass_refraction},
         {"fog_shadows", values.graphics.fog_shadows},

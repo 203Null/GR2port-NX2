@@ -433,6 +433,8 @@ constexpr int OwnScreenShake = 10;
 constexpr std::array<std::string_view, 6> ShadowDistanceChoices{"50%",  "75%",  "PS4 Original",
                                                                 "125%", "150%", "200%"};
 constexpr int OwnShadowDistance = 2;
+// The outlines' choices, in the order of Settings::Outlines.
+constexpr std::array<std::string_view, 3> OutlineChoices{"Off", "PS4 Original", "Comic"};
 
 struct GraphicsColumn {
     int label_left;
@@ -1093,7 +1095,7 @@ void ShowGraphics(const Dialog& dialog, const Settings::Graphics& graphics) {
     dialog.motion_blur->setCurrentIndex(IndexOf(MotionBlurQualities, graphics.motion_blur, 0));
     dialog.antialias->setCurrentIndex(graphics.antialiasing ? 0 : 1);
     dialog.bloom->setCurrentIndex(graphics.bloom ? 0 : 1);
-    dialog.outlines->setCurrentIndex(graphics.outlines ? 0 : 1);
+    dialog.outlines->setCurrentIndex(static_cast<int>(graphics.outlines));
     dialog.decals->setCurrentIndex(graphics.decals ? 0 : 1);
     dialog.glass_refraction->setCurrentIndex(graphics.glass_refraction ? 0 : 1);
     dialog.particles->setCurrentIndex(graphics.half_resolution_particles ? 1 : 0);
@@ -1148,7 +1150,10 @@ Settings::Graphics ReadGraphics(const Dialog& dialog) {
     ReadChoice(dialog.motion_blur, MotionBlurQualities, graphics.motion_blur);
     graphics.antialiasing = dialog.antialias->currentIndex() != 1;
     graphics.bloom = dialog.bloom->currentIndex() != 1;
-    graphics.outlines = dialog.outlines->currentIndex() != 1;
+    if (const int outlines = dialog.outlines->currentIndex();
+        outlines >= 0 && outlines < static_cast<int>(OutlineChoices.size())) {
+        graphics.outlines = static_cast<Settings::Outlines>(outlines);
+    }
     graphics.decals = dialog.decals->currentIndex() != 1;
     graphics.glass_refraction = dialog.glass_refraction->currentIndex() != 1;
     graphics.half_resolution_particles = dialog.particles->currentIndex() == 1;
@@ -1603,7 +1608,7 @@ void BuildGraphics(Dialog& dialog, QWidget* page) {
     dialog.screen_shake = row("Screen Shake", LeftColumn, 9, ScreenShakeChoices);
     dialog.shadow_distance = row("Shadow Draw Distance", LeftColumn, 10, ShadowDistanceChoices);
     dialog.object_distance = row("Object Draw Distance", LeftColumn, 11, DetailChoices);
-    dialog.outlines = row("Outlines", RightColumn, 0, SwitchChoices);
+    dialog.outlines = row("Outlines", RightColumn, 0, OutlineChoices);
     dialog.decals = row("Decals", RightColumn, 1, SwitchChoices);
     dialog.glass_refraction = row("Glass Refraction", RightColumn, 2, SwitchChoices);
     dialog.particles = row("Particles", RightColumn, 3, ParticleChoices);

@@ -56,8 +56,9 @@ void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8
                     bool drawn, u64 address, vk::Buffer buffer, u64 offset, u32 slot,
                     const Image& depth);
 
-/// Outside rendering, with the surfaces and depth readable: draws the world's ink lines from them.
-void RecordLines(vk::CommandBuffer cmd, u64 address);
+/// Outside rendering, with the surfaces and depth readable: draws the world's ink lines from them,
+/// with the comic look's outlines if comic is true.
+void RecordLines(vk::CommandBuffer cmd, u64 address, bool comic);
 
 /// After RecordSurfaces when drawn, with the characters' depth readable: draws the world's ambient
 /// occlusion from the depths and normals, at the scene's size or below Original at half its size.

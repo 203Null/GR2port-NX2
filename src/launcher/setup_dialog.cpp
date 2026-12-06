@@ -692,6 +692,8 @@ constexpr int OwnScreenShake = 10;
 constexpr std::array<const wchar_t*, 6> ShadowDistanceChoices{L"50%",  L"75%",  L"PS4 Original",
                                                               L"125%", L"150%", L"200%"};
 constexpr int OwnShadowDistance = 2;
+// The outlines' choices, in the order of Settings::Outlines.
+constexpr std::array<const wchar_t*, 3> OutlineChoices{L"Off", L"PS4 Original", L"Comic"};
 
 struct GraphicsColumn {
     int label_left;
@@ -732,7 +734,7 @@ constexpr std::array GraphicsRows{
                 ShadowDistanceChoices},
     GraphicsRow{IdObjectDistanceLabel, IdObjectDistance, L"Object Draw Distance", LeftColumn, 11,
                 DetailChoices},
-    GraphicsRow{IdOutlinesLabel, IdOutlines, L"Outlines", RightColumn, 0, SwitchChoices},
+    GraphicsRow{IdOutlinesLabel, IdOutlines, L"Outlines", RightColumn, 0, OutlineChoices},
     GraphicsRow{IdDecalsLabel, IdDecals, L"Decals", RightColumn, 1, SwitchChoices},
     GraphicsRow{IdGlassLabel, IdGlass, L"Glass Refraction", RightColumn, 2, SwitchChoices},
     GraphicsRow{IdParticlesLabel, IdParticles, L"Particles", RightColumn, 3, ParticleChoices},
@@ -1725,7 +1727,7 @@ void ShowGraphics(const Dialog& dialog, const Settings::Graphics& graphics) {
     Select(Item(dialog, IdMotionBlur), IndexOf(MotionBlurQualities, graphics.motion_blur, 0));
     Select(Item(dialog, IdAntialias), graphics.antialiasing ? 0 : 1);
     Select(Item(dialog, IdBloom), graphics.bloom ? 0 : 1);
-    Select(Item(dialog, IdOutlines), graphics.outlines ? 0 : 1);
+    Select(Item(dialog, IdOutlines), static_cast<int>(graphics.outlines));
     Select(Item(dialog, IdDecals), graphics.decals ? 0 : 1);
     Select(Item(dialog, IdGlass), graphics.glass_refraction ? 0 : 1);
     Select(Item(dialog, IdParticles), graphics.half_resolution_particles ? 1 : 0);
@@ -1779,7 +1781,10 @@ Settings::Graphics ReadGraphics(const Dialog& dialog) {
     ReadChoice(Item(dialog, IdMotionBlur), MotionBlurQualities, graphics.motion_blur);
     graphics.antialiasing = Selected(Item(dialog, IdAntialias)) != 1;
     graphics.bloom = Selected(Item(dialog, IdBloom)) != 1;
-    graphics.outlines = Selected(Item(dialog, IdOutlines)) != 1;
+    if (const int outlines = Selected(Item(dialog, IdOutlines));
+        outlines >= 0 && outlines < static_cast<int>(OutlineChoices.size())) {
+        graphics.outlines = static_cast<Settings::Outlines>(outlines);
+    }
     graphics.decals = Selected(Item(dialog, IdDecals)) != 1;
     graphics.glass_refraction = Selected(Item(dialog, IdGlass)) != 1;
     graphics.half_resolution_particles = Selected(Item(dialog, IdParticles)) == 1;

@@ -595,10 +595,14 @@ const auto Table = std::to_array<Setting>({
      "Glow around bright lights and the sky.",
      {Effect::Minor, Effect::NoEffect, Effect::Minor}},
     {"Outlines",
-     &SwitchNames,
-     [](const Values& values) { return values.graphics.outlines ? 0 : 1; },
-     [](Values& values, int choice) { values.graphics.outlines = choice == 0; },
-     "The ink lines around characters and the city that give the game its comic look.",
+     [](const Values&) { return Choices({"Off", "PS4 Original", "Comic"}); },
+     [](const Values& values) { return static_cast<int>(values.graphics.outlines); },
+     [](Values& values, int choice) {
+         values.graphics.outlines = static_cast<Settings::Outlines>(choice);
+     },
+     "The ink lines around characters and the city that give the game its comic look. Comic "
+     "outlines every building against what lies behind it, as in the game's early builds, with "
+     "stronger lines that keep their strength at any distance.",
      {Effect::Moderate, Effect::NoEffect, Effect::Minor}},
     {"Decals",
      &SwitchNames,

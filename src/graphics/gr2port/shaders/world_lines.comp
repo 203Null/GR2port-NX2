@@ -16,6 +16,8 @@ layout(set = 0, binding = 3, rgba16f) uniform writeonly image2D lines;
 layout(push_constant) uniform Constants {
     Light light;
     int frame;
+    // 1 for the comic look's outlines, 0 for the game's lines.
+    uint comic;
 };
 
 // The strength of the lines, the length of the samples' walk in pixels, how far a pixel's distance
@@ -26,6 +28,46 @@ const float DepthThreshold = 0.065;
 const float MaxFrames = 26.0;
 const float SamplesPerFrame = 4.0;
 const float TwoPi = 6.2831853;
+// The comic look's outlines: how much nearer than its neighbours a pixel must be, as a share of
+// its depth, to start and to fully take a line; the share of a crease's depth change that bends
+// away from a straight line to start and to fully take one; the depth change, as a share of the
+// depth, under which a crease is too flat to tell; the game's lines' extra strength.
+const float ComicEdgeStart = 0.04;
+const float ComicEdgeFull = 0.12;
+const float ComicCreaseStart = 0.25;
+const float ComicCreaseFull = 0.6;
+const float ComicCreaseFlat = 2e-4;
+const float ComicGain = 0.5;
+
+// The comic look's outline at a pixel of reverse depth `depth`: reverse depth is linear across a
+// flat surface on screen, so a pixel nearer than the mean of its neighbours on both sides along
+// some direction is on a silhouette before something farther, or on the outer side of a crease
+// between two faces when its neighbours' depths bend away from a straight line through it. Both
+// pixels beside a crease bend, so only the one that bends more takes it. The lines are one pixel
+// wide. The sky's depth of 0 lies behind everything.
+float ComicEdge(ivec2 pixel, ivec2 size, float depth) {
+    const ivec2 directions[4] = ivec2[4](ivec2(1, 0), ivec2(0, 1), ivec2(1, 1), ivec2(1, -1));
+    const ivec2 last = size - 1;
+    float edge = 0.0;
+    for (int i = 0; i < 4; i++) {
+        const ivec2 offset = directions[i];
+        const float a = texelFetch(scene_depth, clamp(pixel + offset, ivec2(0), last), 0).r;
+        const float b = texelFetch(scene_depth, clamp(pixel - offset, ivec2(0), last), 0).r;
+        const float bend = 2.0 * depth - a - b;
+        const float change = abs(a - depth) + abs(b - depth);
+        edge = max(edge, smoothstep(ComicEdgeStart, ComicEdgeFull, bend / depth));
+        if (change > ComicCreaseFlat * depth) {
+            const float beyond_a =
+                texelFetch(scene_depth, clamp(pixel + 2 * offset, ivec2(0), last), 0).r;
+            const float beyond_b =
+                texelFetch(scene_depth, clamp(pixel - 2 * offset, ivec2(0), last), 0).r;
+            if (bend >= 2.0 * a - depth - beyond_a && bend > 2.0 * b - depth - beyond_b) {
+                edge = max(edge, smoothstep(ComicCreaseStart, ComicCreaseFull, bend / change));
+            }
+        }
+    }
+    return edge;
+}
 
 // The surface's facing, from the game's packed normal.
 float Facing(vec2 packed_normal) {
@@ -64,13 +106,15 @@ void main() {
     const vec2 motion = previous.xy / previous.w - ndc;
     const vec2 history_pixel = center + 0.5 * vec2(motion.x, -motion.y) * vec2(size);
     const float scaled_distance = distance_to_eye / depth_range;
+    // The outline needs no history: a pixel without one shows it alone.
+    const float edge = comic != 0u ? ComicEdge(pixel, size, depth) : 0.0;
     if (any(lessThan(history_pixel, vec2(0.0))) || any(greaterThan(history_pixel, vec2(size)))) {
-        imageStore(lines, pixel, vec4(0.0, scaled_distance, 0.0, 0.0));
+        imageStore(lines, pixel, vec4(edge, scaled_distance, 0.0, 0.0));
         return;
     }
     const vec3 past = textureLod(history, history_pixel * inverse_size, 0.0).rgb;
     if (abs(1.0 - scaled_distance / max(past.g, 1e-6)) >= DepthThreshold) {
-        imageStore(lines, pixel, vec4(0.0, scaled_distance, 0.0, 0.0));
+        imageStore(lines, pixel, vec4(edge, scaled_distance, 0.0, 0.0));
         return;
     }
     // The angles repeat every 1920x1080 pixels. A larger seed loses the fraction that sets the
@@ -88,7 +132,9 @@ void main() {
         around += Facing(textureLod(surface_normal, sample_uv, 0.0).rg);
     }
     const float facing = Facing(texelFetch(surface_normal, pixel, 0).rg);
-    const float line = Intensity * (SamplesPerFrame * facing - around);
+    const float line = max(Intensity * (1.0 + ComicGain * float(comic)) *
+                               (SamplesPerFrame * facing - around),
+                           edge);
     const float frames = past.b + SamplesPerFrame;
     imageStore(lines, pixel,
                vec4((past.r * past.b + SamplesPerFrame * line) / frames, scaled_distance,

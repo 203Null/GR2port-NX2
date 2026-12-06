@@ -153,6 +153,15 @@ enum class Quality : u32 {
     Lowest,
 };
 
+/// The world's lines and the characters' contours: none, the game's, or a comic look's, as in the
+/// game's alpha builds: the city's lines also outline each silhouette and crease, stronger, and
+/// keep their strength at any distance.
+enum class Outlines : u32 {
+    Off,
+    Original,
+    Comic,
+};
+
 /// The temporal upscaler that replaces the game's antialiasing. With one on, the scene draws at the
 /// render size over the quality's ratio and the upscaler fills the render size.
 enum class Upscaler : u32 {
@@ -277,7 +286,7 @@ struct Graphics {
     bool antialiasing{true};
     bool bloom{true};
     /// The world's lines and the characters' contours, the comic look's outlines.
-    bool outlines{true};
+    Outlines outlines{Outlines::Original};
     /// The world's decals: dirt, markings and posters.
     bool decals{true};
     /// Glass bends the scene behind it; without, it draws over it unbent. Water and effects bend it
@@ -380,7 +389,7 @@ struct Preset {
     Quality motion_blur;
     bool antialiasing;
     bool bloom;
-    bool outlines;
+    Outlines outlines;
     bool decals;
     bool glass_refraction;
     bool fog_shadows;
@@ -416,7 +425,7 @@ inline constexpr std::array Presets{
            .motion_blur = Quality::Off,
            .antialiasing = false,
            .bloom = false,
-           .outlines = false,
+           .outlines = Outlines::Off,
            .decals = false,
            .glass_refraction = false,
            .fog_shadows = false,
@@ -430,7 +439,7 @@ inline constexpr std::array Presets{
            .motion_blur = Quality::Off,
            .antialiasing = false,
            .bloom = true,
-           .outlines = true,
+           .outlines = Outlines::Original,
            .decals = true,
            .glass_refraction = false,
            .fog_shadows = false,
@@ -447,7 +456,7 @@ inline constexpr std::array Presets{
            .motion_blur = Quality::Off,
            .antialiasing = false,
            .bloom = true,
-           .outlines = true,
+           .outlines = Outlines::Original,
            .decals = true,
            .glass_refraction = true,
            .fog_shadows = false,
@@ -470,7 +479,7 @@ inline constexpr std::array Presets{
            .motion_blur = Quality::Off,
            .antialiasing = false,
            .bloom = true,
-           .outlines = true,
+           .outlines = Outlines::Original,
            .decals = true,
            .glass_refraction = true,
            .fog_shadows = false,
@@ -489,7 +498,7 @@ inline constexpr std::array Presets{
            .motion_blur = Quality::Low,
            .antialiasing = false,
            .bloom = true,
-           .outlines = true,
+           .outlines = Outlines::Original,
            .decals = true,
            .glass_refraction = true,
            .fog_shadows = true,
@@ -503,7 +512,7 @@ inline constexpr std::array Presets{
            .motion_blur = Quality::Original,
            .antialiasing = true,
            .bloom = true,
-           .outlines = true,
+           .outlines = Outlines::Original,
            .decals = true,
            .glass_refraction = true,
            .fog_shadows = true,
@@ -518,7 +527,7 @@ inline constexpr std::array Presets{
            .motion_blur = Quality::Original,
            .antialiasing = true,
            .bloom = true,
-           .outlines = true,
+           .outlines = Outlines::Original,
            .decals = true,
            .glass_refraction = true,
            .fog_shadows = true,
