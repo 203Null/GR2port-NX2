@@ -18,12 +18,13 @@ using Core::FileSys::IFile;
 
 constexpr std::string_view ArgsPath = "/app0/args.txt";
 
-// The game's command line with the launch script that opens the episode select with every episode
-// complete: the dump's own words without -disable_sce_dbg, which the game reads and ignores, and
-// "-enter_world LaunchScript free_all_comp" for the dump's "-enter_world LaunchScript root". The
-// game splits the line at spaces, returns and line feeds, and a separator after a separator
-// starts a word, so the words take one space each.
-constexpr std::string ArgsLine(std::string_view dump) {
+// The game's command line: the dump's own words without -disable_sce_dbg, which the game reads and
+// ignores, with "-region Free" for the dump's region and, if episode_select is true,
+// "-enter_world LaunchScript free_all_comp" for the dump's "-enter_world LaunchScript root", the
+// launch script that opens the episode select with every episode complete. The game splits the
+// line at spaces, returns and line feeds, and a separator after a separator starts a word, so the
+// words take one space each.
+constexpr std::string ArgsLine(std::string_view dump, bool episode_select) {
     constexpr std::string_view Separators{" \r\n\0", 4};
     constexpr std::string_view World = "-enter_world LaunchScript free_all_comp";
     std::string line;
@@ -39,7 +40,10 @@ constexpr std::string ArgsLine(std::string_view dump) {
         at = dump.find_first_not_of(Separators, end);
         if (skipped > 0) {
             --skipped;
-        } else if (word == "-enter_world") {
+        } else if (word == "-region") {
+            add("-region Free");
+            skipped = 1;
+        } else if (episode_select && word == "-enter_world") {
             add(World);
             world = true;
             skipped = 2;
@@ -47,7 +51,7 @@ constexpr std::string ArgsLine(std::string_view dump) {
             add(word);
         }
     }
-    if (!world) {
+    if (episode_select && !world) {
         add(World);
     }
     return line + "\r\n";
@@ -55,10 +59,15 @@ constexpr std::string ArgsLine(std::string_view dump) {
 
 // The US dump's args.txt gives the line its player made by hand.
 static_assert(ArgsLine("-region A -disable_sce_dbg -enter_world LaunchScript root -contentid "
-                       "UP9000-CUSA03694_00-GRAVITYRUSH20000\r\n") ==
-              "-region A -enter_world LaunchScript free_all_comp -contentid "
-              "UP9000-CUSA03694_00-GRAVITYRUSH20000\r\n");
-static_assert(ArgsLine("-region J") == "-region J -enter_world LaunchScript free_all_comp\r\n");
+                       "UP9000-CUSA03694_00-GRAVITYRUSH20000\r\n",
+                       true) == "-region Free -enter_world LaunchScript free_all_comp -contentid "
+                                "UP9000-CUSA03694_00-GRAVITYRUSH20000\r\n");
+static_assert(ArgsLine("-region A -disable_sce_dbg -enter_world LaunchScript root -contentid "
+                       "UP9000-CUSA03694_00-GRAVITYRUSH20000\r\n",
+                       false) == "-region Free -enter_world LaunchScript root -contentid "
+                                 "UP9000-CUSA03694_00-GRAVITYRUSH20000\r\n");
+static_assert(ArgsLine("-region J", true) ==
+              "-region Free -enter_world LaunchScript free_all_comp\r\n");
 
 // The changed args.txt: its bytes in memory, the dump's file for the rest of a stat.
 class ArgsFile final : public IFile {
@@ -133,20 +142,19 @@ private:
 } // namespace
 
 std::unique_ptr<IFile> WrapArgs(std::string_view guest_path, std::unique_ptr<IFile> file) {
-    if (guest_path != ArgsPath || !file || !file->IsOpen() ||
-        !GamePatches::IsEnabled(GamePatches::EpisodeSelectPatch, {}, false)) {
+    if (guest_path != ArgsPath || !file || !file->IsOpen()) {
         return file;
     }
     std::string dump(file->Size(), '\0');
     if (file->Read(dump.data(), dump.size()) != static_cast<s64>(dump.size())) {
-        LOG_ERROR(Loader, "GR2port: {} could not read the dump's args.txt",
-                  GamePatches::EpisodeSelectPatch);
+        LOG_ERROR(Loader, "GR2port: could not read the dump's args.txt");
         file->Seek(0, Common::FS::SeekOrigin::SetOrigin);
         return file;
     }
-    std::string line = ArgsLine(dump);
-    LOG_INFO(Loader, "GR2port: {}: the game reads args.txt as \"{}\"",
-             GamePatches::EpisodeSelectPatch, std::string_view{line}.substr(0, line.size() - 2));
+    std::string line =
+        ArgsLine(dump, GamePatches::IsEnabled(GamePatches::EpisodeSelectPatch, {}, false));
+    LOG_INFO(Loader, "GR2port: the game reads args.txt as \"{}\"",
+             std::string_view{line}.substr(0, line.size() - 2));
     return std::make_unique<ArgsFile>(std::move(file), std::move(line));
 }
 
