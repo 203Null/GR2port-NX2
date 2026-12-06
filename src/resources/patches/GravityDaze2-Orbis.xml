@@ -18631,6 +18631,70 @@
             <Line Type="bytes" Address="0x018c7e60" Value="00002044000020440000b4430000b44300002044000020440000b4430000b443"/>
         </PatchList>
     </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Resolution 728x408 (408p, 16:9)" Category="Resolution/No upscaling/16:9" Note="728x408, 16:9." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="980166b9980166bed80266bad802"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00003644c704820000cc43"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="d802000069c898010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="d802000069c898010000"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="d802000041bed8020000b998010000bb98010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="b6000000b966000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="b6000000b966000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="b6000000b966000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="b6000000b966000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000364441c746240000cc43"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000364443c7443e1c0000cc43"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="d8020000b9980100004531c04531c941c787c0920000d802000041c787c492000098010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="b6000000b966000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="b6000000b966000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="b6000000b966000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="b6000000b966000000"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00003644c704820000cc43"/>
+            <Line Type="bytes" Address="0x01888a20" Value="0000364400004c430000803f000000000000000000004c430000803f000000000000b643000000000000803f000000000000b6430000cc43"/>
+            <Line Type="bytes" Address="0x0189e630" Value="000036440000cc43410bb43aa1a0203b"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000b64300004c43000036440000cc43"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000b64300004c43000036440000cc43"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000b64300004c43000036440000cc43"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00003644000036440000cc430000cc4300003644000036440000cc430000cc43"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Resolution 856x480 (480p, 16:9)" Category="Resolution/No upscaling/16:9" Note="856x480, 16:9." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="e00166b9e00166be580366ba5803"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00005644c704820000f043"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="5803000069c8e0010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="5803000069c8e0010000"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="5803000041be58030000b9e0010000bbe0010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="d6000000b978000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="d6000000b978000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="d6000000b978000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="d6000000b978000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000564441c746240000f043"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000564443c7443e1c0000f043"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="58030000b9e00100004531c04531c941c787c09200005803000041c787c4920000e0010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="d6000000b978000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="d6000000b978000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="d6000000b978000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="d6000000b978000000"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00005644c704820000f043"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00005644000070430000803f0000000000000000000070430000803f000000000000d643000000000000803f000000000000d6430000f043"/>
+            <Line Type="bytes" Address="0x0189e630" Value="000056440000f0431a1f993a8988083b"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000d64300007043000056440000f043"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000d64300007043000056440000f043"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000d64300007043000056440000f043"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00005644000056440000f0430000f04300005644000056440000f0430000f043"/>
+        </PatchList>
+    </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Resolution 968x544 (544p, 16:9)" Category="Resolution/No upscaling/16:9" Note="968x544, 16:9." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
         <PatchList>
             <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
@@ -18855,6 +18919,174 @@
             <Line Type="bytes" Address="0x018bdf08" Value="00007045000007450000f04500008745"/>
             <Line Type="bytes" Address="0x018c1388" Value="00007045000007450000f04500008745"/>
             <Line Type="bytes" Address="0x018c7e60" Value="0000f0450000f04500008745000087450000f0450000f0450000874500008745"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="16:10 640x400" Category="Resolution/No upscaling/16:10" Note="640x400, 16:10." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="900166b9900166be800266ba8002"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00002044c704820000c843"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="8002000069c890010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="8002000069c890010000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="8002000041be80020000b990010000bb90010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="a0000000b964000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="a0000000b964000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="a0000000b964000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="a0000000b964000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000204441c746240000c843"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000204443c7443e1c0000c843"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="80020000b9900100004531c04531c941c787c09200008002000041c787c492000090010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="a0000000b964000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="a0000000b964000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="a0000000b964000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="a0000000b964000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00002044c704820000c843"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00002044000048430000803f0000000000000000000048430000803f000000000000a043000000000000803f000000000000a0430000c843"/>
+            <Line Type="bytes" Address="0x01896d30" Value="cdcccc3fcdcccc3fcdcccc3fcdcccc3f"/>
+            <Line Type="bytes" Address="0x01897960" Value="cdcccc3fcdcccc3fcdcccc3fcdcccc3f"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="cdcccc3fcdcccc3fcdcccc3fcdcccc3f"/>
+            <Line Type="bytes" Address="0x0189b080" Value="cdcccc3fcdcccc3fcdcccc3fcdcccc3f"/>
+            <Line Type="bytes" Address="0x0189b990" Value="cdcccc3fcdcccc3fcdcccc3fcdcccc3f"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="cdcccc3fcdcccc3fcdcccc3fcdcccc3f"/>
+            <Line Type="bytes" Address="0x0189e630" Value="000020440000c843cdcccc3a0ad7233b"/>
+            <Line Type="bytes" Address="0x018a1130" Value="cdcccc3fcdcccc3fcdcccc3fcdcccc3f"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000a04300004843000020440000c843"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000a04300004843000020440000c843"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000a04300004843000020440000c843"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c3098" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c3168" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c3198" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c3260" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c365c" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c3714" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c375c" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00002044000020440000c8430000c84300002044000020440000c8430000c843"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="16:10 728x456" Category="Resolution/No upscaling/16:10" Note="728x456, 16:10." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="c80166b9c80166bed80266bad802"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00003644c704820000e443"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="d802000069c8c8010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="d802000069c8c8010000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="d802000041bed8020000b9c8010000bbc8010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="b6000000b972000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="b6000000b972000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="b6000000b972000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="b6000000b972000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000364441c746240000e443"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000364443c7443e1c0000e443"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="d8020000b9c80100004531c04531c941c787c0920000d802000041c787c4920000c8010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="b6000000b972000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="b6000000b972000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="b6000000b972000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="b6000000b972000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00003644c704820000e443"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00003644000064430000803f0000000000000000000064430000803f000000000000b643000000000000803f000000000000b6430000e443"/>
+            <Line Type="bytes" Address="0x01896d30" Value="cdcccc3fcdcccc3fcdcccc3fcdcccc3f"/>
+            <Line Type="bytes" Address="0x01897960" Value="cdcccc3fcdcccc3fcdcccc3fcdcccc3f"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="cdcccc3fcdcccc3fcdcccc3fcdcccc3f"/>
+            <Line Type="bytes" Address="0x0189b080" Value="cdcccc3fcdcccc3fcdcccc3fcdcccc3f"/>
+            <Line Type="bytes" Address="0x0189b990" Value="cdcccc3fcdcccc3fcdcccc3fcdcccc3f"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="cdcccc3fcdcccc3fcdcccc3fcdcccc3f"/>
+            <Line Type="bytes" Address="0x0189e630" Value="000036440000e443410bb43a24b80f3b"/>
+            <Line Type="bytes" Address="0x018a1130" Value="cdcccc3fcdcccc3fcdcccc3fcdcccc3f"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000b64300006443000036440000e443"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000b64300006443000036440000e443"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000b64300006443000036440000e443"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c3098" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c3168" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c3198" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c3260" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c365c" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c3714" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c375c" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00003644000036440000e4430000e44300003644000036440000e4430000e443"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="16:10 856x536" Category="Resolution/No upscaling/16:10" Note="856x536, 16:10." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="180266b9180266be580366ba5803"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00005644c7048200000644"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="5803000069c818020000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="5803000069c818020000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="5803000041be58030000b918020000bb18020000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="d6000000b986000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="d6000000b986000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="d6000000b986000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="d6000000b986000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000564441c7462400000644"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000564443c7443e1c00000644"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="58030000b9180200004531c04531c941c787c09200005803000041c787c492000018020000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="d6000000b986000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="d6000000b986000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="d6000000b986000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="d6000000b986000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00005644c7048200000644"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00005644000086430000803f0000000000000000000086430000803f000000000000d643000000000000803f000000000000d64300000644"/>
+            <Line Type="bytes" Address="0x01896d30" Value="cdcccc3fcdcccc3fcdcccc3fcdcccc3f"/>
+            <Line Type="bytes" Address="0x01897960" Value="cdcccc3fcdcccc3fcdcccc3fcdcccc3f"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="cdcccc3fcdcccc3fcdcccc3fcdcccc3f"/>
+            <Line Type="bytes" Address="0x0189b080" Value="cdcccc3fcdcccc3fcdcccc3fcdcccc3f"/>
+            <Line Type="bytes" Address="0x0189b990" Value="cdcccc3fcdcccc3fcdcccc3fcdcccc3f"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="cdcccc3fcdcccc3fcdcccc3fcdcccc3f"/>
+            <Line Type="bytes" Address="0x0189e630" Value="00005644000006441a1f993a8d89f43a"/>
+            <Line Type="bytes" Address="0x018a1130" Value="cdcccc3fcdcccc3fcdcccc3fcdcccc3f"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000d643000086430000564400000644"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000d643000086430000564400000644"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000d643000086430000564400000644"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c3098" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c3168" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c3198" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c3260" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c365c" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c3714" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c375c" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="cdcccc3f"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="0000564400005644000006440000064400005644000056440000064400000644"/>
         </PatchList>
     </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="16:10 968x604" Category="Resolution/No upscaling/16:10" Note="968x604, 16:10." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
@@ -19308,6 +19540,174 @@
             <Line Type="bytes" Address="0x018c7e60" Value="0000f0450000f04500009645000096450000f0450000f0450000964500009645"/>
         </PatchList>
     </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="3:2 640x424" Category="Resolution/No upscaling/3:2" Note="640x424, 3:2." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="a80166b9a80166be800266ba8002"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00002044c704820000d443"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="8002000069c8a8010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="8002000069c8a8010000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="8002000041be80020000b9a8010000bba8010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="a0000000b96a000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="a0000000b96a000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="a0000000b96a000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="a0000000b96a000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000204441c746240000d443"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000204443c7443e1c0000d443"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="80020000b9a80100004531c04531c941c787c09200008002000041c787c4920000a8010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="a0000000b96a000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="a0000000b96a000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="a0000000b96a000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="a0000000b96a000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00002044c704820000d443"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00002044000054430000803f0000000000000000000054430000803f000000000000a043000000000000803f000000000000a0430000d443"/>
+            <Line Type="bytes" Address="0x01896d30" Value="0000c03f0000c03f0000c03f0000c03f"/>
+            <Line Type="bytes" Address="0x01897960" Value="0000c03f0000c03f0000c03f0000c03f"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="0000c03f0000c03f0000c03f0000c03f"/>
+            <Line Type="bytes" Address="0x0189b080" Value="0000c03f0000c03f0000c03f0000c03f"/>
+            <Line Type="bytes" Address="0x0189b990" Value="0000c03f0000c03f0000c03f0000c03f"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="0000c03f0000c03f0000c03f0000c03f"/>
+            <Line Type="bytes" Address="0x0189e630" Value="000020440000d443cdcccc3ae8901a3b"/>
+            <Line Type="bytes" Address="0x018a1130" Value="0000c03f0000c03f0000c03f0000c03f"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000a04300005443000020440000d443"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000a04300005443000020440000d443"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000a04300005443000020440000d443"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c3098" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c3168" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c3198" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c3260" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c365c" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c3714" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c375c" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00002044000020440000d4430000d44300002044000020440000d4430000d443"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="3:2 728x488" Category="Resolution/No upscaling/3:2" Note="728x488, 3:2." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="e80166b9e80166bed80266bad802"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00003644c704820000f443"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="d802000069c8e8010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="d802000069c8e8010000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="d802000041bed8020000b9e8010000bbe8010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="b6000000b97a000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="b6000000b97a000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="b6000000b97a000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="b6000000b97a000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000364441c746240000f443"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000364443c7443e1c0000f443"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="d8020000b9e80100004531c04531c941c787c0920000d802000041c787c4920000e8010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="b6000000b97a000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="b6000000b97a000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="b6000000b97a000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="b6000000b97a000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00003644c704820000f443"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00003644000074430000803f0000000000000000000074430000803f000000000000b643000000000000803f000000000000b6430000f443"/>
+            <Line Type="bytes" Address="0x01896d30" Value="0000c03f0000c03f0000c03f0000c03f"/>
+            <Line Type="bytes" Address="0x01897960" Value="0000c03f0000c03f0000c03f0000c03f"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="0000c03f0000c03f0000c03f0000c03f"/>
+            <Line Type="bytes" Address="0x0189b080" Value="0000c03f0000c03f0000c03f0000c03f"/>
+            <Line Type="bytes" Address="0x0189b990" Value="0000c03f0000c03f0000c03f0000c03f"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="0000c03f0000c03f0000c03f0000c03f"/>
+            <Line Type="bytes" Address="0x0189e630" Value="000036440000f443410bb43a8a4b063b"/>
+            <Line Type="bytes" Address="0x018a1130" Value="0000c03f0000c03f0000c03f0000c03f"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000b64300007443000036440000f443"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000b64300007443000036440000f443"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000b64300007443000036440000f443"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c3098" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c3168" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c3198" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c3260" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c365c" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c3714" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c375c" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00003644000036440000f4430000f44300003644000036440000f4430000f443"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="3:2 856x568" Category="Resolution/No upscaling/3:2" Note="856x568, 3:2." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="380266b9380266be580366ba5803"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00005644c7048200000e44"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="5803000069c838020000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="5803000069c838020000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="5803000041be58030000b938020000bb38020000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="d6000000b98e000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="d6000000b98e000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="d6000000b98e000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="d6000000b98e000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000564441c7462400000e44"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000564443c7443e1c00000e44"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="58030000b9380200004531c04531c941c787c09200005803000041c787c492000038020000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="d6000000b98e000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="d6000000b98e000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="d6000000b98e000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="d6000000b98e000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00005644c7048200000e44"/>
+            <Line Type="bytes" Address="0x01888a20" Value="0000564400008e430000803f000000000000000000008e430000803f000000000000d643000000000000803f000000000000d64300000e44"/>
+            <Line Type="bytes" Address="0x01896d30" Value="0000c03f0000c03f0000c03f0000c03f"/>
+            <Line Type="bytes" Address="0x01897960" Value="0000c03f0000c03f0000c03f0000c03f"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="0000c03f0000c03f0000c03f0000c03f"/>
+            <Line Type="bytes" Address="0x0189b080" Value="0000c03f0000c03f0000c03f0000c03f"/>
+            <Line Type="bytes" Address="0x0189b990" Value="0000c03f0000c03f0000c03f0000c03f"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="0000c03f0000c03f0000c03f0000c03f"/>
+            <Line Type="bytes" Address="0x0189e630" Value="0000564400000e441a1f993ab4c2e63a"/>
+            <Line Type="bytes" Address="0x018a1130" Value="0000c03f0000c03f0000c03f0000c03f"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000d64300008e430000564400000e44"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000d64300008e430000564400000e44"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000d64300008e430000564400000e44"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c3098" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c3168" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c3198" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c3260" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c365c" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c3714" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c375c" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="0000c03f"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="000056440000564400000e4400000e44000056440000564400000e4400000e44"/>
+        </PatchList>
+    </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="3:2 968x648" Category="Resolution/No upscaling/3:2" Note="968x648, 3:2." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
         <PatchList>
             <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
@@ -19759,6 +20159,174 @@
             <Line Type="bytes" Address="0x018c7e60" Value="0000f0450000f0450000a0450000a0450000f0450000f0450000a0450000a045"/>
         </PatchList>
     </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="4:3 640x480" Category="Resolution/No upscaling/4:3" Note="640x480, 4:3." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="e00166b9e00166be800266ba8002"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00002044c704820000f043"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="8002000069c8e0010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="8002000069c8e0010000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="8002000041be80020000b9e0010000bbe0010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="a0000000b978000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="a0000000b978000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="a0000000b978000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="a0000000b978000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000204441c746240000f043"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000204443c7443e1c0000f043"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="80020000b9e00100004531c04531c941c787c09200008002000041c787c4920000e0010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="a0000000b978000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="a0000000b978000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="a0000000b978000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="a0000000b978000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00002044c704820000f043"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00002044000070430000803f0000000000000000000070430000803f000000000000a043000000000000803f000000000000a0430000f043"/>
+            <Line Type="bytes" Address="0x01896d30" Value="abaaaa3fabaaaa3fabaaaa3fabaaaa3f"/>
+            <Line Type="bytes" Address="0x01897960" Value="abaaaa3fabaaaa3fabaaaa3fabaaaa3f"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="abaaaa3fabaaaa3fabaaaa3fabaaaa3f"/>
+            <Line Type="bytes" Address="0x0189b080" Value="abaaaa3fabaaaa3fabaaaa3fabaaaa3f"/>
+            <Line Type="bytes" Address="0x0189b990" Value="abaaaa3fabaaaa3fabaaaa3fabaaaa3f"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="abaaaa3fabaaaa3fabaaaa3fabaaaa3f"/>
+            <Line Type="bytes" Address="0x0189e630" Value="000020440000f043cdcccc3a8988083b"/>
+            <Line Type="bytes" Address="0x018a1130" Value="abaaaa3fabaaaa3fabaaaa3fabaaaa3f"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000a04300007043000020440000f043"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000a04300007043000020440000f043"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000a04300007043000020440000f043"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c3098" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c3168" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c3198" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c3260" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c365c" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c3714" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c375c" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00002044000020440000f0430000f04300002044000020440000f0430000f043"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="4:3 728x544" Category="Resolution/No upscaling/4:3" Note="728x544, 4:3." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="200266b9200266bed80266bad802"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00003644c7048200000844"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="d802000069c820020000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="d802000069c820020000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="d802000041bed8020000b920020000bb20020000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="b6000000b988000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="b6000000b988000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="b6000000b988000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="b6000000b988000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000364441c7462400000844"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000364443c7443e1c00000844"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="d8020000b9200200004531c04531c941c787c0920000d802000041c787c492000020020000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="b6000000b988000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="b6000000b988000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="b6000000b988000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="b6000000b988000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00003644c7048200000844"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00003644000088430000803f0000000000000000000088430000803f000000000000b643000000000000803f000000000000b64300000844"/>
+            <Line Type="bytes" Address="0x01896d30" Value="abaaaa3fabaaaa3fabaaaa3fabaaaa3f"/>
+            <Line Type="bytes" Address="0x01897960" Value="abaaaa3fabaaaa3fabaaaa3fabaaaa3f"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="abaaaa3fabaaaa3fabaaaa3fabaaaa3f"/>
+            <Line Type="bytes" Address="0x0189b080" Value="abaaaa3fabaaaa3fabaaaa3fabaaaa3f"/>
+            <Line Type="bytes" Address="0x0189b990" Value="abaaaa3fabaaaa3fabaaaa3fabaaaa3f"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="abaaaa3fabaaaa3fabaaaa3fabaaaa3f"/>
+            <Line Type="bytes" Address="0x0189e630" Value="0000364400000844410bb43af1f0f03a"/>
+            <Line Type="bytes" Address="0x018a1130" Value="abaaaa3fabaaaa3fabaaaa3fabaaaa3f"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000b643000088430000364400000844"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000b643000088430000364400000844"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000b643000088430000364400000844"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c3098" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c3168" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c3198" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c3260" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c365c" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c3714" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c375c" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="0000364400003644000008440000084400003644000036440000084400000844"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="4:3 856x640" Category="Resolution/No upscaling/4:3" Note="856x640, 4:3." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="800266b9800266be580366ba5803"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00005644c7048200002044"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="5803000069c880020000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="5803000069c880020000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="5803000041be58030000b980020000bb80020000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="d6000000b9a0000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="d6000000b9a0000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="d6000000b9a0000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="d6000000b9a0000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000564441c7462400002044"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000564443c7443e1c00002044"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="58030000b9800200004531c04531c941c787c09200005803000041c787c492000080020000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="d6000000b9a0000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="d6000000b9a0000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="d6000000b9a0000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="d6000000b9a0000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00005644c7048200002044"/>
+            <Line Type="bytes" Address="0x01888a20" Value="000056440000a0430000803f00000000000000000000a0430000803f000000000000d643000000000000803f000000000000d64300002044"/>
+            <Line Type="bytes" Address="0x01896d30" Value="abaaaa3fabaaaa3fabaaaa3fabaaaa3f"/>
+            <Line Type="bytes" Address="0x01897960" Value="abaaaa3fabaaaa3fabaaaa3fabaaaa3f"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="abaaaa3fabaaaa3fabaaaa3fabaaaa3f"/>
+            <Line Type="bytes" Address="0x0189b080" Value="abaaaa3fabaaaa3fabaaaa3fabaaaa3f"/>
+            <Line Type="bytes" Address="0x0189b990" Value="abaaaa3fabaaaa3fabaaaa3fabaaaa3f"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="abaaaa3fabaaaa3fabaaaa3fabaaaa3f"/>
+            <Line Type="bytes" Address="0x0189e630" Value="00005644000020441a1f993acdcccc3a"/>
+            <Line Type="bytes" Address="0x018a1130" Value="abaaaa3fabaaaa3fabaaaa3fabaaaa3f"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000d6430000a0430000564400002044"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000d6430000a0430000564400002044"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000d6430000a0430000564400002044"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c3098" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c3168" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c3198" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c3260" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c365c" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c3714" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c375c" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="abaaaa3f"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="0000564400005644000020440000204400005644000056440000204400002044"/>
+        </PatchList>
+    </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="4:3 968x728" Category="Resolution/No upscaling/4:3" Note="968x728, 4:3." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
         <PatchList>
             <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
@@ -20208,6 +20776,180 @@
             <Line Type="bytes" Address="0x018c375c" Value="abaaaa3f"/>
             <Line Type="bytes" Address="0x018c4ea4" Value="abaaaa3f"/>
             <Line Type="bytes" Address="0x018c7e60" Value="0000f0450000f0450000b4450000b4450000f0450000f0450000b4450000b445"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="18:9 720x360" Category="Resolution/No upscaling/18:9" Note="720x360, 18:9." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="680166b9680166bed00266bad002"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00003444c704820000b443"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="00000040"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="d002000069c868010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="d002000069c868010000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="00000040"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="d002000041bed0020000b968010000bb68010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="b4000000b95a000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="b4000000b95a000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="b4000000b95a000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="b4000000b95a000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000344441c746240000b443"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000344443c7443e1c0000b443"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="d0020000b9680100004531c04531c941c787c0920000d002000041c787c492000068010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="b4000000b95a000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="b4000000b95a000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="b4000000b95a000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="b4000000b95a000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="00000040"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="00000040"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="00000040"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00003444c704820000b443"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00003444000034430000803f0000000000000000000034430000803f000000000000b443000000000000803f000000000000b4430000b443"/>
+            <Line Type="bytes" Address="0x01896d30" Value="00000040000000400000004000000040"/>
+            <Line Type="bytes" Address="0x01897960" Value="00000040000000400000004000000040"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="00000040000000400000004000000040"/>
+            <Line Type="bytes" Address="0x0189b080" Value="00000040000000400000004000000040"/>
+            <Line Type="bytes" Address="0x0189b990" Value="00000040000000400000004000000040"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="00000040000000400000004000000040"/>
+            <Line Type="bytes" Address="0x0189e630" Value="000034440000b443610bb63a610b363b"/>
+            <Line Type="bytes" Address="0x018a1130" Value="00000040000000400000004000000040"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000b44300003443000034440000b443"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000b44300003443000034440000b443"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000b44300003443000034440000b443"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c3098" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c3168" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c3198" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c3260" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c365c" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c3714" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c375c" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00003444000034440000b4430000b44300003444000034440000b4430000b443"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="18:9 816x408" Category="Resolution/No upscaling/18:9" Note="816x408, 18:9." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="980166b9980166be300366ba3003"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00004c44c704820000cc43"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="00000040"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="3003000069c898010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="3003000069c898010000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="00000040"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="3003000041be30030000b998010000bb98010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="cc000000b966000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="cc000000b966000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="cc000000b966000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="cc000000b966000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="00004c4441c746240000cc43"/>
+            <Line Type="bytes" Address="0x013de146" Value="00004c4443c7443e1c0000cc43"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="30030000b9980100004531c04531c941c787c09200003003000041c787c492000098010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="cc000000b966000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="cc000000b966000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="cc000000b966000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="cc000000b966000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="00000040"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="00000040"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="00000040"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00004c44c704820000cc43"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00004c4400004c430000803f000000000000000000004c430000803f000000000000cc43000000000000803f000000000000cc430000cc43"/>
+            <Line Type="bytes" Address="0x01896d30" Value="00000040000000400000004000000040"/>
+            <Line Type="bytes" Address="0x01897960" Value="00000040000000400000004000000040"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="00000040000000400000004000000040"/>
+            <Line Type="bytes" Address="0x0189b080" Value="00000040000000400000004000000040"/>
+            <Line Type="bytes" Address="0x0189b990" Value="00000040000000400000004000000040"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="00000040000000400000004000000040"/>
+            <Line Type="bytes" Address="0x0189e630" Value="00004c440000cc43a1a0a03aa1a0203b"/>
+            <Line Type="bytes" Address="0x018a1130" Value="00000040000000400000004000000040"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000cc4300004c4300004c440000cc43"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000cc4300004c4300004c440000cc43"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000cc4300004c4300004c440000cc43"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c3098" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c3168" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c3198" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c3260" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c365c" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c3714" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c375c" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00004c4400004c440000cc430000cc4300004c4400004c440000cc430000cc43"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="18:9 960x480" Category="Resolution/No upscaling/18:9" Note="960x480, 18:9." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="e00166b9e00166bec00366bac003"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00007044c704820000f043"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="00000040"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="c003000069c8e0010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="c003000069c8e0010000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="00000040"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="c003000041bec0030000b9e0010000bbe0010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="f0000000b978000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="f0000000b978000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="f0000000b978000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="f0000000b978000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000704441c746240000f043"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000704443c7443e1c0000f043"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="c0030000b9e00100004531c04531c941c787c0920000c003000041c787c4920000e0010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="f0000000b978000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="f0000000b978000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="f0000000b978000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="f0000000b978000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="00000040"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="00000040"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="00000040"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00007044c704820000f043"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00007044000070430000803f0000000000000000000070430000803f000000000000f043000000000000803f000000000000f0430000f043"/>
+            <Line Type="bytes" Address="0x01896d30" Value="00000040000000400000004000000040"/>
+            <Line Type="bytes" Address="0x01897960" Value="00000040000000400000004000000040"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="00000040000000400000004000000040"/>
+            <Line Type="bytes" Address="0x0189b080" Value="00000040000000400000004000000040"/>
+            <Line Type="bytes" Address="0x0189b990" Value="00000040000000400000004000000040"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="00000040000000400000004000000040"/>
+            <Line Type="bytes" Address="0x0189e630" Value="000070440000f0438988883a8988083b"/>
+            <Line Type="bytes" Address="0x018a1130" Value="00000040000000400000004000000040"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000f04300007043000070440000f043"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000f04300007043000070440000f043"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000f04300007043000070440000f043"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c3098" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c3168" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c3198" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c3260" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c365c" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c3714" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c375c" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="00000040"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00007044000070440000f0430000f04300007044000070440000f0430000f043"/>
         </PatchList>
     </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="18:9 1088x544" Category="Resolution/No upscaling/18:9" Note="1088x544, 18:9." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
@@ -20677,6 +21419,180 @@
             <Line Type="bytes" Address="0x018c7e60" Value="0000074600000746000087450000874500000746000007460000874500008745"/>
         </PatchList>
     </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="19:9 760x360" Category="Resolution/No upscaling/19:9" Note="760x360, 19:9." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="680166b9680166bef80266baf802"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00003e44c704820000b443"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="721c0740"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="f802000069c868010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="f802000069c868010000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="721c0740"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="f802000041bef8020000b968010000bb68010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="be000000b95a000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="be000000b95a000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="be000000b95a000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="be000000b95a000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="00003e4441c746240000b443"/>
+            <Line Type="bytes" Address="0x013de146" Value="00003e4443c7443e1c0000b443"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="f8020000b9680100004531c04531c941c787c0920000f802000041c787c492000068010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="be000000b95a000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="be000000b95a000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="be000000b95a000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="be000000b95a000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="721c0740"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="721c0740"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="721c0740"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00003e44c704820000b443"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00003e44000034430000803f0000000000000000000034430000803f000000000000be43000000000000803f000000000000be430000b443"/>
+            <Line Type="bytes" Address="0x01896d30" Value="721c0740721c0740721c0740721c0740"/>
+            <Line Type="bytes" Address="0x01897960" Value="721c0740721c0740721c0740721c0740"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="721c0740721c0740721c0740721c0740"/>
+            <Line Type="bytes" Address="0x0189b080" Value="721c0740721c0740721c0740721c0740"/>
+            <Line Type="bytes" Address="0x0189b990" Value="721c0740721c0740721c0740721c0740"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="721c0740721c0740721c0740721c0740"/>
+            <Line Type="bytes" Address="0x0189e630" Value="00003e440000b4439276ac3a610b363b"/>
+            <Line Type="bytes" Address="0x018a1130" Value="721c0740721c0740721c0740721c0740"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000be430000344300003e440000b443"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000be430000344300003e440000b443"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000be430000344300003e440000b443"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c3098" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c3168" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c3198" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c3260" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c365c" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c3714" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c375c" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00003e4400003e440000b4430000b44300003e4400003e440000b4430000b443"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="19:9 864x408" Category="Resolution/No upscaling/19:9" Note="864x408, 19:9." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="980166b9980166be600366ba6003"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00005844c704820000cc43"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="721c0740"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="6003000069c898010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="6003000069c898010000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="721c0740"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="6003000041be60030000b998010000bb98010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="d8000000b966000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="d8000000b966000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="d8000000b966000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="d8000000b966000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000584441c746240000cc43"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000584443c7443e1c0000cc43"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="60030000b9980100004531c04531c941c787c09200006003000041c787c492000098010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="d8000000b966000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="d8000000b966000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="d8000000b966000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="d8000000b966000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="721c0740"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="721c0740"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="721c0740"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00005844c704820000cc43"/>
+            <Line Type="bytes" Address="0x01888a20" Value="0000584400004c430000803f000000000000000000004c430000803f000000000000d843000000000000803f000000000000d8430000cc43"/>
+            <Line Type="bytes" Address="0x01896d30" Value="721c0740721c0740721c0740721c0740"/>
+            <Line Type="bytes" Address="0x01897960" Value="721c0740721c0740721c0740721c0740"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="721c0740721c0740721c0740721c0740"/>
+            <Line Type="bytes" Address="0x0189b080" Value="721c0740721c0740721c0740721c0740"/>
+            <Line Type="bytes" Address="0x0189b990" Value="721c0740721c0740721c0740721c0740"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="721c0740721c0740721c0740721c0740"/>
+            <Line Type="bytes" Address="0x0189e630" Value="000058440000cc4326b4973aa1a0203b"/>
+            <Line Type="bytes" Address="0x018a1130" Value="721c0740721c0740721c0740721c0740"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000d84300004c43000058440000cc43"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000d84300004c43000058440000cc43"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000d84300004c43000058440000cc43"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c3098" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c3168" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c3198" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c3260" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c365c" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c3714" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c375c" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00005844000058440000cc430000cc4300005844000058440000cc430000cc43"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="19:9 1016x480" Category="Resolution/No upscaling/19:9" Note="1016x480, 19:9." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="e00166b9e00166bef80366baf803"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00007e44c704820000f043"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="721c0740"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="f803000069c8e0010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="f803000069c8e0010000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="721c0740"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="f803000041bef8030000b9e0010000bbe0010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="fe000000b978000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="fe000000b978000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="fe000000b978000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="fe000000b978000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="00007e4441c746240000f043"/>
+            <Line Type="bytes" Address="0x013de146" Value="00007e4443c7443e1c0000f043"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="f8030000b9e00100004531c04531c941c787c0920000f803000041c787c4920000e0010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="fe000000b978000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="fe000000b978000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="fe000000b978000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="fe000000b978000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="721c0740"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="721c0740"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="721c0740"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00007e44c704820000f043"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00007e44000070430000803f0000000000000000000070430000803f000000000000fe43000000000000803f000000000000fe430000f043"/>
+            <Line Type="bytes" Address="0x01896d30" Value="721c0740721c0740721c0740721c0740"/>
+            <Line Type="bytes" Address="0x01897960" Value="721c0740721c0740721c0740721c0740"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="721c0740721c0740721c0740721c0740"/>
+            <Line Type="bytes" Address="0x0189b080" Value="721c0740721c0740721c0740721c0740"/>
+            <Line Type="bytes" Address="0x0189b990" Value="721c0740721c0740721c0740721c0740"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="721c0740721c0740721c0740721c0740"/>
+            <Line Type="bytes" Address="0x0189e630" Value="00007e440000f0430402813a8988083b"/>
+            <Line Type="bytes" Address="0x018a1130" Value="721c0740721c0740721c0740721c0740"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000fe430000704300007e440000f043"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000fe430000704300007e440000f043"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000fe430000704300007e440000f043"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c3098" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c3168" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c3198" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c3260" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c365c" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c3714" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c375c" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="721c0740"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00007e4400007e440000f0430000f04300007e4400007e440000f0430000f043"/>
+        </PatchList>
+    </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="19:9 1152x544" Category="Resolution/No upscaling/19:9" Note="1152x544, 19:9." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
         <PatchList>
             <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
@@ -21142,6 +22058,180 @@
             <Line Type="bytes" Address="0x018c375c" Value="721c0740"/>
             <Line Type="bytes" Address="0x018c4ea4" Value="721c0740"/>
             <Line Type="bytes" Address="0x018c7e60" Value="00800e4600800e46000087450000874500800e4600800e460000874500008745"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="19.5:9 784x360" Category="Resolution/No upscaling/19.5:9" Note="784x360, 19.5:9." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="680166b9680166be100366ba1003"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00004444c704820000b443"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="1003000069c868010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="1003000069c868010000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="1003000041be10030000b968010000bb68010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="c4000000b95a000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="c4000000b95a000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="c4000000b95a000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="c4000000b95a000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000444441c746240000b443"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000444443c7443e1c0000b443"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="10030000b9680100004531c04531c941c787c09200001003000041c787c492000068010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="c4000000b95a000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="c4000000b95a000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="c4000000b95a000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="c4000000b95a000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00004444c704820000b443"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00004444000034430000803f0000000000000000000034430000803f000000000000c443000000000000803f000000000000c4430000b443"/>
+            <Line Type="bytes" Address="0x01896d30" Value="abaa0a40abaa0a40abaa0a40abaa0a40"/>
+            <Line Type="bytes" Address="0x01897960" Value="abaa0a40abaa0a40abaa0a40abaa0a40"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="abaa0a40abaa0a40abaa0a40abaa0a40"/>
+            <Line Type="bytes" Address="0x0189b080" Value="abaa0a40abaa0a40abaa0a40abaa0a40"/>
+            <Line Type="bytes" Address="0x0189b990" Value="abaa0a40abaa0a40abaa0a40abaa0a40"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="abaa0a40abaa0a40abaa0a40abaa0a40"/>
+            <Line Type="bytes" Address="0x0189e630" Value="000044440000b443052fa73a610b363b"/>
+            <Line Type="bytes" Address="0x018a1130" Value="abaa0a40abaa0a40abaa0a40abaa0a40"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000c44300003443000044440000b443"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000c44300003443000044440000b443"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000c44300003443000044440000b443"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c3098" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c3168" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c3198" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c3260" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c365c" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c3714" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c375c" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00004444000044440000b4430000b44300004444000044440000b4430000b443"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="19.5:9 888x408" Category="Resolution/No upscaling/19.5:9" Note="888x408, 19.5:9." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="980166b9980166be780366ba7803"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00005e44c704820000cc43"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="7803000069c898010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="7803000069c898010000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="7803000041be78030000b998010000bb98010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="de000000b966000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="de000000b966000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="de000000b966000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="de000000b966000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="00005e4441c746240000cc43"/>
+            <Line Type="bytes" Address="0x013de146" Value="00005e4443c7443e1c0000cc43"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="78030000b9980100004531c04531c941c787c09200007803000041c787c492000098010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="de000000b966000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="de000000b966000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="de000000b966000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="de000000b966000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00005e44c704820000cc43"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00005e4400004c430000803f000000000000000000004c430000803f000000000000de43000000000000803f000000000000de430000cc43"/>
+            <Line Type="bytes" Address="0x01896d30" Value="abaa0a40abaa0a40abaa0a40abaa0a40"/>
+            <Line Type="bytes" Address="0x01897960" Value="abaa0a40abaa0a40abaa0a40abaa0a40"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="abaa0a40abaa0a40abaa0a40abaa0a40"/>
+            <Line Type="bytes" Address="0x0189b080" Value="abaa0a40abaa0a40abaa0a40abaa0a40"/>
+            <Line Type="bytes" Address="0x0189b990" Value="abaa0a40abaa0a40abaa0a40abaa0a40"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="abaa0a40abaa0a40abaa0a40abaa0a40"/>
+            <Line Type="bytes" Address="0x0189e630" Value="00005e440000cc43869a933aa1a0203b"/>
+            <Line Type="bytes" Address="0x018a1130" Value="abaa0a40abaa0a40abaa0a40abaa0a40"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000de4300004c4300005e440000cc43"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000de4300004c4300005e440000cc43"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000de4300004c4300005e440000cc43"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c3098" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c3168" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c3198" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c3260" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c365c" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c3714" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c375c" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00005e4400005e440000cc430000cc4300005e4400005e440000cc430000cc43"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="19.5:9 1040x480" Category="Resolution/No upscaling/19.5:9" Note="1040x480, 19.5:9." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="e00166b9e00166be100466ba1004"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00008244c704820000f043"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="1004000069c8e0010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="1004000069c8e0010000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="1004000041be10040000b9e0010000bbe0010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="04010000b978000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="04010000b978000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="04010000b978000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="04010000b978000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000824441c746240000f043"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000824443c7443e1c0000f043"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="10040000b9e00100004531c04531c941c787c09200001004000041c787c4920000e0010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="04010000b978000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="04010000b978000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="04010000b978000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="04010000b978000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00008244c704820000f043"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00008244000070430000803f0000000000000000000070430000803f0000000000000244000000000000803f00000000000002440000f043"/>
+            <Line Type="bytes" Address="0x01896d30" Value="abaa0a40abaa0a40abaa0a40abaa0a40"/>
+            <Line Type="bytes" Address="0x01897960" Value="abaa0a40abaa0a40abaa0a40abaa0a40"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="abaa0a40abaa0a40abaa0a40abaa0a40"/>
+            <Line Type="bytes" Address="0x0189b080" Value="abaa0a40abaa0a40abaa0a40abaa0a40"/>
+            <Line Type="bytes" Address="0x0189b990" Value="abaa0a40abaa0a40abaa0a40abaa0a40"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="abaa0a40abaa0a40abaa0a40abaa0a40"/>
+            <Line Type="bytes" Address="0x0189e630" Value="000082440000f043c10f7c3a8988083b"/>
+            <Line Type="bytes" Address="0x018a1130" Value="abaa0a40abaa0a40abaa0a40abaa0a40"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000024400007043000082440000f043"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000024400007043000082440000f043"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000024400007043000082440000f043"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c3098" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c3168" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c3198" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c3260" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c365c" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c3714" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c375c" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="abaa0a40"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00008244000082440000f0430000f04300008244000082440000f0430000f043"/>
         </PatchList>
     </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="19.5:9 1176x544" Category="Resolution/No upscaling/19.5:9" Note="1176x544, 19.5:9." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
@@ -21611,6 +22701,180 @@
             <Line Type="bytes" Address="0x018c7e60" Value="0040124600401246000087450000874500401246004012460000874500008745"/>
         </PatchList>
     </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="20:9 800x360" Category="Resolution/No upscaling/20:9" Note="800x360, 20:9." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="680166b9680166be200366ba2003"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00004844c704820000b443"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="2003000069c868010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="2003000069c868010000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="2003000041be20030000b968010000bb68010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="c8000000b95a000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="c8000000b95a000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="c8000000b95a000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="c8000000b95a000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000484441c746240000b443"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000484443c7443e1c0000b443"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="20030000b9680100004531c04531c941c787c09200002003000041c787c492000068010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="c8000000b95a000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="c8000000b95a000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="c8000000b95a000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="c8000000b95a000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00004844c704820000b443"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00004844000034430000803f0000000000000000000034430000803f000000000000c843000000000000803f000000000000c8430000b443"/>
+            <Line Type="bytes" Address="0x01896d30" Value="e4380e40e4380e40e4380e40e4380e40"/>
+            <Line Type="bytes" Address="0x01897960" Value="e4380e40e4380e40e4380e40e4380e40"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="e4380e40e4380e40e4380e40e4380e40"/>
+            <Line Type="bytes" Address="0x0189b080" Value="e4380e40e4380e40e4380e40e4380e40"/>
+            <Line Type="bytes" Address="0x0189b990" Value="e4380e40e4380e40e4380e40e4380e40"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="e4380e40e4380e40e4380e40e4380e40"/>
+            <Line Type="bytes" Address="0x0189e630" Value="000048440000b4430ad7a33a610b363b"/>
+            <Line Type="bytes" Address="0x018a1130" Value="e4380e40e4380e40e4380e40e4380e40"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000c84300003443000048440000b443"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000c84300003443000048440000b443"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000c84300003443000048440000b443"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c3098" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c3168" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c3198" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c3260" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c365c" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c3714" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c375c" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00004844000048440000b4430000b44300004844000048440000b4430000b443"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="20:9 904x408" Category="Resolution/No upscaling/20:9" Note="904x408, 20:9." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="980166b9980166be880366ba8803"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00006244c704820000cc43"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="8803000069c898010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="8803000069c898010000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="8803000041be88030000b998010000bb98010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="e2000000b966000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="e2000000b966000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="e2000000b966000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="e2000000b966000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000624441c746240000cc43"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000624443c7443e1c0000cc43"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="88030000b9980100004531c04531c941c787c09200008803000041c787c492000098010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="e2000000b966000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="e2000000b966000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="e2000000b966000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="e2000000b966000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00006244c704820000cc43"/>
+            <Line Type="bytes" Address="0x01888a20" Value="0000624400004c430000803f000000000000000000004c430000803f000000000000e243000000000000803f000000000000e2430000cc43"/>
+            <Line Type="bytes" Address="0x01896d30" Value="e4380e40e4380e40e4380e40e4380e40"/>
+            <Line Type="bytes" Address="0x01897960" Value="e4380e40e4380e40e4380e40e4380e40"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="e4380e40e4380e40e4380e40e4380e40"/>
+            <Line Type="bytes" Address="0x0189b080" Value="e4380e40e4380e40e4380e40e4380e40"/>
+            <Line Type="bytes" Address="0x0189b990" Value="e4380e40e4380e40e4380e40e4380e40"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="e4380e40e4380e40e4380e40e4380e40"/>
+            <Line Type="bytes" Address="0x0189e630" Value="000062440000cc43bcfd903aa1a0203b"/>
+            <Line Type="bytes" Address="0x018a1130" Value="e4380e40e4380e40e4380e40e4380e40"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000e24300004c43000062440000cc43"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000e24300004c43000062440000cc43"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000e24300004c43000062440000cc43"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c3098" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c3168" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c3198" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c3260" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c365c" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c3714" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c375c" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00006244000062440000cc430000cc4300006244000062440000cc430000cc43"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="20:9 1064x480" Category="Resolution/No upscaling/20:9" Note="1064x480, 20:9." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="e00166b9e00166be280466ba2804"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00008544c704820000f043"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="2804000069c8e0010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="2804000069c8e0010000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="2804000041be28040000b9e0010000bbe0010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="0a010000b978000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="0a010000b978000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="0a010000b978000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="0a010000b978000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000854441c746240000f043"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000854443c7443e1c0000f043"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="28040000b9e00100004531c04531c941c787c09200002804000041c787c4920000e0010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="0a010000b978000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="0a010000b978000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="0a010000b978000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="0a010000b978000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00008544c704820000f043"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00008544000070430000803f0000000000000000000070430000803f0000000000000544000000000000803f00000000000005440000f043"/>
+            <Line Type="bytes" Address="0x01896d30" Value="e4380e40e4380e40e4380e40e4380e40"/>
+            <Line Type="bytes" Address="0x01897960" Value="e4380e40e4380e40e4380e40e4380e40"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="e4380e40e4380e40e4380e40e4380e40"/>
+            <Line Type="bytes" Address="0x0189b080" Value="e4380e40e4380e40e4380e40e4380e40"/>
+            <Line Type="bytes" Address="0x0189b990" Value="e4380e40e4380e40e4380e40e4380e40"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="e4380e40e4380e40e4380e40e4380e40"/>
+            <Line Type="bytes" Address="0x0189e630" Value="000085440000f0433e60763a8988083b"/>
+            <Line Type="bytes" Address="0x018a1130" Value="e4380e40e4380e40e4380e40e4380e40"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000054400007043000085440000f043"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000054400007043000085440000f043"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000054400007043000085440000f043"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c3098" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c3168" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c3198" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c3260" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c365c" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c3714" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c375c" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="e4380e40"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00008544000085440000f0430000f04300008544000085440000f0430000f043"/>
+        </PatchList>
+    </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="20:9 1208x544" Category="Resolution/No upscaling/20:9" Note="1208x544, 20:9." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
         <PatchList>
             <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
@@ -22076,6 +23340,180 @@
             <Line Type="bytes" Address="0x018c375c" Value="e4380e40"/>
             <Line Type="bytes" Address="0x018c4ea4" Value="e4380e40"/>
             <Line Type="bytes" Address="0x018c7e60" Value="0000164600001646000087450000874500001646000016460000874500008745"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Ultrawide 21:9 (7:3) 840x360" Category="Resolution/No upscaling/Ultrawide 21:9" Note="840x360, 21:9." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="680166b9680166be480366ba4803"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00005244c704820000b443"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="55551540"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="4803000069c868010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="4803000069c868010000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="55551540"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="4803000041be48030000b968010000bb68010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="d2000000b95a000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="d2000000b95a000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="d2000000b95a000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="d2000000b95a000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000524441c746240000b443"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000524443c7443e1c0000b443"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="48030000b9680100004531c04531c941c787c09200004803000041c787c492000068010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="d2000000b95a000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="d2000000b95a000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="d2000000b95a000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="d2000000b95a000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="55551540"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="55551540"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="55551540"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00005244c704820000b443"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00005244000034430000803f0000000000000000000034430000803f000000000000d243000000000000803f000000000000d2430000b443"/>
+            <Line Type="bytes" Address="0x01896d30" Value="55551540555515405555154055551540"/>
+            <Line Type="bytes" Address="0x01897960" Value="55551540555515405555154055551540"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="55551540555515405555154055551540"/>
+            <Line Type="bytes" Address="0x0189b080" Value="55551540555515405555154055551540"/>
+            <Line Type="bytes" Address="0x0189b990" Value="55551540555515405555154055551540"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="55551540555515405555154055551540"/>
+            <Line Type="bytes" Address="0x0189e630" Value="000052440000b443c1099c3a610b363b"/>
+            <Line Type="bytes" Address="0x018a1130" Value="55551540555515405555154055551540"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000d24300003443000052440000b443"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000d24300003443000052440000b443"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000d24300003443000052440000b443"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c3098" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c3168" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c3198" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c3260" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c365c" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c3714" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c375c" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00005244000052440000b4430000b44300005244000052440000b4430000b443"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Ultrawide 21:9 (7:3) 952x408" Category="Resolution/No upscaling/Ultrawide 21:9" Note="952x408, 21:9." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="980166b9980166beb80366bab803"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00006e44c704820000cc43"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="55551540"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="b803000069c898010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="b803000069c898010000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="55551540"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="b803000041beb8030000b998010000bb98010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="ee000000b966000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="ee000000b966000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="ee000000b966000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="ee000000b966000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="00006e4441c746240000cc43"/>
+            <Line Type="bytes" Address="0x013de146" Value="00006e4443c7443e1c0000cc43"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="b8030000b9980100004531c04531c941c787c0920000b803000041c787c492000098010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="ee000000b966000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="ee000000b966000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="ee000000b966000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="ee000000b966000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="55551540"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="55551540"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="55551540"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00006e44c704820000cc43"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00006e4400004c430000803f000000000000000000004c430000803f000000000000ee43000000000000803f000000000000ee430000cc43"/>
+            <Line Type="bytes" Address="0x01896d30" Value="55551540555515405555154055551540"/>
+            <Line Type="bytes" Address="0x01897960" Value="55551540555515405555154055551540"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="55551540555515405555154055551540"/>
+            <Line Type="bytes" Address="0x0189b080" Value="55551540555515405555154055551540"/>
+            <Line Type="bytes" Address="0x0189b990" Value="55551540555515405555154055551540"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="55551540555515405555154055551540"/>
+            <Line Type="bytes" Address="0x0189e630" Value="00006e440000cc4341ae893aa1a0203b"/>
+            <Line Type="bytes" Address="0x018a1130" Value="55551540555515405555154055551540"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000ee4300004c4300006e440000cc43"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000ee4300004c4300006e440000cc43"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000ee4300004c4300006e440000cc43"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c3098" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c3168" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c3198" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c3260" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c365c" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c3714" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c375c" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00006e4400006e440000cc430000cc4300006e4400006e440000cc430000cc43"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Ultrawide 21:9 (7:3) 1120x480" Category="Resolution/No upscaling/Ultrawide 21:9" Note="1120x480, 21:9." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="e00166b9e00166be600466ba6004"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00008c44c704820000f043"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="55551540"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="6004000069c8e0010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="6004000069c8e0010000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="55551540"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="6004000041be60040000b9e0010000bbe0010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="18010000b978000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="18010000b978000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="18010000b978000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="18010000b978000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="00008c4441c746240000f043"/>
+            <Line Type="bytes" Address="0x013de146" Value="00008c4443c7443e1c0000f043"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="60040000b9e00100004531c04531c941c787c09200006004000041c787c4920000e0010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="18010000b978000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="18010000b978000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="18010000b978000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="18010000b978000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="55551540"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="55551540"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="55551540"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00008c44c704820000f043"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00008c44000070430000803f0000000000000000000070430000803f0000000000000c44000000000000803f0000000000000c440000f043"/>
+            <Line Type="bytes" Address="0x01896d30" Value="55551540555515405555154055551540"/>
+            <Line Type="bytes" Address="0x01897960" Value="55551540555515405555154055551540"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="55551540555515405555154055551540"/>
+            <Line Type="bytes" Address="0x0189b080" Value="55551540555515405555154055551540"/>
+            <Line Type="bytes" Address="0x0189b990" Value="55551540555515405555154055551540"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="55551540555515405555154055551540"/>
+            <Line Type="bytes" Address="0x0189e630" Value="00008c440000f043a10e6a3a8988083b"/>
+            <Line Type="bytes" Address="0x018a1130" Value="55551540555515405555154055551540"/>
+            <Line Type="bytes" Address="0x018b975c" Value="00000c440000704300008c440000f043"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="00000c440000704300008c440000f043"/>
+            <Line Type="bytes" Address="0x018c1388" Value="00000c440000704300008c440000f043"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c3098" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c3168" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c3198" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c3260" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c365c" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c3714" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c375c" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="55551540"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00008c4400008c440000f0430000f04300008c4400008c440000f0430000f043"/>
         </PatchList>
     </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Ultrawide 21:9 (7:3) 1272x544" Category="Resolution/No upscaling/Ultrawide 21:9" Note="1272x544, 21:9." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
@@ -22545,6 +23983,180 @@
             <Line Type="bytes" Address="0x018c7e60" Value="00801d4600801d46000087450000874500801d4600801d460000874500008745"/>
         </PatchList>
     </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Ultrawide 2.39:1 864x360" Category="Resolution/No upscaling/Ultrawide 2.39:1" Note="864x360, 2.39:1." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="680166b9680166be600366ba6003"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00005844c704820000b443"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="6003000069c868010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="6003000069c868010000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="6003000041be60030000b968010000bb68010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="d8000000b95a000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="d8000000b95a000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="d8000000b95a000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="d8000000b95a000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000584441c746240000b443"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000584443c7443e1c0000b443"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="60030000b9680100004531c04531c941c787c09200006003000041c787c492000068010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="d8000000b95a000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="d8000000b95a000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="d8000000b95a000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="d8000000b95a000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00005844c704820000b443"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00005844000034430000803f0000000000000000000034430000803f000000000000d843000000000000803f000000000000d8430000b443"/>
+            <Line Type="bytes" Address="0x01896d30" Value="c3f51840c3f51840c3f51840c3f51840"/>
+            <Line Type="bytes" Address="0x01897960" Value="c3f51840c3f51840c3f51840c3f51840"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="c3f51840c3f51840c3f51840c3f51840"/>
+            <Line Type="bytes" Address="0x0189b080" Value="c3f51840c3f51840c3f51840c3f51840"/>
+            <Line Type="bytes" Address="0x0189b990" Value="c3f51840c3f51840c3f51840c3f51840"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="c3f51840c3f51840c3f51840c3f51840"/>
+            <Line Type="bytes" Address="0x0189e630" Value="000058440000b44326b4973a610b363b"/>
+            <Line Type="bytes" Address="0x018a1130" Value="c3f51840c3f51840c3f51840c3f51840"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000d84300003443000058440000b443"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000d84300003443000058440000b443"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000d84300003443000058440000b443"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c3098" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c3168" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c3198" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c3260" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c365c" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c3714" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c375c" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00005844000058440000b4430000b44300005844000058440000b4430000b443"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Ultrawide 2.39:1 976x408" Category="Resolution/No upscaling/Ultrawide 2.39:1" Note="976x408, 2.39:1." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="980166b9980166bed00366bad003"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00007444c704820000cc43"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="d003000069c898010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="d003000069c898010000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="d003000041bed0030000b998010000bb98010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="f4000000b966000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="f4000000b966000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="f4000000b966000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="f4000000b966000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000744441c746240000cc43"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000744443c7443e1c0000cc43"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="d0030000b9980100004531c04531c941c787c0920000d003000041c787c492000098010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="f4000000b966000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="f4000000b966000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="f4000000b966000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="f4000000b966000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00007444c704820000cc43"/>
+            <Line Type="bytes" Address="0x01888a20" Value="0000744400004c430000803f000000000000000000004c430000803f000000000000f443000000000000803f000000000000f4430000cc43"/>
+            <Line Type="bytes" Address="0x01896d30" Value="c3f51840c3f51840c3f51840c3f51840"/>
+            <Line Type="bytes" Address="0x01897960" Value="c3f51840c3f51840c3f51840c3f51840"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="c3f51840c3f51840c3f51840c3f51840"/>
+            <Line Type="bytes" Address="0x0189b080" Value="c3f51840c3f51840c3f51840c3f51840"/>
+            <Line Type="bytes" Address="0x0189b990" Value="c3f51840c3f51840c3f51840c3f51840"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="c3f51840c3f51840c3f51840c3f51840"/>
+            <Line Type="bytes" Address="0x0189e630" Value="000074440000cc438a4b863aa1a0203b"/>
+            <Line Type="bytes" Address="0x018a1130" Value="c3f51840c3f51840c3f51840c3f51840"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000f44300004c43000074440000cc43"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000f44300004c43000074440000cc43"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000f44300004c43000074440000cc43"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c3098" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c3168" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c3198" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c3260" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c365c" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c3714" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c375c" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00007444000074440000cc430000cc4300007444000074440000cc430000cc43"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Ultrawide 2.39:1 1144x480" Category="Resolution/No upscaling/Ultrawide 2.39:1" Note="1144x480, 2.39:1." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="e00166b9e00166be780466ba7804"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00008f44c704820000f043"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="7804000069c8e0010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="7804000069c8e0010000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="7804000041be78040000b9e0010000bbe0010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="1e010000b978000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="1e010000b978000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="1e010000b978000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="1e010000b978000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="00008f4441c746240000f043"/>
+            <Line Type="bytes" Address="0x013de146" Value="00008f4443c7443e1c0000f043"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="78040000b9e00100004531c04531c941c787c09200007804000041c787c4920000e0010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="1e010000b978000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="1e010000b978000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="1e010000b978000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="1e010000b978000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00008f44c704820000f043"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00008f44000070430000803f0000000000000000000070430000803f0000000000000f44000000000000803f0000000000000f440000f043"/>
+            <Line Type="bytes" Address="0x01896d30" Value="c3f51840c3f51840c3f51840c3f51840"/>
+            <Line Type="bytes" Address="0x01897960" Value="c3f51840c3f51840c3f51840c3f51840"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="c3f51840c3f51840c3f51840c3f51840"/>
+            <Line Type="bytes" Address="0x0189b080" Value="c3f51840c3f51840c3f51840c3f51840"/>
+            <Line Type="bytes" Address="0x0189b990" Value="c3f51840c3f51840c3f51840c3f51840"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="c3f51840c3f51840c3f51840c3f51840"/>
+            <Line Type="bytes" Address="0x0189e630" Value="00008f440000f0439825653a8988083b"/>
+            <Line Type="bytes" Address="0x018a1130" Value="c3f51840c3f51840c3f51840c3f51840"/>
+            <Line Type="bytes" Address="0x018b975c" Value="00000f440000704300008f440000f043"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="00000f440000704300008f440000f043"/>
+            <Line Type="bytes" Address="0x018c1388" Value="00000f440000704300008f440000f043"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c3098" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c3168" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c3198" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c3260" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c365c" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c3714" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c375c" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="c3f51840"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00008f4400008f440000f0430000f04300008f4400008f440000f0430000f043"/>
+        </PatchList>
+    </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Ultrawide 2.39:1 1304x544" Category="Resolution/No upscaling/Ultrawide 2.39:1" Note="1304x544, 2.39:1." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
         <PatchList>
             <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
@@ -23010,6 +24622,180 @@
             <Line Type="bytes" Address="0x018c375c" Value="c3f51840"/>
             <Line Type="bytes" Address="0x018c4ea4" Value="c3f51840"/>
             <Line Type="bytes" Address="0x018c7e60" Value="0060214600602146000087450000874500602146006021460000874500008745"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Ultrawide 21:10 760x360" Category="Resolution/No upscaling/Ultrawide 21:10" Note="760x360, 21:10." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="680166b9680166bef80266baf802"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00003e44c704820000b443"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="66660640"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="f802000069c868010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="f802000069c868010000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="66660640"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="f802000041bef8020000b968010000bb68010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="be000000b95a000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="be000000b95a000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="be000000b95a000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="be000000b95a000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="00003e4441c746240000b443"/>
+            <Line Type="bytes" Address="0x013de146" Value="00003e4443c7443e1c0000b443"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="f8020000b9680100004531c04531c941c787c0920000f802000041c787c492000068010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="be000000b95a000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="be000000b95a000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="be000000b95a000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="be000000b95a000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="66660640"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="66660640"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="66660640"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00003e44c704820000b443"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00003e44000034430000803f0000000000000000000034430000803f000000000000be43000000000000803f000000000000be430000b443"/>
+            <Line Type="bytes" Address="0x01896d30" Value="66660640666606406666064066660640"/>
+            <Line Type="bytes" Address="0x01897960" Value="66660640666606406666064066660640"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="66660640666606406666064066660640"/>
+            <Line Type="bytes" Address="0x0189b080" Value="66660640666606406666064066660640"/>
+            <Line Type="bytes" Address="0x0189b990" Value="66660640666606406666064066660640"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="66660640666606406666064066660640"/>
+            <Line Type="bytes" Address="0x0189e630" Value="00003e440000b4439276ac3a610b363b"/>
+            <Line Type="bytes" Address="0x018a1130" Value="66660640666606406666064066660640"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000be430000344300003e440000b443"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000be430000344300003e440000b443"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000be430000344300003e440000b443"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c3098" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c3168" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c3198" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c3260" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c365c" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c3714" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c375c" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00003e4400003e440000b4430000b44300003e4400003e440000b4430000b443"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Ultrawide 21:10 856x408" Category="Resolution/No upscaling/Ultrawide 21:10" Note="856x408, 21:10." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="980166b9980166be580366ba5803"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00005644c704820000cc43"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="66660640"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="5803000069c898010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="5803000069c898010000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="66660640"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="5803000041be58030000b998010000bb98010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="d6000000b966000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="d6000000b966000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="d6000000b966000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="d6000000b966000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000564441c746240000cc43"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000564443c7443e1c0000cc43"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="58030000b9980100004531c04531c941c787c09200005803000041c787c492000098010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="d6000000b966000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="d6000000b966000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="d6000000b966000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="d6000000b966000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="66660640"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="66660640"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="66660640"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00005644c704820000cc43"/>
+            <Line Type="bytes" Address="0x01888a20" Value="0000564400004c430000803f000000000000000000004c430000803f000000000000d643000000000000803f000000000000d6430000cc43"/>
+            <Line Type="bytes" Address="0x01896d30" Value="66660640666606406666064066660640"/>
+            <Line Type="bytes" Address="0x01897960" Value="66660640666606406666064066660640"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="66660640666606406666064066660640"/>
+            <Line Type="bytes" Address="0x0189b080" Value="66660640666606406666064066660640"/>
+            <Line Type="bytes" Address="0x0189b990" Value="66660640666606406666064066660640"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="66660640666606406666064066660640"/>
+            <Line Type="bytes" Address="0x0189e630" Value="000056440000cc431a1f993aa1a0203b"/>
+            <Line Type="bytes" Address="0x018a1130" Value="66660640666606406666064066660640"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000d64300004c43000056440000cc43"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000d64300004c43000056440000cc43"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000d64300004c43000056440000cc43"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c3098" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c3168" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c3198" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c3260" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c365c" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c3714" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c375c" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00005644000056440000cc430000cc4300005644000056440000cc430000cc43"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Ultrawide 21:10 1008x480" Category="Resolution/No upscaling/Ultrawide 21:10" Note="1008x480, 21:10." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="e00166b9e00166bef00366baf003"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00007c44c704820000f043"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="66660640"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="f003000069c8e0010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="f003000069c8e0010000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="66660640"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="f003000041bef0030000b9e0010000bbe0010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="fc000000b978000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="fc000000b978000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="fc000000b978000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="fc000000b978000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="00007c4441c746240000f043"/>
+            <Line Type="bytes" Address="0x013de146" Value="00007c4443c7443e1c0000f043"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="f0030000b9e00100004531c04531c941c787c0920000f003000041c787c4920000e0010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="fc000000b978000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="fc000000b978000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="fc000000b978000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="fc000000b978000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="66660640"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="66660640"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="66660640"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00007c44c704820000f043"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00007c44000070430000803f0000000000000000000070430000803f000000000000fc43000000000000803f000000000000fc430000f043"/>
+            <Line Type="bytes" Address="0x01896d30" Value="66660640666606406666064066660640"/>
+            <Line Type="bytes" Address="0x01897960" Value="66660640666606406666064066660640"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="66660640666606406666064066660640"/>
+            <Line Type="bytes" Address="0x0189b080" Value="66660640666606406666064066660640"/>
+            <Line Type="bytes" Address="0x0189b990" Value="66660640666606406666064066660640"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="66660640666606406666064066660640"/>
+            <Line Type="bytes" Address="0x0189e630" Value="00007c440000f0432108823a8988083b"/>
+            <Line Type="bytes" Address="0x018a1130" Value="66660640666606406666064066660640"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000fc430000704300007c440000f043"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000fc430000704300007c440000f043"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000fc430000704300007c440000f043"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c3098" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c3168" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c3198" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c3260" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c365c" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c3714" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c375c" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="66660640"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00007c4400007c440000f0430000f04300007c4400007c440000f0430000f043"/>
         </PatchList>
     </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Ultrawide 21:10 1144x544" Category="Resolution/No upscaling/Ultrawide 21:10" Note="1144x544, 21:10." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
@@ -23479,6 +25265,180 @@
             <Line Type="bytes" Address="0x018c7e60" Value="00c00d4600c00d46000087450000874500c00d4600c00d460000874500008745"/>
         </PatchList>
     </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Super ultrawide 32:9 1280x360" Category="Resolution/No upscaling/Super ultrawide 32:9" Note="1280x360, 32:9." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="680166b9680166be000566ba0005"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="0000a044c704820000b443"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="398e6340"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="0005000069c868010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="0005000069c868010000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="398e6340"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="0005000041be00050000b968010000bb68010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="40010000b95a000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="40010000b95a000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="40010000b95a000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="40010000b95a000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000a04441c746240000b443"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000a04443c7443e1c0000b443"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="00050000b9680100004531c04531c941c787c09200000005000041c787c492000068010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="40010000b95a000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="40010000b95a000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="40010000b95a000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="40010000b95a000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="398e6340"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="398e6340"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="398e6340"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="0000a044c704820000b443"/>
+            <Line Type="bytes" Address="0x01888a20" Value="0000a044000034430000803f0000000000000000000034430000803f0000000000002044000000000000803f00000000000020440000b443"/>
+            <Line Type="bytes" Address="0x01896d30" Value="398e6340398e6340398e6340398e6340"/>
+            <Line Type="bytes" Address="0x01897960" Value="398e6340398e6340398e6340398e6340"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="398e6340398e6340398e6340398e6340"/>
+            <Line Type="bytes" Address="0x0189b080" Value="398e6340398e6340398e6340398e6340"/>
+            <Line Type="bytes" Address="0x0189b990" Value="398e6340398e6340398e6340398e6340"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="398e6340398e6340398e6340398e6340"/>
+            <Line Type="bytes" Address="0x0189e630" Value="0000a0440000b443cdcc4c3a610b363b"/>
+            <Line Type="bytes" Address="0x018a1130" Value="398e6340398e6340398e6340398e6340"/>
+            <Line Type="bytes" Address="0x018b975c" Value="00002044000034430000a0440000b443"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="00002044000034430000a0440000b443"/>
+            <Line Type="bytes" Address="0x018c1388" Value="00002044000034430000a0440000b443"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c3098" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c3168" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c3198" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c3260" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c365c" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c3714" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c375c" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="0000a0440000a0440000b4430000b4430000a0440000a0440000b4430000b443"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Super ultrawide 32:9 1448x408" Category="Resolution/No upscaling/Super ultrawide 32:9" Note="1448x408, 32:9." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="980166b9980166bea80566baa805"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="0000b544c704820000cc43"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="398e6340"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="a805000069c898010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="a805000069c898010000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="398e6340"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="a805000041bea8050000b998010000bb98010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="6a010000b966000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="6a010000b966000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="6a010000b966000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="6a010000b966000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000b54441c746240000cc43"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000b54443c7443e1c0000cc43"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="a8050000b9980100004531c04531c941c787c0920000a805000041c787c492000098010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="6a010000b966000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="6a010000b966000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="6a010000b966000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="6a010000b966000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="398e6340"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="398e6340"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="398e6340"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="0000b544c704820000cc43"/>
+            <Line Type="bytes" Address="0x01888a20" Value="0000b54400004c430000803f000000000000000000004c430000803f0000000000003544000000000000803f00000000000035440000cc43"/>
+            <Line Type="bytes" Address="0x01896d30" Value="398e6340398e6340398e6340398e6340"/>
+            <Line Type="bytes" Address="0x01897960" Value="398e6340398e6340398e6340398e6340"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="398e6340398e6340398e6340398e6340"/>
+            <Line Type="bytes" Address="0x0189b080" Value="398e6340398e6340398e6340398e6340"/>
+            <Line Type="bytes" Address="0x0189b990" Value="398e6340398e6340398e6340398e6340"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="398e6340398e6340398e6340398e6340"/>
+            <Line Type="bytes" Address="0x0189e630" Value="0000b5440000cc43e709353aa1a0203b"/>
+            <Line Type="bytes" Address="0x018a1130" Value="398e6340398e6340398e6340398e6340"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000354400004c430000b5440000cc43"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000354400004c430000b5440000cc43"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000354400004c430000b5440000cc43"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c3098" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c3168" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c3198" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c3260" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c365c" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c3714" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c375c" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="0000b5440000b5440000cc430000cc430000b5440000b5440000cc430000cc43"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Super ultrawide 32:9 1704x480" Category="Resolution/No upscaling/Super ultrawide 32:9" Note="1704x480, 32:9." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="e00166b9e00166bea80666baa806"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="0000d544c704820000f043"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="398e6340"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="a806000069c8e0010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="a806000069c8e0010000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="398e6340"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="a806000041bea8060000b9e0010000bbe0010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="aa010000b978000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="aa010000b978000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="aa010000b978000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="aa010000b978000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000d54441c746240000f043"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000d54443c7443e1c0000f043"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="a8060000b9e00100004531c04531c941c787c0920000a806000041c787c4920000e0010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="aa010000b978000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="aa010000b978000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="aa010000b978000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="aa010000b978000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="398e6340"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="398e6340"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="398e6340"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="0000d544c704820000f043"/>
+            <Line Type="bytes" Address="0x01888a20" Value="0000d544000070430000803f0000000000000000000070430000803f0000000000005544000000000000803f00000000000055440000f043"/>
+            <Line Type="bytes" Address="0x01896d30" Value="398e6340398e6340398e6340398e6340"/>
+            <Line Type="bytes" Address="0x01897960" Value="398e6340398e6340398e6340398e6340"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="398e6340398e6340398e6340398e6340"/>
+            <Line Type="bytes" Address="0x0189b080" Value="398e6340398e6340398e6340398e6340"/>
+            <Line Type="bytes" Address="0x0189b990" Value="398e6340398e6340398e6340398e6340"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="398e6340398e6340398e6340398e6340"/>
+            <Line Type="bytes" Address="0x0189e630" Value="0000d5440000f04323d7193a8988083b"/>
+            <Line Type="bytes" Address="0x018a1130" Value="398e6340398e6340398e6340398e6340"/>
+            <Line Type="bytes" Address="0x018b975c" Value="00005544000070430000d5440000f043"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="00005544000070430000d5440000f043"/>
+            <Line Type="bytes" Address="0x018c1388" Value="00005544000070430000d5440000f043"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c3098" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c3168" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c3198" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c3260" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c365c" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c3714" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c375c" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="398e6340"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="0000d5440000d5440000f0430000f0430000d5440000d5440000f0430000f043"/>
+        </PatchList>
+    </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Super ultrawide 32:9 1936x544" Category="Resolution/No upscaling/Super ultrawide 32:9" Note="1936x544, 32:9." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
         <PatchList>
             <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
@@ -23945,6 +25905,180 @@
             <Line Type="bytes" Address="0x018c375c" Value="398e6340"/>
             <Line Type="bytes" Address="0x018c4ea4" Value="398e6340"/>
             <Line Type="bytes" Address="0x018c7e60" Value="0000704600007046000087450000874500007046000070460000874500008745"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Super ultrawide 32:10 1152x360" Category="Resolution/No upscaling/Super ultrawide 32:10" Note="1152x360, 32:10." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="680166b9680166be800466ba8004"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="00009044c704820000b443"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="8004000069c868010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="8004000069c868010000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="8004000041be80040000b968010000bb68010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="20010000b95a000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="20010000b95a000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="20010000b95a000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="20010000b95a000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000904441c746240000b443"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000904443c7443e1c0000b443"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="80040000b9680100004531c04531c941c787c09200008004000041c787c492000068010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="20010000b95a000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="20010000b95a000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="20010000b95a000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="20010000b95a000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="00009044c704820000b443"/>
+            <Line Type="bytes" Address="0x01888a20" Value="00009044000034430000803f0000000000000000000034430000803f0000000000001044000000000000803f00000000000010440000b443"/>
+            <Line Type="bytes" Address="0x01896d30" Value="cdcc4c40cdcc4c40cdcc4c40cdcc4c40"/>
+            <Line Type="bytes" Address="0x01897960" Value="cdcc4c40cdcc4c40cdcc4c40cdcc4c40"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="cdcc4c40cdcc4c40cdcc4c40cdcc4c40"/>
+            <Line Type="bytes" Address="0x0189b080" Value="cdcc4c40cdcc4c40cdcc4c40cdcc4c40"/>
+            <Line Type="bytes" Address="0x0189b990" Value="cdcc4c40cdcc4c40cdcc4c40cdcc4c40"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="cdcc4c40cdcc4c40cdcc4c40cdcc4c40"/>
+            <Line Type="bytes" Address="0x0189e630" Value="000090440000b443398e633a610b363b"/>
+            <Line Type="bytes" Address="0x018a1130" Value="cdcc4c40cdcc4c40cdcc4c40cdcc4c40"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000104400003443000090440000b443"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000104400003443000090440000b443"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000104400003443000090440000b443"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c3098" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c3168" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c3198" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c3260" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c365c" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c3714" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c375c" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="00009044000090440000b4430000b44300009044000090440000b4430000b443"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Super ultrawide 32:10 1304x408" Category="Resolution/No upscaling/Super ultrawide 32:10" Note="1304x408, 32:10." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="980166b9980166be180566ba1805"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="0000a344c704820000cc43"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="1805000069c898010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="1805000069c898010000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="1805000041be18050000b998010000bb98010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="46010000b966000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="46010000b966000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="46010000b966000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="46010000b966000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000a34441c746240000cc43"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000a34443c7443e1c0000cc43"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="18050000b9980100004531c04531c941c787c09200001805000041c787c492000098010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="46010000b966000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="46010000b966000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="46010000b966000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="46010000b966000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="0000a344c704820000cc43"/>
+            <Line Type="bytes" Address="0x01888a20" Value="0000a34400004c430000803f000000000000000000004c430000803f0000000000002344000000000000803f00000000000023440000cc43"/>
+            <Line Type="bytes" Address="0x01896d30" Value="cdcc4c40cdcc4c40cdcc4c40cdcc4c40"/>
+            <Line Type="bytes" Address="0x01897960" Value="cdcc4c40cdcc4c40cdcc4c40cdcc4c40"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="cdcc4c40cdcc4c40cdcc4c40cdcc4c40"/>
+            <Line Type="bytes" Address="0x0189b080" Value="cdcc4c40cdcc4c40cdcc4c40cdcc4c40"/>
+            <Line Type="bytes" Address="0x0189b990" Value="cdcc4c40cdcc4c40cdcc4c40cdcc4c40"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="cdcc4c40cdcc4c40cdcc4c40cdcc4c40"/>
+            <Line Type="bytes" Address="0x0189e630" Value="0000a3440000cc43da07493aa1a0203b"/>
+            <Line Type="bytes" Address="0x018a1130" Value="cdcc4c40cdcc4c40cdcc4c40cdcc4c40"/>
+            <Line Type="bytes" Address="0x018b975c" Value="0000234400004c430000a3440000cc43"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="0000234400004c430000a3440000cc43"/>
+            <Line Type="bytes" Address="0x018c1388" Value="0000234400004c430000a3440000cc43"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c3098" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c3168" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c3198" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c3260" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c365c" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c3714" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c375c" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="0000a3440000a3440000cc430000cc430000a3440000a3440000cc430000cc43"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Super ultrawide 32:10 1536x480" Category="Resolution/No upscaling/Super ultrawide 32:10" Note="1536x480, 32:10." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x007f6c00" Value="c5fa100350488d055065bb00483945080f8411000000488d05c866bb00483945080f8508000000c5fa100509000000584c89efe90fae8e00398ee33f"/>
+            <Line Type="bytes" Address="0x010e1a40" Value="e9bb5171ff9090"/>
+            <Line Type="bytes" Address="0x013e60cc" Value="0f1f8400000000000f1f840000000000"/>
+            <Line Type="bytes" Address="0x013e60e6" Value="c57828c00f1f00c57828c90f1f00"/>
+            <Line Type="bytes" Address="0x0183e080" Value="0000300a0000000000004db400000000"/>
+            <Line Type="bytes" Address="0x00846825" Value="e00166b9e00166be000666ba0006"/>
+            <Line Type="bytes" Address="0x00846852" Value="c605671e710100"/>
+            <Line Type="bytes" Address="0x0084cad5" Value="0000c044c704820000f043"/>
+            <Line Type="bytes" Address="0x00859126" Value="9090"/>
+            <Line Type="bytes" Address="0x0085b42b" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x0085d8e0" Value="0006000069c8e0010000"/>
+            <Line Type="bytes" Address="0x0085d9d9" Value="0006000069c8e0010000"/>
+            <Line Type="bytes" Address="0x00865cc3" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x0119fa01" Value="0006000041be00060000b9e0010000bbe0010000"/>
+            <Line Type="bytes" Address="0x0119fa4f" Value="80010000b978000000"/>
+            <Line Type="bytes" Address="0x0119faa7" Value="80010000b978000000"/>
+            <Line Type="bytes" Address="0x0119faff" Value="80010000b978000000"/>
+            <Line Type="bytes" Address="0x0119fb57" Value="80010000b978000000"/>
+            <Line Type="bytes" Address="0x013de098" Value="0000c04441c746240000f043"/>
+            <Line Type="bytes" Address="0x013de146" Value="0000c04443c7443e1c0000f043"/>
+            <Line Type="bytes" Address="0x0142aa0b" Value="00060000b9e00100004531c04531c941c787c09200000006000041c787c4920000e0010000"/>
+            <Line Type="bytes" Address="0x0142dff8" Value="80010000b978000000"/>
+            <Line Type="bytes" Address="0x0142e023" Value="80010000b978000000"/>
+            <Line Type="bytes" Address="0x0142e070" Value="80010000b978000000"/>
+            <Line Type="bytes" Address="0x0142e0d5" Value="80010000b978000000"/>
+            <Line Type="bytes" Address="0x014d9dbb" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x014d9fc9" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x014da1eb" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x0150b4a7" Value="0000c044c704820000f043"/>
+            <Line Type="bytes" Address="0x01888a20" Value="0000c044000070430000803f0000000000000000000070430000803f0000000000004044000000000000803f00000000000040440000f043"/>
+            <Line Type="bytes" Address="0x01896d30" Value="cdcc4c40cdcc4c40cdcc4c40cdcc4c40"/>
+            <Line Type="bytes" Address="0x01897960" Value="cdcc4c40cdcc4c40cdcc4c40cdcc4c40"/>
+            <Line Type="bytes" Address="0x0189a2c0" Value="cdcc4c40cdcc4c40cdcc4c40cdcc4c40"/>
+            <Line Type="bytes" Address="0x0189b080" Value="cdcc4c40cdcc4c40cdcc4c40cdcc4c40"/>
+            <Line Type="bytes" Address="0x0189b990" Value="cdcc4c40cdcc4c40cdcc4c40cdcc4c40"/>
+            <Line Type="bytes" Address="0x0189bd90" Value="cdcc4c40cdcc4c40cdcc4c40cdcc4c40"/>
+            <Line Type="bytes" Address="0x0189e630" Value="0000c0440000f043abaa2a3a8988083b"/>
+            <Line Type="bytes" Address="0x018a1130" Value="cdcc4c40cdcc4c40cdcc4c40cdcc4c40"/>
+            <Line Type="bytes" Address="0x018b975c" Value="00004044000070430000c0440000f043"/>
+            <Line Type="bytes" Address="0x018bdf08" Value="00004044000070430000c0440000f043"/>
+            <Line Type="bytes" Address="0x018c1388" Value="00004044000070430000c0440000f043"/>
+            <Line Type="bytes" Address="0x018c2ba0" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c2be8" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c3098" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c3168" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c3198" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c3260" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c35ec" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c365c" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c36b8" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c3714" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c375c" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c4ea4" Value="cdcc4c40"/>
+            <Line Type="bytes" Address="0x018c7e60" Value="0000c0440000c0440000f0430000f0430000c0440000c0440000f0430000f043"/>
         </PatchList>
     </Metadata>
     <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="Super ultrawide 32:10 1744x544" Category="Resolution/No upscaling/Super ultrawide 32:10" Note="1744x544, 32:10." Author="Junmin Lee" PatchVer="1.0" AppVer="01.11" AppElf="eboot.bin" isEnabled="false">

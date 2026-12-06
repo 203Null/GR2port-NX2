@@ -70,6 +70,7 @@ struct RenderSize {
 };
 
 inline constexpr std::array RenderSizes{
+    RenderSize{"360p", 360, 640},    RenderSize{"408p", 408, 728},    RenderSize{"480p", 480, 856},
     RenderSize{"544p", 544, 968},    RenderSize{"720p", 720, 1280},   RenderSize{"900p", 900, 1600},
     RenderSize{"1080p", 1080, 1920}, RenderSize{"1440p", 1440, 2560}, RenderSize{"4K", 2160, 3840},
     RenderSize{"5K", 2880, 5120},    RenderSize{"8K", 4320, 7680},
