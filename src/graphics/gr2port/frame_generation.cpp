@@ -167,6 +167,8 @@ bool MakeFsr314(vk::Extent2D render, vk::Extent2D picture) {
         .getDeviceProcAddr = Gr2Fsr3::DeviceProcAddr(),
         .queue = static_cast<VkQueue>(g_device->queue),
         .queueFamilyIndex = g_device->queue_family,
+        // Upscaler::ExtendDevice enables it with frame generation; every Vulkan 1.3 GPU has it.
+        .subgroupSizeControlEnabled = VK_TRUE,
         .synchronization2Enabled = VK_TRUE,
         .shaderStorageImageWriteWithoutFormatEnabled = VK_TRUE,
     };

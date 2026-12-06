@@ -83,6 +83,7 @@ FfxVkPortableResult ffxVkFsr3_3_1_5CreatePipeline(
     VkDescriptorSetLayoutCreateInfo descriptorSetLayoutInfo = {0};
     VkPipelineLayoutCreateInfo pipelineLayoutInfo = {0};
     VkComputePipelineCreateInfo computePipelineInfo = {0};
+    VkPipelineShaderStageRequiredSubgroupSizeCreateInfo subgroupSizeInfo = {0};
     char entryPoint[64];
     uint32_t bindingCount = FFX_VK_FSR3_3_1_5_MAX_PIPELINE_BINDINGS;
 
@@ -171,6 +172,12 @@ FfxVkPortableResult ffxVkFsr3_3_1_5CreatePipeline(
     computePipelineInfo.stage.module = outPipeline->shaderModule;
     computePipelineInfo.stage.pName = entryPoint;
     computePipelineInfo.layout = outPipeline->pipelineLayout;
+    if (createInfo->requiredSubgroupSize != 0u) {
+        subgroupSizeInfo.sType =
+            VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_REQUIRED_SUBGROUP_SIZE_CREATE_INFO;
+        subgroupSizeInfo.requiredSubgroupSize = createInfo->requiredSubgroupSize;
+        computePipelineInfo.stage.pNext = &subgroupSizeInfo;
+    }
     {
         const VkResult pipelineResult = vkCreateComputePipelines(
             outPipeline->device, VK_NULL_HANDLE, 1u, &computePipelineInfo,

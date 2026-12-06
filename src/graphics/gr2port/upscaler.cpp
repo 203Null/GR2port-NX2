@@ -1169,10 +1169,13 @@ void ExtendDevice(vk::Instance instance, vk::PhysicalDevice gpu,
     // FSR 3.1's accumulate shaders and FSR 4's write storage images declared without a format.
     features.features.shaderStorageImageWriteWithoutFormat =
         core.shaderStorageImageWriteWithoutFormat;
-    // FSR 3.1's frame generation writes and reads them.
+    // FSR 3.1's frame generation writes and reads them, and its optical flow asks for 32-wide
+    // subgroups on GPUs that also run narrower ones.
     if (graphics.frame_generation) {
         features.features.shaderStorageImageReadWithoutFormat =
             core.shaderStorageImageReadWithoutFormat;
+        vk13.subgroupSizeControl =
+            supported.get<vk::PhysicalDeviceVulkan13Features>().subgroupSizeControl;
     }
     const auto [result, extensions] = gpu.enumerateDeviceExtensionProperties(nullptr, dispatch);
     const bool has_derivatives =

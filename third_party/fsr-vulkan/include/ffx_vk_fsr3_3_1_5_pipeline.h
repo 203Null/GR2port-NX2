@@ -25,6 +25,8 @@ typedef struct FfxVkFsr3_3_1_5PipelineCreateInfo {
     const VkAllocationCallbacks* allocationCallbacks;
     const uint32_t* spirvWords;
     size_t spirvWordCount;
+    /* The subgroup size the pipeline requires, or 0 for the device's own choice. */
+    uint32_t requiredSubgroupSize;
 } FfxVkFsr3_3_1_5PipelineCreateInfo;
 
 /*

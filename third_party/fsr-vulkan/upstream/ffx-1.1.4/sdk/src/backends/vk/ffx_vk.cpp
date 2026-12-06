@@ -24,6 +24,7 @@
 #include <FidelityFX/host/ffx_util.h>
 #include <FidelityFX/host/ffx_assert.h>
 #include <FidelityFX/host/backends/vk/ffx_vk.h>
+#include <FidelityFX/host/ffx_opticalflow.h>
 #include <ffx_shader_blobs.h>
 #include <ffx_breadcrumbs_list.h>
 
@@ -3770,6 +3771,27 @@ FfxErrorCode CreatePipelineVK(FfxInterface* backendInterface,
         subgroupSizeCreateInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_REQUIRED_SUBGROUP_SIZE_CREATE_INFO_EXT;
         subgroupSizeCreateInfo.requiredSubgroupSize = 64;
         shaderStageCreateInfo.pNext = &subgroupSizeCreateInfo;
+    }
+    // Optical flow's search and scene-change passes merge lanes 0-31 as one subgroup, as AMD's
+    // waves run them: a GPU that also runs narrower subgroups runs these two 32 wide.
+    else if (effect == FFX_EFFECT_OPTICALFLOW && backendContext->subgroupSizeControlEnabled &&
+             (pass == FFX_OPTICALFLOW_PASS_COMPUTE_OPTICAL_FLOW_ADVANCED_V5 ||
+              pass == FFX_OPTICALFLOW_PASS_COMPUTE_SCD_DIVERGENCE))
+    {
+        VkPhysicalDeviceSubgroupSizeControlProperties sizes = {};
+        sizes.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_PROPERTIES;
+        VkPhysicalDeviceProperties2 properties = {};
+        properties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+        properties.pNext = &sizes;
+        vkGetPhysicalDeviceProperties2(backendContext->physicalDevice, &properties);
+        if (sizes.minSubgroupSize < 32 && sizes.maxSubgroupSize >= 32 &&
+            (sizes.requiredSubgroupSizeStages & VK_SHADER_STAGE_COMPUTE_BIT))
+        {
+            subgroupSizeCreateInfo.sType =
+                VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_REQUIRED_SUBGROUP_SIZE_CREATE_INFO_EXT;
+            subgroupSizeCreateInfo.requiredSubgroupSize = 32;
+            shaderStageCreateInfo.pNext = &subgroupSizeCreateInfo;
+        }
     }
 
     // create the compute pipeline

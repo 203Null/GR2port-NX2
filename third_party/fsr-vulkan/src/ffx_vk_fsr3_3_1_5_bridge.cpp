@@ -605,6 +605,28 @@ static bool pass_from_name(const wchar_t* name, uint32_t* outPass)
     return false;
 }
 
+/* Optical flow's search and scene-change passes merge lanes 0-31 as one subgroup, as AMD's waves
+ * run them: a GPU that also runs narrower subgroups runs these two 32 wide. The device must enable
+ * subgroup size control wherever the GPU has it, as for FSR 4 Lite. */
+static uint32_t required_subgroup_size(VkPhysicalDevice physicalDevice, const wchar_t* name)
+{
+    if (physicalDevice == VK_NULL_HANDLE || !name ||
+        (std::wcscmp(name, L"Opticalflow_Search") != 0 &&
+         std::wcscmp(name, L"Opticalflow_SCD_Divergence") != 0))
+        return 0u;
+    VkPhysicalDeviceSubgroupSizeControlFeatures control{
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_FEATURES};
+    VkPhysicalDeviceFeatures2 features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &control};
+    vkGetPhysicalDeviceFeatures2(physicalDevice, &features);
+    VkPhysicalDeviceSubgroupSizeControlProperties sizes{
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_PROPERTIES};
+    VkPhysicalDeviceProperties2 properties{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &sizes};
+    vkGetPhysicalDeviceProperties2(physicalDevice, &properties);
+    const bool narrower = sizes.minSubgroupSize < 32u && sizes.maxSubgroupSize >= 32u &&
+                          (sizes.requiredSubgroupSizeStages & VK_SHADER_STAGE_COMPUTE_BIT) != 0u;
+    return control.subgroupSizeControl && narrower ? 32u : 0u;
+}
+
 static bool copy_name(wchar_t* destination, size_t destinationCount, const char* source)
 {
     if (!destination || !source || destinationCount == 0u)
@@ -1454,6 +1476,8 @@ extern "C" FfxErrorCode ffxVkFsr3_3_1_5BridgeCreatePipeline(
     createInfo.allocationCallbacks = bridge->allocationCallbacks;
     createInfo.spirvWords = words;
     createInfo.spirvWordCount = wordCount;
+    createInfo.requiredSubgroupSize =
+        required_subgroup_size(bridge->physicalDevice, description->name);
     const FfxErrorCode result = from_portable(
         ffxVkFsr3_3_1_5CreatePipeline(&createInfo, &owned->pipeline));
     if (result != FFX_OK) {
