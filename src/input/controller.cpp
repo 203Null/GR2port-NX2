@@ -68,8 +68,8 @@ void CalculateOrientation(const Libraries::Pad::OrbisFVector3& angular_velocity,
 }
 
 #ifdef __ANDROID__
-// The device's own gyroscope and accelerometer, which player 1 reads while its pad has no gyro (a
-// handheld's built-in controls); null while unused.
+// The device's own gyroscope and accelerometer, which player 1 reads while it has no pad (a phone's
+// on screen controls) or its pad has no gyro (a handheld's built-in controls); null while unused.
 SDL_Sensor* g_device_gyro = nullptr;
 SDL_Sensor* g_device_accel = nullptr;
 
@@ -572,18 +572,18 @@ void GameControllers::TryOpenSDLControllers() {
     }
     SDL_free(new_joysticks);
 #ifdef __ANDROID__
-    // Player 1's pad without a gyro of its own takes the device's sensors.
+    // Player 1 without a pad, or with a pad without a gyro of its own, takes the device's sensors.
     GameController* player = controllers[0];
-    const bool device_motion = player->m_sdl_gamepad != nullptr &&
-                               !SDL_GamepadHasSensor(player->m_sdl_gamepad, SDL_SENSOR_GYRO) &&
+    const bool device_motion = (player->m_sdl_gamepad == nullptr ||
+                                !SDL_GamepadHasSensor(player->m_sdl_gamepad, SDL_SENSOR_GYRO)) &&
                                EmulatorSettings.IsMotionControlsEnabled() &&
                                PromptPacks::MotionAllowed();
     if (device_motion && g_device_gyro == nullptr) {
         g_device_gyro = OpenDeviceSensor(SDL_SENSOR_GYRO);
         g_device_accel = OpenDeviceSensor(SDL_SENSOR_ACCEL);
         LOG_INFO(Input,
-                 "The pad has no gyro: the device's gyro {}, accelerometer {}, screen turned {} "
-                 "degrees",
+                 "Player 1 has no gyro of its own: the device's gyro {}, accelerometer {}, screen "
+                 "turned {} degrees",
                  g_device_gyro != nullptr ? "in use" : "missing",
                  g_device_accel != nullptr ? "in use" : "missing", ScreenRotation());
     } else if (!device_motion) {
