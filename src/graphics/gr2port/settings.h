@@ -93,9 +93,9 @@ struct Mouse {
     u32 foot_vertical{100};
     u32 shift_horizontal{100};
     u32 shift_vertical{100};
-    /// Button prompts: "auto" shows the connected pad's, or the keyboard's when none is connected;
-    /// "playstation", "xbox", "switch", "steamdeck", "steamcontroller" and "keyboard" always show
-    /// those.
+    /// Button prompts: "auto" shows the connected pad's, or without a pad the keyboard's, or on
+    /// Android the touchscreen's with the on screen controls on; "playstation", "xbox", "switch",
+    /// "steamdeck", "steamcontroller", "keyboard" and "touchscreen" always show those.
     std::string prompts{"auto"};
     /// The control type of the game's Controls option as the game last used it, 0 to 4 for Type A
     /// to Type E. The keyboard prompts label the buttons for it.

@@ -150,13 +150,20 @@ constexpr std::array Gr2ModPacks{
 };
 
 // Button prompt layouts; each one's pack is the folder of the same name.
-constexpr std::array<std::string_view, 5> Layouts{"xbox", "switch", "steamdeck", "steamcontroller",
-                                                  "keyboard"};
+constexpr std::array<std::string_view, 6> Layouts{
+    "xbox", "switch", "steamdeck", "steamcontroller", "keyboard", "touchscreen"};
 
 // The layouts the Automatic setting follows the input device between, as StartLayout names them:
-// "off" is the game's own PlayStation prompts.
+// "off" is the game's own PlayStation prompts. Android's on screen controls have the touchscreen's.
+#ifdef __ANDROID__
+constexpr std::array<std::string_view, 7> LiveLayouts{
+    "off", "xbox", "switch", "steamdeck", "steamcontroller", "keyboard", "touchscreen"};
+constexpr u32 LiveTouchscreen = 6;
+static_assert(LiveLayouts[LiveTouchscreen] == "touchscreen");
+#else
 constexpr std::array<std::string_view, 6> LiveLayouts{
     "off", "xbox", "switch", "steamdeck", "steamcontroller", "keyboard"};
+#endif
 constexpr u32 LivePlayStation = 0;
 constexpr u32 LiveKeyboard = 5;
 static_assert(LiveLayouts[LivePlayStation] == "off");
@@ -265,7 +272,7 @@ bool PadHasGyro(SDL_JoystickID id) {
 
 // The layout of the pad that plays as player 1, else of the first pad with a layout; "off" for a
 // PlayStation pad, which keeps the game's own prompts, and "keyboard" when no pad is connected,
-// but on Android with its on screen controls on, which are a PlayStation pad.
+// but "touchscreen" on Android with its on screen controls on.
 // If gyro is not null, it receives whether that pad has a gyro sensor.
 std::string ConnectedPadLayout(bool* gyro = nullptr) {
     if (gyro != nullptr) {
@@ -280,12 +287,12 @@ std::string ConnectedPadLayout(bool* gyro = nullptr) {
     SDL_JoystickID* ids = SDL_GetGamepads(&count);
     std::string layout;
     if (ids == nullptr || count == 0) {
+        layout = "keyboard";
 #ifdef __ANDROID__
-        if (!Gr2Port::Settings::Get().on_screen.on)
-#endif
-        {
-            layout = "keyboard";
+        if (Gr2Port::Settings::Get().on_screen.on) {
+            layout = "touchscreen";
         }
+#endif
     }
     if (ids != nullptr) {
         const std::string picked = Input::SelectedPad::Guid();
@@ -755,26 +762,27 @@ PackSet LoadLayoutPacks(const std::string& game, const std::string& layout, bool
     if (!is_gr2) {
         return set;
     }
+    // The touchscreen prompts are the PlayStation's but for the touch pad and the pad's picture.
+    const std::string buttons = layout == "off" || layout == "touchscreen" ? "playstation" : layout;
     // Pad prompts follow the player's button bindings; the keyboard's follow its keys already.
     if (layout != "keyboard" && !Pad::Changed(PlayerPadBindings()).empty()) {
         if (auto blank = LoadPack(game, "keyboard", "layout"); blank && blank->has_slots) {
             set.pad_blank = std::move(*blank);
-            set.pad_layout = layout == "off" ? "playstation" : layout;
+            set.pad_layout = buttons;
         }
     }
     // The photo functions' prompts follow their pad bindings, drawn from the layout's own icons;
     // a back paddle takes a shoulder key of the keyboard pack's.
     if (layout != "keyboard" &&
         (layout == "off" || std::find(Layouts.begin(), Layouts.end(), layout) != Layouts.end())) {
-        const std::string photo_layout = layout == "off" ? "playstation" : layout;
         if (auto photo = Input::PadBindings::ReadPhoto(PlayerInputConfig());
-            Photo::Changed(photo_layout, photo)) {
-            set.photo_layout = photo_layout;
+            Photo::Changed(buttons, photo)) {
+            set.photo_layout = buttons;
             set.photo = std::move(photo);
             if (!set.pad_blank && Photo::UsesPaddle(set.photo)) {
                 if (auto blank = LoadPack(game, "keyboard", "layout"); blank && blank->has_slots) {
                     set.pad_blank = std::move(*blank);
-                    set.pad_layout = photo_layout;
+                    set.pad_layout = buttons;
                 }
             }
         }
@@ -2045,9 +2053,9 @@ void OnInput(const SDL_Event& event) {
         break;
 #ifdef __ANDROID__
     case SDL_EVENT_ON_SCREEN_PAD:
-        // A button of the on screen controls, which are a PlayStation pad.
+        // A button of the on screen controls.
         if (event.user.code != 0) {
-            layout = LivePlayStation;
+            layout = LiveTouchscreen;
         }
         break;
 #endif

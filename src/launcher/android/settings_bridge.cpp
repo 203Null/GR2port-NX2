@@ -98,8 +98,9 @@ constexpr std::array<Axis, AxisNames.size()> Axes{
 };
 
 // The button prompts setting's values and their names.
-constexpr std::array<std::pair<std::string_view, std::string_view>, 7> PromptChoices{{
+constexpr std::array<std::pair<std::string_view, std::string_view>, 8> PromptChoices{{
     {"Automatic", "auto"},
+    {"Touchscreen", "touchscreen"},
     {"PlayStation", "playstation"},
     {"Xbox", "xbox"},
     {"Nintendo Switch", "switch"},

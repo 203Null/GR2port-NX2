@@ -1,0 +1,130 @@
+{
+  "format": 2,
+  "game": "GR2",
+  "layout": "touchscreen",
+  "version": "2026.12.06",
+  "motion_controls": true,
+  "members": [
+    {
+      "archive": "Gravite2_Chunk0.psarc",
+      "path": "gcd/photomode_key_19.gnf",
+      "orig_size": 65792,
+      "orig_crc32": "e8c9ad89",
+      "new_size": 65792,
+      "new_crc32": "007818ef",
+      "orig_sha256": "887e1a7990963a95a9e358dd6213dc16ef2f78eec9bd436e1eaac15563ba4e68",
+      "new_sha256": "8cf1f6eac823ab03e9607717123e7e5157f8da8bbd8d30034dfcb35ac33a1bae",
+      "delta": "deltas/0000.gpd"
+    },
+    {
+      "archive": "Gravite2_Chunk0.psarc",
+      "path": "gcd/photomode_key_13.gnf",
+      "orig_size": 65792,
+      "orig_crc32": "b0b33c1f",
+      "new_size": 65792,
+      "new_crc32": "4e0eac32",
+      "orig_sha256": "12c00acacec8b0c27317b082e4a2ad0ffab1337e7dd92a06dfb6a6676ac43b09",
+      "new_sha256": "416b40c99573dbe9e161b76f28b8ac98834d713afccdac56833c1cb41a1859d8",
+      "delta": "deltas/0001.gpd"
+    },
+    {
+      "archive": "Gravite2_Chunk0.psarc",
+      "path": "gcd/photomode_key_13_b.gnf",
+      "orig_size": 16640,
+      "orig_crc32": "624de919",
+      "new_size": 16640,
+      "new_crc32": "1b967c40",
+      "orig_sha256": "a69df1b11009957c5b2496bdec10049f1e1c80503f97505a458c52002f40803e",
+      "new_sha256": "17575e50aa5c282d4470b29f2c574be2c15f32c615320a23500b31e2890aec7a",
+      "delta": "deltas/0002.gpd"
+    },
+    {
+      "archive": "Gravite2_Chunk0.psarc",
+      "path": "gcd/photomode_key_21_b.gnf",
+      "orig_size": 16640,
+      "orig_crc32": "624de919",
+      "new_size": 16640,
+      "new_crc32": "1b967c40",
+      "orig_sha256": "a69df1b11009957c5b2496bdec10049f1e1c80503f97505a458c52002f40803e",
+      "new_sha256": "17575e50aa5c282d4470b29f2c574be2c15f32c615320a23500b31e2890aec7a",
+      "delta": "deltas/0003.gpd"
+    },
+    {
+      "archive": "Gravite2_Chunk0.psarc",
+      "path": "gcd/photomode_key_22_b.gnf",
+      "orig_size": 16640,
+      "orig_crc32": "624de919",
+      "new_size": 16640,
+      "new_crc32": "1b967c40",
+      "orig_sha256": "a69df1b11009957c5b2496bdec10049f1e1c80503f97505a458c52002f40803e",
+      "new_sha256": "17575e50aa5c282d4470b29f2c574be2c15f32c615320a23500b31e2890aec7a",
+      "delta": "deltas/0004.gpd"
+    },
+    {
+      "archive": "Gravite2_Chunk0.psarc",
+      "path": "gcd/photomode_key_21.gnf",
+      "orig_size": 65792,
+      "orig_crc32": "4c937850",
+      "new_size": 65792,
+      "new_crc32": "1a253b4d",
+      "orig_sha256": "83151e05ed78610dbd4fa0a2491afc57912b0bf7f4a29e0c3b210904bda52335",
+      "new_sha256": "4c46dd5ccca75150ceac2bb8904bfa599c415ed5177402d06665e5b96b2e553e",
+      "delta": "deltas/0005.gpd"
+    },
+    {
+      "archive": "Gravite2_Chunk0.psarc",
+      "path": "gcd/photomode_key_22.gnf",
+      "orig_size": 65792,
+      "orig_crc32": "39f2ab0f",
+      "new_size": 65792,
+      "new_crc32": "c96a9946",
+      "orig_sha256": "fc3988c2adfe1e8f7b76e5f27fa0a7fb060b634f2dfbffd5fc54e405c1335570",
+      "new_sha256": "e7a397f700bfba68b94402818bb9659bc204561a4db96d047a1d70792ce649f5",
+      "delta": "deltas/0006.gpd"
+    },
+    {
+      "archive": "Gravite2_Chunk0.psarc",
+      "path": "gcd/option_bg.gcdv",
+      "orig_size": 218752,
+      "orig_crc32": "2cfb8c7e",
+      "new_size": 218752,
+      "new_crc32": "61277646",
+      "orig_sha256": "57c5d4ade6d278ce809edb1a63f3310f7bc99c490c563c58bc2f10a37b4d3cff",
+      "new_sha256": "6b1350ce526a7ea29e8bb9d7503f8a0ac23af35a18b6f20dfb7bf114dbbf9770",
+      "delta": "deltas/0007.gpd"
+    },
+    {
+      "archive": "Gravite2_Chunk0.psarc",
+      "path": "font/Gravity2_Gaiji.otf",
+      "orig_size": 239968,
+      "orig_crc32": "0c9d4e45",
+      "new_size": 215240,
+      "new_crc32": "4fbd6c66",
+      "orig_sha256": "f8cf8bfcc68e843e4ef1fc834c694e212d4e7d1004daee74e304692991ce270b",
+      "new_sha256": "b69a47647e644d92ed8275ccf02fc94c62683696636ab643824c67934055427b",
+      "delta": "deltas/0008.gpd"
+    },
+    {
+      "archive": "Gravite2_Patch_Chunk0.psarc",
+      "path": "gcd/system_menu_keyset.gcdv",
+      "orig_size": 628176,
+      "orig_crc32": "8a778ceb",
+      "new_size": 628176,
+      "new_crc32": "3162c30c",
+      "orig_sha256": "30b8e2314cdb3ad6e4fe744e6c18dd4ff034b024b8b76c30fa59a1decba522c1",
+      "new_sha256": "e0c38f53b8fe5c4c1683bd232665d33f0f354b77cecdf09823628438b86b20db",
+      "delta": "deltas/0009.gpd"
+    },
+    {
+      "archive": "Gravite2_Patch_Chunk0.psarc",
+      "path": "gcd/system_menu_keyset_dlc.gcdv",
+      "orig_size": 397376,
+      "orig_crc32": "a9502e39",
+      "new_size": 397376,
+      "new_crc32": "88f69dde",
+      "orig_sha256": "021f9473753084a93670793cd49a2b07dfbccc6d1b4d6ed9ff144d0abdb75bf6",
+      "new_sha256": "10aa33d3f49f2ce66c5a4b16e5babf8945cdf0ece67302ea4d5ee7740772404b",
+      "delta": "deltas/0010.gpd"
+    }
+  ]
+}
