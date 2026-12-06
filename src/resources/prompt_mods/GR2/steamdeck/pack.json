@@ -2,7 +2,7 @@
   "format": 2,
   "game": "GR2",
   "layout": "steamdeck",
-  "version": "2026.12.03",
+  "version": "2026.12.06",
   "motion_controls": true,
   "members": [
     {
@@ -1309,9 +1309,9 @@
       "orig_size": 628176,
       "orig_crc32": "8a778ceb",
       "new_size": 628176,
-      "new_crc32": "72b2824e",
+      "new_crc32": "e77dd416",
       "orig_sha256": "30b8e2314cdb3ad6e4fe744e6c18dd4ff034b024b8b76c30fa59a1decba522c1",
-      "new_sha256": "1cc071e56d94bf86f9cc8f1498a88d23e2bd2f48143037efea60b56310c5668c",
+      "new_sha256": "9baacfc6dc17a2b2cd4910962ee4d6dd9837a86114cfd3ca32e92c5ac5aa11d4",
       "delta": "deltas/0119.gpd"
     },
     {
@@ -1331,9 +1331,9 @@
       "orig_size": 397376,
       "orig_crc32": "a9502e39",
       "new_size": 397376,
-      "new_crc32": "ebf8793b",
+      "new_crc32": "80819941",
       "orig_sha256": "021f9473753084a93670793cd49a2b07dfbccc6d1b4d6ed9ff144d0abdb75bf6",
-      "new_sha256": "24c3061d7271cdf1a38a112816d1c58f707b4bc3870eb79b4430cb0a378528e9",
+      "new_sha256": "89615cc5c9d94b98ae5e5c1be5e53650a41b6895eeb747fb8310220921ed634e",
       "delta": "deltas/0121.gpd"
     },
     {

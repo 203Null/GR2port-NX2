@@ -2,7 +2,7 @@
   "format": 2,
   "game": "GR2",
   "layout": "switch",
-  "version": "2026.12.03",
+  "version": "2026.12.06",
   "motion_controls": true,
   "members": [
     {
@@ -1309,9 +1309,9 @@
       "orig_size": 628176,
       "orig_crc32": "8a778ceb",
       "new_size": 628176,
-      "new_crc32": "85579821",
+      "new_crc32": "abe26b40",
       "orig_sha256": "30b8e2314cdb3ad6e4fe744e6c18dd4ff034b024b8b76c30fa59a1decba522c1",
-      "new_sha256": "10088a557c42fdaa5924634a261a21322f55b3993c7ea6af710099992b0cccee",
+      "new_sha256": "00667694a63746a9b89e8c5802d1c6e0a6e050ea54376146278d23b7dbe622a5",
       "delta": "deltas/0119.gpd"
     },
     {
@@ -1331,9 +1331,9 @@
       "orig_size": 397376,
       "orig_crc32": "a9502e39",
       "new_size": 397376,
-      "new_crc32": "f2bcb873",
+      "new_crc32": "34cd0f0d",
       "orig_sha256": "021f9473753084a93670793cd49a2b07dfbccc6d1b4d6ed9ff144d0abdb75bf6",
-      "new_sha256": "ce1fb1d59950a6931830ee2d6c79bb7aba105cc7d1eef8c1019eae4e7076fa74",
+      "new_sha256": "25b3830e83cb0c1e022555573bf81319a942ada0f93e552090a537ed77b245ba",
       "delta": "deltas/0121.gpd"
     },
     {

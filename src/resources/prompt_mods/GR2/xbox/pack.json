@@ -2,7 +2,7 @@
   "format": 2,
   "game": "GR2",
   "layout": "xbox",
-  "version": "2026.12.03",
+  "version": "2026.12.06",
   "motion_controls": true,
   "members": [
     {
@@ -1309,9 +1309,9 @@
       "orig_size": 628176,
       "orig_crc32": "8a778ceb",
       "new_size": 628176,
-      "new_crc32": "51d97f39",
+      "new_crc32": "2ab1e5d5",
       "orig_sha256": "30b8e2314cdb3ad6e4fe744e6c18dd4ff034b024b8b76c30fa59a1decba522c1",
-      "new_sha256": "88c252328d4011d828e411506fccc0bced87effcfccc5ec496ada20d68c172d3",
+      "new_sha256": "7446c21bc3d9a5c1db289b7d028be25124b76f0b1839eb870dc806b00713391f",
       "delta": "deltas/0119.gpd"
     },
     {
@@ -1331,9 +1331,9 @@
       "orig_size": 397376,
       "orig_crc32": "a9502e39",
       "new_size": 397376,
-      "new_crc32": "a71f130d",
+      "new_crc32": "307f6331",
       "orig_sha256": "021f9473753084a93670793cd49a2b07dfbccc6d1b4d6ed9ff144d0abdb75bf6",
-      "new_sha256": "4adb9b8502d78094275a533deaf88e61880fa766db716995c8a208f47a619cbd",
+      "new_sha256": "7ccbe61c3b4fb9722cefecbb665745955b5d1a2ebf30450dc611f08b029eb1b1",
       "delta": "deltas/0121.gpd"
     },
     {
