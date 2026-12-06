@@ -382,6 +382,7 @@
     "Yes & restart": "Evet ve yeniden başlat",
     "No": "Hayır",
     "Downgrade your graphics driver": "Grafik sürücünü eski sürüme düşür",
-    "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Intel Iris Xe grafik sürücünün sürümü {0}. {1} sürümünden yeni sürücüler Gravity Rush 2'de siyah ekran gösterebilir. Bunu önlemek için son kararlı sürücü olan {1} sürümüne geri dön."
+    "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Intel Iris Xe grafik sürücünün sürümü {0}. {1} sürümünden yeni sürücüler Gravity Rush 2'de siyah ekran gösterebilir. Bunu önlemek için son kararlı sürücü olan {1} sürümüne geri dön.",
+    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "Intel Iris Xe grafik sürücünün sürümü {0}. Gravity Rush 2 için son kararlı sürücü olan {1} sürümüne güncelle."
   }
 }

@@ -382,6 +382,7 @@
     "Yes & restart": "Da și repornește",
     "No": "Nu",
     "Downgrade your graphics driver": "Revino la o versiune mai veche a driverului grafic",
-    "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Driverul tău grafic Intel Iris Xe are versiunea {0}. Driverele mai noi decât {1} pot afișa un ecran negru în Gravity Rush 2. Revino la versiunea {1}, ultimul driver stabil, pentru a evita asta."
+    "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Driverul tău grafic Intel Iris Xe are versiunea {0}. Driverele mai noi decât {1} pot afișa un ecran negru în Gravity Rush 2. Revino la versiunea {1}, ultimul driver stabil, pentru a evita asta.",
+    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "Driverul tău grafic Intel Iris Xe are versiunea {0}. Actualizează-l la versiunea {1}, ultimul driver stabil pentru Gravity Rush 2."
   }
 }

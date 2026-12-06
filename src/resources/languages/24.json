@@ -382,6 +382,7 @@
     "Yes & restart": "Igen, és újraindítás",
     "No": "Nem",
     "Downgrade your graphics driver": "Állítsd vissza a grafikus illesztőprogram régebbi verzióját",
-    "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Az Intel Iris Xe grafikus illesztőprogramod verziója {0}. A(z) {1} verziónál újabb illesztőprogramok fekete képernyőt jeleníthetnek meg a Gravity Rush 2-ben. Ennek elkerülésére térj vissza a(z) {1} verzióra, az utolsó stabil illesztőprogramra."
+    "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Az Intel Iris Xe grafikus illesztőprogramod verziója {0}. A(z) {1} verziónál újabb illesztőprogramok fekete képernyőt jeleníthetnek meg a Gravity Rush 2-ben. Ennek elkerülésére térj vissza a(z) {1} verzióra, az utolsó stabil illesztőprogramra.",
+    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "Az Intel Iris Xe grafikus illesztőprogramod verziója {0}. Frissítsd a(z) {1} verzióra, a Gravity Rush 2 utolsó stabil illesztőprogramjára."
   }
 }

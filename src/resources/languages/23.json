@@ -382,6 +382,7 @@
     "Yes & restart": "Ano a restartovat",
     "No": "Ne",
     "Downgrade your graphics driver": "Vraťte ovladač grafické karty na starší verzi",
-    "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Váš ovladač grafické karty Intel Iris Xe má verzi {0}. Ovladače novější než {1} mohou ve hře Gravity Rush 2 zobrazovat černou obrazovku. Abyste tomu předešli, vraťte se k verzi {1}, poslednímu stabilnímu ovladači."
+    "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Váš ovladač grafické karty Intel Iris Xe má verzi {0}. Ovladače novější než {1} mohou ve hře Gravity Rush 2 zobrazovat černou obrazovku. Abyste tomu předešli, vraťte se k verzi {1}, poslednímu stabilnímu ovladači.",
+    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "Váš ovladač grafické karty Intel Iris Xe má verzi {0}. Aktualizujte jej na verzi {1}, poslední stabilní ovladač pro Gravity Rush 2."
   }
 }

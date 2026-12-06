@@ -456,6 +456,7 @@
     "Your Intel GPU stopped responding. Would you like to disable Windows GPU preemption? It fixes this crashing. Windows asks for an administrator's permission and then restarts at once: progress since your last save is lost.": "Twój procesor graficzny Intel przestał odpowiadać. Czy chcesz wyłączyć wywłaszczanie GPU w systemie Windows? Naprawia to te awarie. Windows poprosi o zgodę administratora, a następnie od razu uruchomi się ponownie: postęp od ostatniego zapisu zostanie utracony.",
     "Yes & restart": "Tak i uruchom ponownie",
     "Downgrade your graphics driver": "Przywróć starszą wersję sterownika karty graficznej",
-    "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Twój sterownik karty graficznej Intel Iris Xe ma wersję {0}. Sterowniki nowsze niż {1} mogą wyświetlać czarny ekran w Gravity Rush 2. Aby tego uniknąć, wróć do wersji {1}, ostatniego stabilnego sterownika."
+    "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Twój sterownik karty graficznej Intel Iris Xe ma wersję {0}. Sterowniki nowsze niż {1} mogą wyświetlać czarny ekran w Gravity Rush 2. Aby tego uniknąć, wróć do wersji {1}, ostatniego stabilnego sterownika.",
+    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "Twój sterownik karty graficznej Intel Iris Xe ma wersję {0}. Zaktualizuj go do wersji {1}, ostatniego stabilnego sterownika dla Gravity Rush 2."
   }
 }

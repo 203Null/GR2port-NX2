@@ -201,8 +201,8 @@ struct GeneralSettings {
     Setting<bool> legacy_cpu_patches{false};
     // The launcher tells a player with an NVIDIA RTX GPU to update a driver too old for DLSS.
     Setting<bool> nvidia_driver_notice{true};
-    // The launcher tells a player with an Intel Iris Xe GPU to go back to driver 31.0.101.5592
-    // from a newer one.
+    // The launcher tells a player with an Intel Iris Xe GPU to update to driver 32.0.101.6881 from
+    // an older one, or to go back to it from a newer one.
     Setting<bool> intel_driver_notice{true};
     // return a vector of override descriptors (runtime, but tiny)
     std::vector<OverrideItem> GetOverrideableFields() const {

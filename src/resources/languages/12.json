@@ -382,6 +382,7 @@
     "Yes & restart": "Kyllä ja käynnistä uudelleen",
     "No": "Ei",
     "Downgrade your graphics driver": "Palaa näytönohjaimen ajurin vanhempaan versioon",
-    "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Intel Iris Xe -näytönohjaimesi ajurin versio on {0}. Versiota {1} uudemmat ajurit voivat näyttää Gravity Rush 2:ssa mustan ruudun. Vältä se palaamalla versioon {1}, viimeiseen vakaaseen ajuriin."
+    "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Intel Iris Xe -näytönohjaimesi ajurin versio on {0}. Versiota {1} uudemmat ajurit voivat näyttää Gravity Rush 2:ssa mustan ruudun. Vältä se palaamalla versioon {1}, viimeiseen vakaaseen ajuriin.",
+    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "Intel Iris Xe -näytönohjaimesi ajurin versio on {0}. Päivitä se versioon {1}, Gravity Rush 2:n viimeiseen vakaaseen ajuriin."
   }
 }

@@ -382,6 +382,7 @@
     "Yes & restart": "ใช่ และรีสตาร์ท",
     "No": "ไม่",
     "Downgrade your graphics driver": "ดาวน์เกรดไดรเวอร์กราฟิก",
-    "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "ไดรเวอร์กราฟิก Intel Iris Xe ของคุณเป็นเวอร์ชัน {0} ไดรเวอร์ที่ใหม่กว่า {1} อาจแสดงหน้าจอสีดำใน Gravity Rush 2 โปรดดาวน์เกรดเป็นเวอร์ชัน {1} ซึ่งเป็นไดรเวอร์เวอร์ชันเสถียรล่าสุด เพื่อหลีกเลี่ยงปัญหานี้"
+    "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "ไดรเวอร์กราฟิก Intel Iris Xe ของคุณเป็นเวอร์ชัน {0} ไดรเวอร์ที่ใหม่กว่า {1} อาจแสดงหน้าจอสีดำใน Gravity Rush 2 โปรดดาวน์เกรดเป็นเวอร์ชัน {1} ซึ่งเป็นไดรเวอร์เวอร์ชันเสถียรล่าสุด เพื่อหลีกเลี่ยงปัญหานี้",
+    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "ไดรเวอร์กราฟิก Intel Iris Xe ของคุณเป็นเวอร์ชัน {0} โปรดอัปเดตเป็นเวอร์ชัน {1} ซึ่งเป็นไดรเวอร์เวอร์ชันเสถียรล่าสุดสำหรับ Gravity Rush 2"
   }
 }

@@ -456,6 +456,7 @@
     "Your Intel GPU stopped responding. Would you like to disable Windows GPU preemption? It fixes this crashing. Windows asks for an administrator's permission and then restarts at once: progress since your last save is lost.": "Intel GPU 已停止响应。要禁用 Windows GPU 抢占吗？这可以修复此崩溃问题。Windows 会请求管理员权限，然后立即重启：上次存档之后的进度将会丢失。",
     "Yes & restart": "是，重启",
     "Downgrade your graphics driver": "请降级显卡驱动程序",
-    "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "当前的 Intel Iris Xe 显卡驱动程序版本为 {0}。比 {1} 更新的驱动程序可能会导致 Gravity Rush 2 黑屏。为避免此问题，请降级到最后一个稳定版本 {1}。"
+    "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "当前的 Intel Iris Xe 显卡驱动程序版本为 {0}。比 {1} 更新的驱动程序可能会导致 Gravity Rush 2 黑屏。为避免此问题，请降级到最后一个稳定版本 {1}。",
+    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "当前的 Intel Iris Xe 显卡驱动程序版本为 {0}。请更新到 Gravity Rush 2 的最后一个稳定版本 {1}。"
   }
 }

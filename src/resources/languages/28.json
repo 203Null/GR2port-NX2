@@ -382,6 +382,7 @@
     "Yes & restart": "Có và khởi động lại",
     "No": "Không",
     "Downgrade your graphics driver": "Hãy hạ cấp trình điều khiển đồ họa",
-    "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Trình điều khiển đồ họa Intel Iris Xe của bạn đang ở phiên bản {0}. Các trình điều khiển mới hơn {1} có thể hiện màn hình đen trong Gravity Rush 2. Hãy hạ cấp về phiên bản {1}, trình điều khiển ổn định cuối cùng, để tránh lỗi này."
+    "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Trình điều khiển đồ họa Intel Iris Xe của bạn đang ở phiên bản {0}. Các trình điều khiển mới hơn {1} có thể hiện màn hình đen trong Gravity Rush 2. Hãy hạ cấp về phiên bản {1}, trình điều khiển ổn định cuối cùng, để tránh lỗi này.",
+    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "Trình điều khiển đồ họa Intel Iris Xe của bạn đang ở phiên bản {0}. Hãy cập nhật lên phiên bản {1}, trình điều khiển ổn định cuối cùng cho Gravity Rush 2."
   }
 }

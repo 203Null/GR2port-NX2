@@ -382,6 +382,7 @@
     "Yes & restart": "Ya dan mulai ulang",
     "No": "Tidak",
     "Downgrade your graphics driver": "Turunkan versi driver grafis",
-    "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Driver grafis Intel Iris Xe Anda adalah versi {0}. Driver yang lebih baru dari {1} dapat menampilkan layar hitam di Gravity Rush 2. Kembalilah ke versi {1}, driver stabil terakhir, untuk menghindarinya."
+    "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Driver grafis Intel Iris Xe Anda adalah versi {0}. Driver yang lebih baru dari {1} dapat menampilkan layar hitam di Gravity Rush 2. Kembalilah ke versi {1}, driver stabil terakhir, untuk menghindarinya.",
+    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "Driver grafis Intel Iris Xe Anda adalah versi {0}. Perbarui ke versi {1}, driver stabil terakhir untuk Gravity Rush 2."
   }
 }

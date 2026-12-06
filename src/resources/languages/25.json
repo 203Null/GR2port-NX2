@@ -382,6 +382,7 @@
     "Yes & restart": "Ναι και επανεκκίνηση",
     "No": "Όχι",
     "Downgrade your graphics driver": "Υποβαθμίστε το πρόγραμμα οδήγησης γραφικών",
-    "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Το πρόγραμμα οδήγησης γραφικών Intel Iris Xe είναι στην έκδοση {0}. Τα προγράμματα οδήγησης που είναι νεότερα από την {1} μπορεί να δείχνουν μαύρη οθόνη στο Gravity Rush 2. Επιστρέψτε στην έκδοση {1}, το τελευταίο σταθερό πρόγραμμα οδήγησης, για να το αποφύγετε."
+    "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Το πρόγραμμα οδήγησης γραφικών Intel Iris Xe είναι στην έκδοση {0}. Τα προγράμματα οδήγησης που είναι νεότερα από την {1} μπορεί να δείχνουν μαύρη οθόνη στο Gravity Rush 2. Επιστρέψτε στην έκδοση {1}, το τελευταίο σταθερό πρόγραμμα οδήγησης, για να το αποφύγετε.",
+    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "Το πρόγραμμα οδήγησης γραφικών Intel Iris Xe είναι στην έκδοση {0}. Ενημερώστε το στην έκδοση {1}, το τελευταίο σταθερό πρόγραμμα οδήγησης για το Gravity Rush 2."
   }
 }

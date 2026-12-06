@@ -36,9 +36,9 @@ u32 NvidiaVersion(LARGE_INTEGER version) {
 
 constexpr UINT IntelVendor = 0x8086;
 
-// Intel's driver 31.0.101.5592, the last one that shows Gravity Rush 2 on an Iris Xe GPU without a
+// Intel's driver 32.0.101.6881, the last one that shows Gravity Rush 2 on an Iris Xe GPU without a
 // black screen, as Windows numbers a driver: four 16-bit numbers, the first highest.
-constexpr u64 IntelStableDriver = (u64{31} << 48) | (u64{101} << 16) | 5592;
+constexpr u64 IntelStableDriver = (u64{32} << 48) | (u64{101} << 16) | 6881;
 
 // The driver version of the first GPU of vendor whose name holds name; none for a PC without one,
 // or when Windows does not tell the version.
@@ -71,7 +71,7 @@ std::wstring Shown(u32 version) {
            std::to_wstring(hundredths);
 }
 
-// A version as Windows writes a driver's: 31.0.101.5592.
+// A version as Windows writes a driver's: 32.0.101.6881.
 std::wstring Dotted(u64 version) {
     return std::to_wstring(version >> 48) + L"." + std::to_wstring(version >> 32 & 0xffff) + L"." +
            std::to_wstring(version >> 16 & 0xffff) + L"." + std::to_wstring(version & 0xffff);
@@ -119,17 +119,22 @@ void ShowIntelDriverNotice(HWND owner) {
         return;
     }
     const std::optional<LARGE_INTEGER> driver = DriverVersion(IntelVendor, L"Iris(R) Xe");
-    const u64 version = driver ? static_cast<u64>(driver->QuadPart) : 0;
-    if (version <= IntelStableDriver) {
+    if (!driver || static_cast<u64>(driver->QuadPart) == IntelStableDriver) {
         return;
     }
+    const u64 version = static_cast<u64>(driver->QuadPart);
     const std::array<std::wstring, 2> versions{Dotted(version), Dotted(IntelStableDriver)};
-    const std::wstring heading = Language::Text(L"Downgrade your graphics driver");
-    const std::wstring text = Language::Text(
-        L"Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a "
-        L"black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to "
-        L"avoid it.",
-        versions);
+    const bool older = version < IntelStableDriver;
+    const std::wstring heading = older ? Language::Text(L"Update your graphics driver")
+                                       : Language::Text(L"Downgrade your graphics driver");
+    const std::wstring text =
+        older ? Language::Text(L"Your Intel Iris Xe graphics driver is version {0}. Update it to "
+                               L"version {1}, the last stable driver for Gravity Rush 2.",
+                               versions)
+              : Language::Text(L"Your Intel Iris Xe graphics driver is version {0}. Drivers newer "
+                               L"than {1} can show a black screen in Gravity Rush 2. Downgrade to "
+                               L"version {1}, the last stable driver, to avoid it.",
+                               versions);
     const std::wstring ok = Language::Text(L"OK");
     const std::wstring never = Language::Text(L"Don't show again");
     constexpr int DontShow = 100;

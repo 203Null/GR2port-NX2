@@ -382,6 +382,7 @@
     "Yes & restart": "Ja og genstart",
     "No": "Nej",
     "Downgrade your graphics driver": "Nedgrader grafikdriveren",
-    "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Din Intel Iris Xe-grafikdriver er version {0}. Drivere, der er nyere end {1}, kan vise en sort skærm i Gravity Rush 2. Gå tilbage til version {1}, den seneste stabile driver, for at undgå det."
+    "Your Intel Iris Xe graphics driver is version {0}. Drivers newer than {1} can show a black screen in Gravity Rush 2. Downgrade to version {1}, the last stable driver, to avoid it.": "Din Intel Iris Xe-grafikdriver er version {0}. Drivere, der er nyere end {1}, kan vise en sort skærm i Gravity Rush 2. Gå tilbage til version {1}, den seneste stabile driver, for at undgå det.",
+    "Your Intel Iris Xe graphics driver is version {0}. Update it to version {1}, the last stable driver for Gravity Rush 2.": "Din Intel Iris Xe-grafikdriver er version {0}. Opdater den til version {1}, den seneste stabile driver til Gravity Rush 2."
   }
 }
