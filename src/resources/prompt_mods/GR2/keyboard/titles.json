@@ -1,0 +1,21 @@
+{
+  "control_layout": {
+    "BP": "Mouse e teclado",
+    "CA": "Souris et clavier",
+    "CS": "鼠标和键盘",
+    "CT": "滑鼠與鍵盤",
+    "DE": "Maus und Tastatur",
+    "EN": "Mouse & Keyboard",
+    "ES": "Ratón y teclado",
+    "FR": "Souris et clavier",
+    "IT": "Mouse e tastiera",
+    "JP": "マウスとキーボード",
+    "KR": "마우스 및 키보드",
+    "MX": "Mouse y teclado",
+    "NL": "Muis en toetsenbord",
+    "PL": "Mysz i klawiatura",
+    "PT": "Rato e teclado",
+    "RU": "Мышь и клавиатура",
+    "UK": "Mouse & Keyboard"
+  }
+}

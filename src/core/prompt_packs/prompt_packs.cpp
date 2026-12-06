@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstring>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <map>
 #include <mutex>
@@ -41,6 +42,7 @@
 #include "core/game_check/game_patches.h"
 #include "core/prompt_packs/gnf.h"
 #include "core/prompt_packs/keyboard_prompts.h"
+#include "core/prompt_packs/menu_text.h"
 #include "core/prompt_packs/pad_prompts.h"
 #include "core/prompt_packs/photo_prompts.h"
 #include "core/prompt_packs/prompt_packs.h"
@@ -136,6 +138,11 @@ struct PackSet {
     // mods and with the members that keep their size; the start layout's place there.
     std::vector<PackSet> live;
     u32 live_start{};
+    // The words of the keyboard prompts' Control Layout page (MenuText) by the language of the UI
+    // text file that gets them, in lower case, when the keyboard prompts may show; whether they
+    // show at the start.
+    std::map<std::string, std::string> titles;
+    bool keyboard_start{};
 };
 
 // A mod pack of Gravity Rush 2 and the GR2Fork setting that turns it off. Mods are on unless the
@@ -184,6 +191,12 @@ constexpr u64 GnfSize = 0xc;
 constexpr std::string_view KeyFontArchive = "gravite2_chunk0.psarc";
 constexpr std::string_view KeyFontArchiveName = "Gravite2_Chunk0.psarc";
 constexpr std::string_view KeyFontPath = "font/dinroundoffcpro-bold.ttf";
+
+// The archives that hold the UI's texts, one file for each language, as the packs name them.
+constexpr std::array<std::pair<std::string_view, std::string_view>, 2> TextArchives{{
+    {"gravite2_chunk0.psarc", "Gravite2_Chunk0.psarc"},
+    {"gravite2_patch_chunk0.psarc", "Gravite2_Patch_Chunk0.psarc"},
+}};
 
 // The GR2 packs built into the executable, written to the user folder before the game starts.
 constexpr std::string_view BundledPacks = "src/resources/prompt_mods/GR2";
@@ -738,6 +751,28 @@ void TakeMotionText(const std::string& game, Pack& pack) {
              taken, pack.name);
 }
 
+// The words of the keyboard prompts' Control Layout page for each language's UI text file, from
+// the keyboard pack's titles.json: by the language as the file's name has it, in lower case.
+std::map<std::string, std::string> ReadTitles(const std::string& game) {
+    std::map<std::string, std::string> titles;
+    std::ifstream file{Common::FS::GetUserPath(Common::FS::PathType::UserDir) / "prompt_mods" /
+                       game / "keyboard" / "titles.json"};
+    if (!file) {
+        return titles;
+    }
+    const auto root = nlohmann::json::parse(file, nullptr, false);
+    const auto texts = root.is_object() ? root.find("control_layout") : root.end();
+    if (texts == root.end() || !texts->is_object()) {
+        return titles;
+    }
+    for (const auto& [language, title] : texts->items()) {
+        if (title.is_string()) {
+            titles.emplace(Common::ToLower(language), title.get<std::string>());
+        }
+    }
+    return titles;
+}
+
 // The packs of a button prompt layout of game: the layout's pack, and when the pad's bindings
 // changed, the keyboard pack's blank textures and the photo prompts. gyro says whether the pad has
 // a gyro sensor.
@@ -802,6 +837,11 @@ PackSet LoadPacks() {
     PackSet set = LoadLayoutPacks(game, layout, gyro);
     if (!is_gr2) {
         return set;
+    }
+    // Under the keyboard prompts the Control Layout page is the mouse and keyboard's.
+    if (layout == "keyboard" || IsAutomatic()) {
+        set.titles = ReadTitles(game);
+        set.keyboard_start = layout == "keyboard";
     }
     const auto mods = Common::FS::GetUserPath(Common::FS::PathType::UserDir) / "prompt_mods" / game;
     for (const ModPack& mod : Gr2ModPacks) {
@@ -1294,16 +1334,62 @@ void WantMembers(const PackSet& set, std::map<std::string, Archive>& archives) {
                  std::string(KeyFontPath));
         }
     }
+    for (const auto& [language, title] : set.titles) {
+        for (const auto& [archive, name] : TextArchives) {
+            want(std::string(archive), std::string(name), "txb/ui_" + language + ".txb");
+        }
+    }
     for (const PackSet& live : set.live) {
         WantMembers(live, archives);
     }
 }
 
-// The members a set of packs replaces, in the order the overlay appends them.
+// The members a set of packs replaces, in the order the overlay appends them, and whether the UI's
+// texts hold the keyboard prompts' Control Layout page.
 struct Composed {
     std::map<MemberKey, std::vector<u8>> members;
     std::vector<MemberKey> order;
+    bool titles{};
 };
+
+// Gives each language's UI text, as the packs left it, the keyboard prompts' texts of the Control
+// Layout page. False when a text file does not take them, and then none has them.
+bool AddTitles(const PackSet& set, std::map<std::string, Archive>& archives,
+               std::map<MemberKey, std::vector<u8>>& members, std::vector<MemberKey>& order) {
+    std::map<MemberKey, std::vector<u8>> texts;
+    for (const auto& [name, shown] : TextArchives) {
+        Archive& archive = archives.at(std::string(name));
+        for (const auto& [language, title] : set.titles) {
+            MemberKey key{std::string(name), "txb/ui_" + language + ".txb"};
+            // An archive holds the languages of its region.
+            const u64 index = archive.file != nullptr ? archive.entries.at(key.second) : 0;
+            if (index == 0) {
+                continue;
+            }
+            const auto current = members.find(key);
+            auto text = current != members.end() ? std::optional{current->second}
+                                                 : ReadOriginal(archives, key.first, key.second);
+            const u64 block = archive.toc.block_size;
+            if (!text || !MenuText::AddKeyboardTitle(*text, title) ||
+                BlockCount(text->size(), block) !=
+                    BlockCount(ReadEntry(archive.toc_bytes, index).length, block)) {
+                LOG_ERROR(Loader,
+                          "Prompt packs: {} in {} does not take the keyboard prompts' texts, the "
+                          "Control Layout page keeps its name",
+                          key.second, shown);
+                return false;
+            }
+            texts.emplace(std::move(key), std::move(*text));
+        }
+    }
+    for (auto& [key, text] : texts) {
+        if (!members.contains(key)) {
+            order.push_back(key);
+        }
+        members[key] = std::move(text);
+    }
+    return !texts.empty();
+}
 
 // Applies the packs of set, each on top of the members the ones before it replaced, and draws the
 // bindings of the keyboard, the pad and the photo functions into the members.
@@ -1387,6 +1473,7 @@ Composed ComposeMembers(const PackSet& set, std::map<std::string, Archive>& arch
             members[key] = std::move(bytes);
         }
     }
+    composed.titles = !set.titles.empty() && AddTitles(set, archives, members, order);
     return composed;
 }
 
@@ -1445,6 +1532,45 @@ struct LiveTexture {
 };
 std::mutex g_live_mutex;
 std::unordered_map<VAddr, LiveTexture> g_live_textures;
+
+// In the loaded executable, the character of each id of MenuText that tells the game's text from
+// the keyboard prompts'; none before the executable is loaded or when it does not hold each id
+// once. g_titles: the UI's texts hold the keyboard prompts'.
+std::array<u8*, MenuText::Ids.size()> g_title_bytes{};
+std::atomic<bool> g_titles{};
+
+void FindTitleIds() {
+    const std::span<u8> image{reinterpret_cast<u8*>(MemoryPatcher::g_eboot_address),
+                              MemoryPatcher::g_eboot_image_size};
+    std::array<u8*, MenuText::Ids.size()> found{};
+    for (u32 i = 0; i < MenuText::Ids.size(); ++i) {
+        // The id as a whole string, with the zero that ends the string before it.
+        std::vector<u8> whole{0};
+        whole.insert(whole.end(), MenuText::Ids[i].id.begin(), MenuText::Ids[i].id.end());
+        whole.push_back(0);
+        const std::boyer_moore_horspool_searcher searcher{whole.begin(), whole.end()};
+        const auto first = std::search(image.begin(), image.end(), searcher);
+        if (first == image.end() || std::search(first + 1, image.end(), searcher) != image.end()) {
+            LOG_WARNING(Loader,
+                        "Prompt packs: the executable does not hold {} once, the Control Layout "
+                        "page keeps its name",
+                        MenuText::Ids[i].id);
+            return;
+        }
+        found[i] = &*first + 1 + MenuText::Ids[i].at;
+    }
+    g_title_bytes = found;
+}
+
+// Gives the Control Layout page the game's texts or, if keyboard is true, the keyboard prompts'.
+// The game reads an id either way while the character changes.
+void ShowTitle(bool keyboard) {
+    for (u32 i = 0; i < MenuText::Ids.size(); ++i) {
+        if (u8* const character = g_title_bytes[i]) {
+            *character = keyboard ? MenuText::Keyboard : MenuText::Ids[i].id[MenuText::Ids[i].at];
+        }
+    }
+}
 
 u64 Overlay::ReadLive(u64 at, std::span<u8> dst) const {
     const auto next = std::ranges::upper_bound(spans, at, {}, &Span::offset);
@@ -1641,6 +1767,9 @@ void ShowLayout(const Live& live, u32 layout) {
         }
     }
     Gr2Port::Textures::Reload(changed);
+    if (g_titles.load(std::memory_order_acquire)) {
+        ShowTitle(layout == LiveKeyboard);
+    }
     LOG_INFO(Loader, "Prompt packs: the prompts of {}, {} textures drawn again",
              LiveLayouts[layout] == "off" ? "playstation" : LiveLayouts[layout], changed.size());
 }
@@ -1694,7 +1823,7 @@ std::unordered_map<std::string, std::shared_ptr<const Overlay>> BuildOverlays(
         }
         take();
     }
-    const auto& [members, order] = composed[0];
+    const auto& [members, order, titles] = composed[0];
     const std::shared_ptr<const Live> live =
         BuildLive(set, std::span<const Composed>{composed}.subspan(1), archives);
     std::set<MemberKey> live_keys;
@@ -1750,6 +1879,10 @@ std::unordered_map<std::string, std::shared_ptr<const Overlay>> BuildOverlays(
         overlay.spans.push_back({overlay.Size(), i});
         overlay.live_size += member.size;
         ++replaced[member.key.first];
+    }
+    if (titles) {
+        ShowTitle(set.keyboard_start);
+        g_titles.store(true, std::memory_order_release);
     }
     if (live) {
         g_live_layout.store(set.live_start, std::memory_order_release);
@@ -1902,6 +2035,9 @@ private:
 } // namespace
 
 void ApplyCodePatches() {
+    if (!LoadedPacks().titles.empty()) {
+        FindTitleIds();
+    }
     for (Pack& pack : LoadedPacks().packs) {
         if (pack.code_state != CodeState::Pending) {
             continue;
