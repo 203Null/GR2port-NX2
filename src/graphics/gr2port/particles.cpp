@@ -2041,8 +2041,8 @@ void RecordSimulation(vk::CommandBuffer cmd, const Scene::Header& header, const 
                 .imageSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
                 .imageExtent = {CurveExtent.width, CurveExtent.height, 1},
             };
-            cmd.copyBufferToImage(g_curve_staging.buffer, g_curves.image,
-                                  vk::ImageLayout::eGeneral, region, dl);
+            cmd.copyBufferToImage(g_curve_staging.buffer, g_curves.image, vk::ImageLayout::eGeneral,
+                                  region, dl);
         }
         FullBarrier(cmd);
     }

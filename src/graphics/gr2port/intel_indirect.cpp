@@ -107,16 +107,14 @@ void Guard(VkCommandBuffer cmd, VkDeviceSize offset, u32 count, u32 stride, Draw
 
 VKAPI_ATTR void VKAPI_CALL DrawIndirect(VkCommandBuffer cmd, VkBuffer buffer, VkDeviceSize offset,
                                         u32 count, u32 stride) {
-    Guard(cmd, offset, count, stride, [&](VkDeviceSize at, u32 draws) {
-        g_draw(cmd, buffer, at, draws, stride);
-    });
+    Guard(cmd, offset, count, stride,
+          [&](VkDeviceSize at, u32 draws) { g_draw(cmd, buffer, at, draws, stride); });
 }
 
 VKAPI_ATTR void VKAPI_CALL DrawIndexedIndirect(VkCommandBuffer cmd, VkBuffer buffer,
                                                VkDeviceSize offset, u32 count, u32 stride) {
-    Guard(cmd, offset, count, stride, [&](VkDeviceSize at, u32 draws) {
-        g_draw_indexed(cmd, buffer, at, draws, stride);
-    });
+    Guard(cmd, offset, count, stride,
+          [&](VkDeviceSize at, u32 draws) { g_draw_indexed(cmd, buffer, at, draws, stride); });
 }
 
 // An indirect dispatch is one entry in the queue.
@@ -142,9 +140,10 @@ void Install(Device& device) {
     g_draw = std::exchange(dl.vkCmdDrawIndirect, DrawIndirect);
     g_draw_indexed = std::exchange(dl.vkCmdDrawIndexedIndirect, DrawIndexedIndirect);
     g_dispatch = std::exchange(dl.vkCmdDispatchIndirect, DispatchIndirect);
-    LOG_INFO(Render_Vulkan, "GR2port: Intel's Windows driver: indirect draws and dispatches are "
-                            "recorded so that its queue of them holds at most {} when it writes it "
-                            "out",
+    LOG_INFO(Render_Vulkan,
+             "GR2port: Intel's Windows driver: indirect draws and dispatches are "
+             "recorded so that its queue of them holds at most {} when it writes it "
+             "out",
              Safe);
 }
 
