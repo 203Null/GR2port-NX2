@@ -45,6 +45,13 @@ foreach(BPP IN ITEMS 8 16 32 64 128)
     add_host_shader(tiling.comp tiling_micro_${BPP}_comp BITS_PER_PIXEL=${BPP} IS_MACRO_TILED=0)
     add_host_shader(tiling.comp tiling_macro_${BPP}_comp BITS_PER_PIXEL=${BPP} IS_MACRO_TILED=1)
 endforeach()
+# The shaders of 8-bit and 16-bit pixels for a GPU without storage buffer access of that size.
+foreach(BPP IN ITEMS 8 16)
+    add_host_shader(tiling.comp tiling_micro_${BPP}_words_comp BITS_PER_PIXEL=${BPP}
+                    IS_MACRO_TILED=0 IN_WORDS=1)
+    add_host_shader(tiling.comp tiling_macro_${BPP}_words_comp BITS_PER_PIXEL=${BPP}
+                    IS_MACRO_TILED=1 IN_WORDS=1)
+endforeach()
 
 list(REMOVE_DUPLICATES SHADER_FILES)
 add_custom_target(host_shaders DEPENDS ${SHADER_HEADERS} SOURCES ${SHADER_FILES})

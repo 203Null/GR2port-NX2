@@ -44,6 +44,10 @@ struct Device {
     bool storage_extended_formats = false;
     /// Vertex shaders may write storage buffers (vertexPipelineStoresAndAtomics).
     bool vertex_stores = false;
+    /// Shaders may read and write 8-bit and 16-bit values of storage buffers
+    /// (storageBuffer8BitAccess, storageBuffer16BitAccess).
+    bool storage_8bit = false;
+    bool storage_16bit = false;
     /// A lost device reports the last checkpoints (VK_NV_device_diagnostic_checkpoints).
     bool checkpoints = false;
     /// A lost device reports the fault (VK_EXT_device_fault).

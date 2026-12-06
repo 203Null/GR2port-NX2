@@ -7,7 +7,16 @@
 #extension GL_EXT_scalar_block_layout : require
 #extension GL_EXT_shader_explicit_arithmetic_types : require
 
+// With IN_WORDS the shader of 8-bit or 16-bit pixels is for a GPU without storage buffer access of
+// that size (storageBuffer8BitAccess, storageBuffer16BitAccess): it reads and writes the pixels in
+// 32-bit words, and an invocation detiles the pixels of a word of the linear data. A group stays
+// 64 pixels.
+#ifdef IN_WORDS
+#define PIXELS_PER_WORD (32 / BITS_PER_PIXEL)
+layout(local_size_x = 64 / PIXELS_PER_WORD, local_size_y = 1, local_size_z = 1) in;
+#else
 layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+#endif
 
 layout(constant_id = 0) const uint NUM_SAMPLES = 1;
 layout(constant_id = 1) const uint MICRO_TILE_MODE = 1;
@@ -26,7 +35,9 @@ layout(constant_id = 11) const uint MACRO_TILE_ASPECT = 1;
 
 #define BYTES_PER_PIXEL (BITS_PER_PIXEL / 8)
 
-#if BITS_PER_PIXEL == 8
+#ifdef IN_WORDS
+#define BLOCK_TYPE uint32_t
+#elif BITS_PER_PIXEL == 8
 #define BLOCK_TYPE uint8_t
 #elif BITS_PER_PIXEL == 16
 #define BLOCK_TYPE uint16_t
@@ -427,6 +438,41 @@ uint GetMipLevel(inout uint texel) {
     return mip;
 }
 
+#ifdef IN_WORDS
+// The offset in the tiled data of a pixel of the linear data, found as main below finds it.
+uint TiledOffset(uint texel) {
+    uint mip = GetMipLevel(texel);
+    uint pitch = info.mips[mip].pitch_height & 0xffffu;
+    uint height = info.mips[mip].pitch_height >> 16;
+    uint tiled_offset = info.mips[mip].offset;
+    uint x = texel % pitch;
+    uint y = (texel / pitch) % height;
+    uint slice = texel / (pitch * height);
+
+#if IS_MACRO_TILED
+    if ((info.micro_tiled_mips & (1u << mip)) != 0) {
+        tiled_offset += ComputeSurfaceAddrFromCoordMicroTiled(x, y, slice, pitch, height,
+                                                              min(MICRO_TILE_THICKNESS, 4u), 0);
+    } else {
+        tiled_offset += ComputeSurfaceAddrFromCoordMacroTiled(x, y, slice, pitch, height, 0);
+    }
+#else
+    tiled_offset +=
+        ComputeSurfaceAddrFromCoordMicroTiled(x, y, slice, pitch, height, MICRO_TILE_THICKNESS, 0);
+#endif
+    return tiled_offset;
+}
+
+void main() {
+    uint word = 0;
+    for (uint pixel = 0; pixel < PIXELS_PER_WORD; pixel++) {
+        uint tiled_offset = TiledOffset(gl_GlobalInvocationID.x * PIXELS_PER_WORD + pixel);
+        uint value = tiled_data[tiled_offset / 4] >> (tiled_offset % 4 * 8);
+        word |= (value & ((1u << BITS_PER_PIXEL) - 1u)) << (pixel * BITS_PER_PIXEL);
+    }
+    linear_data[gl_GlobalInvocationID.x] = word;
+}
+#else
 void main() {
     uint texel = gl_GlobalInvocationID.x;
     uint mip = GetMipLevel(texel);
@@ -455,3 +501,4 @@ void main() {
         linear_data[gl_GlobalInvocationID.x] = tiled_data[tiled_offset / BYTES_PER_PIXEL];
     }
 }
+#endif

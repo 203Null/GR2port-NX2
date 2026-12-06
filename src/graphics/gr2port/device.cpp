@@ -71,7 +71,6 @@ constexpr std::array Needs10{
 };
 constexpr std::array Needs11{
     Need<Features11>{"shaderDrawParameters", &Features11::shaderDrawParameters},
-    Need<Features11>{"storageBuffer16BitAccess", &Features11::storageBuffer16BitAccess},
 };
 constexpr std::array Needs12{
     Need<Features12>{"shaderSampledImageArrayNonUniformIndexing",
@@ -84,7 +83,6 @@ constexpr std::array Needs12{
                      &Features12::descriptorBindingPartiallyBound},
     Need<Features12>{"runtimeDescriptorArray", &Features12::runtimeDescriptorArray},
     Need<Features12>{"bufferDeviceAddress", &Features12::bufferDeviceAddress},
-    Need<Features12>{"storageBuffer8BitAccess", &Features12::storageBuffer8BitAccess},
     Need<Features12>{"uniformBufferStandardLayout", &Features12::uniformBufferStandardLayout},
 };
 constexpr std::array Needs13{
@@ -633,6 +631,15 @@ bool MakeDevice(Device& d) {
     features.features.tessellationShader = d.tessellation_shaders;
     features.features.shaderStorageImageExtendedFormats = d.storage_extended_formats;
     features.features.vertexPipelineStoresAndAtomics = d.vertex_stores;
+    // The detile shaders of 8-bit and 16-bit pixels use storage buffer access of those sizes
+    // where the GPU has it (textures.cpp): an Adreno 6xx has no 8-bit access, and the older of
+    // them have no 16-bit access.
+    const auto sizes =
+        d.gpu.getFeatures2<vk::PhysicalDeviceFeatures2, Features11, Features12>(d.dispatch);
+    d.storage_8bit = sizes.get<Features12>().storageBuffer8BitAccess != VK_FALSE;
+    d.storage_16bit = sizes.get<Features11>().storageBuffer16BitAccess != VK_FALSE;
+    features12.storageBuffer8BitAccess = d.storage_8bit;
+    features11.storageBuffer16BitAccess = d.storage_16bit;
     // The renderer's shaders need no 64-bit integers (shaders/address.glsl); the upscalers check
     // for them, so the device still enables them where the GPU has them.
     features.features.shaderInt64 = supported.shaderInt64;

@@ -34,14 +34,18 @@
 #include "graphics/gr2port/upscaler.h"
 #include "graphics/host_shaders/tiling_macro_128_comp.h"
 #include "graphics/host_shaders/tiling_macro_16_comp.h"
+#include "graphics/host_shaders/tiling_macro_16_words_comp.h"
 #include "graphics/host_shaders/tiling_macro_32_comp.h"
 #include "graphics/host_shaders/tiling_macro_64_comp.h"
 #include "graphics/host_shaders/tiling_macro_8_comp.h"
+#include "graphics/host_shaders/tiling_macro_8_words_comp.h"
 #include "graphics/host_shaders/tiling_micro_128_comp.h"
 #include "graphics/host_shaders/tiling_micro_16_comp.h"
+#include "graphics/host_shaders/tiling_micro_16_words_comp.h"
 #include "graphics/host_shaders/tiling_micro_32_comp.h"
 #include "graphics/host_shaders/tiling_micro_64_comp.h"
 #include "graphics/host_shaders/tiling_micro_8_comp.h"
+#include "graphics/host_shaders/tiling_micro_8_words_comp.h"
 #include "graphics/renderer_vulkan/liverpool_to_vk.h"
 #include "graphics/texture_cache/tile.h"
 
@@ -854,12 +858,22 @@ bool CreateDetile(const Device& d) {
             std::span<const u32> code;
             switch (bits) {
             case 8:
-                code = macro ? std::span<const u32>{TILING_MACRO_8_COMP}
-                             : std::span<const u32>{TILING_MICRO_8_COMP};
+                if (d.storage_8bit) {
+                    code = macro ? std::span<const u32>{TILING_MACRO_8_COMP}
+                                 : std::span<const u32>{TILING_MICRO_8_COMP};
+                } else {
+                    code = macro ? std::span<const u32>{TILING_MACRO_8_WORDS_COMP}
+                                 : std::span<const u32>{TILING_MICRO_8_WORDS_COMP};
+                }
                 break;
             case 16:
-                code = macro ? std::span<const u32>{TILING_MACRO_16_COMP}
-                             : std::span<const u32>{TILING_MICRO_16_COMP};
+                if (d.storage_16bit) {
+                    code = macro ? std::span<const u32>{TILING_MACRO_16_COMP}
+                                 : std::span<const u32>{TILING_MICRO_16_COMP};
+                } else {
+                    code = macro ? std::span<const u32>{TILING_MACRO_16_WORDS_COMP}
+                                 : std::span<const u32>{TILING_MICRO_16_WORDS_COMP};
+                }
                 break;
             case 32:
                 code = macro ? std::span<const u32>{TILING_MACRO_32_COMP}
