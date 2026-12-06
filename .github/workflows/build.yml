@@ -51,8 +51,12 @@ jobs:
       date: ${{ steps.vars.outputs.date }}
       shorthash: ${{ steps.vars.outputs.shorthash }}
       fullhash: ${{ steps.vars.outputs.fullhash }}
+      commits: ${{ steps.vars.outputs.commits }}
     steps:
+    # The whole history: the count of its commits is the Android app's version code.
     - uses: actions/checkout@v6
+      with:
+        fetch-depth: 0
     - name: Get date and git hash
       id: vars
       run: |
@@ -62,6 +66,7 @@ jobs:
         echo "date=$(date +'%Y-%m-%d')" >> $GITHUB_OUTPUT
         echo "shorthash=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
         echo "fullhash=$(git rev-parse HEAD)" >> $GITHUB_OUTPUT
+        echo "commits=$(git rev-list --count HEAD)" >> $GITHUB_OUTPUT
 
   windows-sdl:
     runs-on: windows-2025-vs2026
@@ -235,9 +240,190 @@ jobs:
         path: ${{github.workspace}}/gr2port-macos.tar
         retention-days: 7
 
+  android-sdl:
+    runs-on: ubuntu-24.04
+    needs: get-info
+    env:
+      NDK_VERSION: 30.0.16248370
+      MESA_COMMIT: fe8e268fa378c2fde8f1109e710fccda15566139
+      ADRENOTOOLS_COMMIT: 8fae8ce254dfc1344527e05301e43f37dea2df80
+      DEPS: ${{ github.workspace }}/android-deps
+    steps:
+    - uses: actions/checkout@v6
+      with:
+        submodules: recursive
+
+    - name: Add LLVM repository
+      run: |
+        wget -O - https://apt.llvm.org/llvm-snapshot.gpg.key | sudo apt-key add -
+        sudo add-apt-repository 'deb http://apt.llvm.org/noble/ llvm-toolchain-noble-19 main'
+
+    # The Linux build's, for this machine's build of the code generators, and what Mesa's build
+    # runs, glslangValidator among it. Mesa needs a newer Meson than Ubuntu's.
+    - name: Install dependencies
+      run: |
+        sudo apt-get update && sudo apt install -y libx11-dev libxext-dev libwayland-dev libdecor-0-dev libxkbcommon-dev libglfw3-dev libgles2-mesa-dev libfuse2 clang-19 mold build-essential libasound2-dev libpulse-dev libopenal-dev libudev-dev libxcursor-dev libxi-dev libxss-dev libxtst-dev libxrandr-dev libxfixes-dev uuid-dev ninja-build qt6-base-dev qt6-wayland flex bison glslang-tools python3-mako python3-packaging python3-yaml
+        pipx install meson
+
+    # The runner's SDK has the licenses accepted; a package that asked for another would stop here.
+    - name: Install the NDK and the SDK's parts
+      run: |
+        "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" "platforms;android-35" "build-tools;35.0.1" < /dev/null
+        echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+    # Each of these builds is saved as soon as it is done: a step that fails later leaves it in
+    # the cache for the next run.
+    - name: Cache FFmpeg for Android
+      id: ffmpeg
+      uses: actions/cache/restore@v5
+      with:
+        path: ${{ env.DEPS }}/ffmpeg
+        key: android-ffmpeg-7.1.1-ndk-${{ env.NDK_VERSION }}-${{ hashFiles('.github/workflows/scripts/android-ffmpeg.sh') }}
+
+    - name: Build FFmpeg for Android
+      if: steps.ffmpeg.outputs.cache-hit != 'true'
+      run: |
+        mkdir -p "$DEPS/src" && cd "$DEPS/src"
+        curl -fsSLO https://ffmpeg.org/releases/ffmpeg-7.1.1.tar.xz
+        echo "733984395e0dbbe5c046abda2dc49a5544e7e0e1e2366bba849222ae9e3a03b1  ffmpeg-7.1.1.tar.xz" | sha256sum -c
+        tar -xJf ffmpeg-7.1.1.tar.xz
+        "$GITHUB_WORKSPACE/.github/workflows/scripts/android-ffmpeg.sh" "$DEPS/src/ffmpeg-7.1.1" "$DEPS/ffmpeg"
+        rm -rf "$DEPS/src" "$DEPS/ffmpeg.build"
+
+    - name: Save FFmpeg for Android
+      if: steps.ffmpeg.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v5
+      with:
+        path: ${{ env.DEPS }}/ffmpeg
+        key: ${{ steps.ffmpeg.outputs.cache-primary-key }}
+
+    - name: Cache Turnip
+      id: turnip
+      uses: actions/cache/restore@v5
+      with:
+        path: ${{ env.DEPS }}/turnip
+        key: android-turnip-${{ env.MESA_COMMIT }}-ndk-${{ env.NDK_VERSION }}-${{ hashFiles('.github/workflows/scripts/android-turnip.sh', 'android/turnip/**') }}
+
+    # Fetched by its commit, which git checks the source against.
+    - name: Build Turnip
+      if: steps.turnip.outputs.cache-hit != 'true'
+      run: |
+        git init -q "$DEPS/src/mesa" && cd "$DEPS/src/mesa"
+        git fetch -q --depth 1 https://gitlab.freedesktop.org/mesa/mesa.git "$MESA_COMMIT"
+        git checkout -q FETCH_HEAD
+        "$GITHUB_WORKSPACE/.github/workflows/scripts/android-turnip.sh" "$DEPS/src/mesa" "$DEPS/turnip-build"
+        mkdir -p "$DEPS/turnip"
+        cp "$DEPS/turnip-build/libvulkan_freedreno.so" "$DEPS/turnip-build/LICENSE-mesa.rst" "$DEPS/turnip/"
+        rm -rf "$DEPS/src" "$DEPS/turnip-build"
+
+    - name: Save Turnip
+      if: steps.turnip.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v5
+      with:
+        path: ${{ env.DEPS }}/turnip
+        key: ${{ steps.turnip.outputs.cache-primary-key }}
+
+    # The compiler of the app's own recompilation of the game: the longest of these builds, so it
+    # comes last of them, and the cache keeps what the APK takes of it.
+    - name: Cache clang and lld for Android
+      id: llvm
+      uses: actions/cache/restore@v5
+      with:
+        path: ${{ env.DEPS }}/llvm
+        key: android-llvm-23.1.1-ndk-${{ env.NDK_VERSION }}-${{ hashFiles('.github/workflows/scripts/android-llvm.sh') }}
+
+    - name: Build clang and lld for Android
+      if: steps.llvm.outputs.cache-hit != 'true'
+      run: |
+        mkdir -p "$DEPS/src" && cd "$DEPS/src"
+        curl -fsSLO https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.1/llvm-project-23.1.1.src.tar.xz
+        echo "ebe9be46fe8756d58c5b198ffad0fa2a766257add81a4dc52179bfacc7888ee6  llvm-project-23.1.1.src.tar.xz" | sha256sum -c
+        from=llvm-project-23.1.1.src
+        tar -xJf $from.tar.xz $from/llvm $from/clang $from/lld $from/cmake $from/third-party $from/libc $from/libunwind/include
+        rm $from.tar.xz
+        "$GITHUB_WORKSPACE/.github/workflows/scripts/android-llvm.sh" "$DEPS/src/$from" "$DEPS/llvm-build"
+        mkdir -p "$DEPS/llvm/bin" "$DEPS/llvm/lib"
+        cp "$DEPS/llvm-build/bin/llvm" "$DEPS/llvm/bin/"
+        cp -R "$DEPS/llvm-build/lib/clang" "$DEPS/llvm/lib/"
+        cp "$DEPS/llvm-build/LICENSE-llvm.txt" "$DEPS/llvm/"
+        rm -rf "$DEPS/src" "$DEPS/llvm-build"
+
+    - name: Save clang and lld for Android
+      if: steps.llvm.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v5
+      with:
+        path: ${{ env.DEPS }}/llvm
+        key: ${{ steps.llvm.outputs.cache-primary-key }}
+
+    # Python for Android, python.org's own build, and libadrenotools, which loads Turnip.
+    - name: Fetch Python and libadrenotools
+      run: |
+        mkdir -p "$DEPS/python" && cd "$DEPS/python"
+        curl -fsSLO https://www.python.org/ftp/python/3.14.10/python-3.14.10-aarch64-linux-android.tar.gz
+        echo "423c80b957330cf0ebb92b9b20f2294c292144a441bdb0ceb8c69d14928e569b  python-3.14.10-aarch64-linux-android.tar.gz" | sha256sum -c
+        tar -xzf python-3.14.10-aarch64-linux-android.tar.gz ./prefix
+        git init -q "$DEPS/libadrenotools" && cd "$DEPS/libadrenotools"
+        git fetch -q --depth 1 https://github.com/bylaws/libadrenotools.git "$ADRENOTOOLS_COMMIT"
+        git checkout -q FETCH_HEAD
+        git submodule update -q --init --depth 1
+
+    - name: Cache CMake Build
+      uses: hendrikmuhs/ccache-action@v1.2.21
+      env:
+          cache-name: ${{ runner.os }}-android-cache-cmake-build
+      with:
+        append-timestamp: false
+        key: ${{ env.cache-name }}-${{ hashFiles('**/CMakeLists.txt', 'cmake/**') }}
+
+    - name: Print CPU Info
+      run: cat /proc/cpuinfo
+
+    # A cross build runs the code generators of a build for this machine: the shader compiler
+    # and optimiser, protoc and the font embedder.
+    - name: Build the code generators
+      run: |
+        cmake --fresh -G Ninja -B ${{github.workspace}}/build-host -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} -DCMAKE_C_COMPILER=clang-19 -DCMAKE_CXX_COMPILER=clang++-19 -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+        cmake --build ${{github.workspace}}/build-host --target glslang-standalone spirv-opt protoc Dear_ImGui_FontEmbed --parallel $(nproc)
+
+    # An Android device runs the game in recompiled mode alone.
+    - name: Configure CMake
+      run: cmake --fresh -G Ninja -B ${{github.workspace}}/build -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-30 -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} -DENABLE_UPDATER=OFF -DENABLE_RECOMPILED_MODE=ON -DGR2PORT_HOST_BUILD=${{github.workspace}}/build-host -DGR2PORT_ANDROID_FFMPEG="$DEPS/ffmpeg" -DGR2PORT_ANDROID_ADRENOTOOLS="$DEPS/libadrenotools" -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+
+    - name: Build
+      run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} --parallel $(nproc)
+
+    # The repository's key signs a release, so that a device installs each one over the last.
+    # Where the key is not given (a fork, a pull request) the APK is a debug one, signed with a
+    # key made here.
+    - name: Run APK packaging script
+      env:
+        KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        ANDROID_TURNIP: ${{ env.DEPS }}/turnip/libvulkan_freedreno.so
+        ANDROID_LLVM: ${{ env.DEPS }}/llvm
+        ANDROID_PYTHON: ${{ env.DEPS }}/python/prefix
+        ANDROID_VERSION_CODE: ${{ needs.get-info.outputs.commits }}
+        ANDROID_VERSION_NAME: ${{ needs.get-info.outputs.date }}-${{ needs.get-info.outputs.shorthash }}
+      run: |
+        if [ -n "$KEYSTORE_BASE64" ]; then
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          export ANDROID_KEYSTORE="$RUNNER_TEMP/release.keystore"
+        fi
+        ./.github/workflows/scripts/android-apk.sh ${{github.workspace}}/build ${{github.workspace}}/gr2port.apk
+        rm -f "$RUNNER_TEMP/release.keystore"
+
+    - name: Upload Android SDL artifact
+      uses: actions/upload-artifact@v7
+      with:
+        name: gr2port-android-sdl-${{ needs.get-info.outputs.date }}-${{ needs.get-info.outputs.shorthash }}
+        path: ${{github.workspace}}/gr2port.apk
+        retention-days: 7
+
   pre-release:
     if: github.ref == 'refs/heads/main' && github.repository == 'junminlee2004/GR2port'
-    needs: [get-info, windows-sdl, linux-sdl, macos-sdl]
+    needs: [get-info, windows-sdl, linux-sdl, macos-sdl, android-sdl]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -257,7 +443,8 @@ jobs:
     # Each zip holds the executable, the readme and a userdata folder with FSR 4's and DLSS's files;
     # the Windows zip also has XeSS's, and the macOS zip, the app, has no DLSS. GitHub puts a dot
     # for each space of an asset's file name, so the file names carry the dots and the labels the
-    # release page shows carry the spaces. The zips keep the app's links as links.
+    # release page shows carry the spaces. The zips keep the app's links as links. Android's zip
+    # holds the APK, which has all it uses inside, and its own readme.
     - name: Make the zips
       run: |
         chmod a+x ./artifacts/gr2port-linux-sdl-*/*.AppImage
@@ -265,8 +452,15 @@ jobs:
           case "$dir" in
             *-win64-*) system=Windows ;;
             *-macos-*) system=macOS ;;
+            *-android-*) system=Android ;;
             *) system=Linux ;;
           esac
+          if [ "$system" = Android ]; then
+            mv "$dir/gr2port.apk" "$dir/Gravity Rush 2™.apk"
+            cp src/dist/README-android.txt "$dir/README.txt"
+            (cd "$dir" && zip -ry "$GITHUB_WORKSPACE/GR2port.build.${FULLHASH:0:8}.$system.zip" .)
+            continue
+          fi
           if [ "$system" = macOS ]; then
             tar -xf "$dir/gr2port-macos.tar" -C "$dir"
             rm "$dir/gr2port-macos.tar"
@@ -289,7 +483,7 @@ jobs:
     - name: Create Pre-Release on GitHub
       run: |
         assets=()
-        for system in Windows Linux macOS; do
+        for system in Windows Linux macOS Android; do
           assets+=("GR2port.build.${FULLHASH:0:8}.$system.zip#GR2port build ${FULLHASH:0:8} $system.zip")
         done
         if gh release view "$TAG" > /dev/null 2>&1; then
