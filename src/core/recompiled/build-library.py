@@ -13,9 +13,9 @@ for this machine or for another target.
 
 GAME holds eboot.bin, sce_module/ (libc, libSceFios2, libSceJobManager, libSceNpToolkit) and
 sysdata/libSceSecure.prx. IN holds GR2port's side of the build: patches-all.xml (patches-all.sh
-from GR2port's patch file), hooks.txt (the code GR2port writes) and, if there is one,
-hookdump.bin/.txt (a run's GUEST_RECOMP_HOOK_DUMP with the same stub layout); default: inputs/
-beside this script.
+from GR2port's patch file), patches-online.xml (the code online play writes before the game
+runs), hooks.txt (the code GR2port writes) and, if there is one, hookdump.bin/.txt (a run's
+GUEST_RECOMP_HOOK_DUMP with the same stub layout); default: inputs/ beside this script.
 
 WORK/library-TARGET receives librecomp.so, the modules' NAME.prx.so, hooks.so when IN has a hook
 dump (GR2port's Debug.recompiled_library names librecomp.so and loads the others from its folder;
@@ -297,8 +297,9 @@ def generate(build, game, inputs, tools, key, image_base):
     say(f'== generating the executable\'s C ({len(offsets)} functions)')
     base = ['--image-base', f'{image_base:#x}'] if image_base else []
     result = run([tools / 'recompile', '--abi', *base, '--patches', inputs / 'patches-all.xml',
-                  '--hooks', inputs / 'hooks.txt', build / 'eboot.elf', scan / 'functions.tsv',
-                  build / 'gen' / 'recomp.c', '@' + str(scan / 'all.txt')], 'Generating the executable\'s C', env)
+                  '--patches', inputs / 'patches-online.xml', '--hooks', inputs / 'hooks.txt',
+                  build / 'eboot.elf', scan / 'functions.tsv', build / 'gen' / 'recomp.c',
+                  '@' + str(scan / 'all.txt')], 'Generating the executable\'s C', env)
     (build / 'generate.log').write_text(result.stdout + result.stderr)
     for name, path, abi in MODULES:
         say(f'== generating {name}')
@@ -515,7 +516,7 @@ def main():
         for path in ['eboot.bin'] + [m[1] for m in MODULES]:
             if not (args.game / path).exists():
                 fail(f'{args.game / path} is missing')
-        for path in ('patches-all.xml', 'hooks.txt'):
+        for path in ('patches-all.xml', 'patches-online.xml', 'hooks.txt'):
             if not (args.inputs / path).exists():
                 fail(f'{args.inputs / path} is missing')
         if (args.inputs / 'hookdump.bin').exists() != (args.inputs / 'hookdump.txt').exists():
@@ -557,7 +558,8 @@ def main():
         say(f'== done in {round(time.monotonic() - started)} s: {hooks / "hooks.so"}')
         return
     game_files = [args.game / 'eboot.bin'] + [args.game / m[1] for m in MODULES]
-    inputs = [args.inputs / p for p in ('patches-all.xml', 'hooks.txt', 'hookdump.bin', 'hookdump.txt')]
+    inputs = [args.inputs / p for p in ('patches-all.xml', 'patches-online.xml', 'hooks.txt', 'hookdump.bin',
+                                        'hookdump.txt')]
     inputs = [p for p in inputs if p.exists()]
     image_base = 0 if args.image_base == 'run-time' else int(args.image_base, 0)
     key = {'format': FORMAT, 'tools': tools_digest, 'game': files_digest(game_files), 'inputs': files_digest(inputs),

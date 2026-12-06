@@ -10,6 +10,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <xbyak/xbyak.h>
 #include "common/logging/log.h"
 #include "common/singleton.h"
 #include "common/types.h"
@@ -18,6 +19,7 @@
 #include "core/linker.h"
 #include "core/recompiled/recompiled.h"
 #include "core/tls.h"
+#include "graphics/gr2port/hooks.h"
 
 // The only platform code of this folder. Gives the host pages that hold [addr, addr + size) read
 // and write access, and execute access too when asked. False when the host refused.
@@ -66,7 +68,9 @@ constexpr u8 Rsi = 6;
 
 // A site that gets fixed bytes. If answer is set, the bytes make the function return it at
 // once, and recompiled mode returns it from a hook at the function's entry instead, so the
-// function keeps its recompiled C.
+// function keeps its recompiled C. Recompiled mode writes the other sites before that C loads,
+// which has the functions holding them with those bytes too: the builder's patches-online.xml
+// lists them, and a site added here goes there.
 struct Site {
     std::string_view what;
     u64 va;
@@ -122,12 +126,15 @@ alignas(16) u8 treasure_stub[64];
 // A site that is rerouted through a stub, so that a register holds the address of the player's
 // name when the game goes on. The site becomes "movabs via, stub; jmp via", filled up with nop.
 // The stub repeats the instructions that made room for the jump, loads the name register and
-// jumps to the target through rax, which is free at all three sites.
+// jumps to the target through rax, which is free at all three sites. In recompiled mode the site
+// is a hook like GR2port's others (HookNames): a jump over its first whole instructions to a
+// stub of the hook code that does the same, with a hook point in the builder's hooks.txt.
 struct NameSite {
     std::string_view what;
     u64 va;
     std::span<const u8> expect;
     u64 size;                   // bytes replaced at the site
+    u8 hooked;                  // recompiled mode: bytes the hook's jump takes
     u8 via;                     // register that carries the address of the stub
     std::span<const u8> replay; // instructions the stub repeats
     u8 name_reg;                // register the game takes the name from
@@ -156,16 +163,16 @@ constexpr NameSite NameSites[] = {
     // this row only, in a tail call of strncpy(row text, name, 16); the stub gives it the
     // player's name in rsi. The rows of the rivals do not pass here. The jump takes the 9 bytes
     // of the tail and 3 of the 5 padding bytes that follow it.
-    {"own name in the race list", 0xed2ca2, RaceTail, 12, Rax, RacePops, Rsi, race_name, 0x14fd320,
-     race_stub},
+    {"own name in the race list", 0xed2ca2, RaceTail, 12, 9, Rax, RacePops, Rsi, race_name,
+     0x14fd320, race_stub},
     // The dialog that confirms sending a treasure hint builds its name label from a global
     // Online ID that holds the poster of the last hint received, not the player. These are the
     // two places that build the label for this dialog and for no other screen; both load the
     // address of that global into rcx, and the stub loads the player's name instead. The cmovne
     // of the first site is repeated before anything changes the flags it reads.
-    {"own name on the treasure send dialog, site 0", 0x109468c, TreasureLoad0, 13, Rcx,
+    {"own name on the treasure send dialog, site 0", 0x109468c, TreasureLoad0, 13, 11, Rcx,
      TreasureReplay0, Rcx, treasure_name, 0x1094699, treasure_stub},
-    {"own name on the treasure send dialog, site 1", 0x1095387, TreasureLoad1, 12, Rcx,
+    {"own name on the treasure send dialog, site 1", 0x1095387, TreasureLoad1, 12, 9, Rcx,
      TreasureReplay1, Rcx, treasure_name, 0x1095393, treasure_stub + 32},
 };
 
@@ -285,9 +292,7 @@ u8* Jmp(u8* out, u8 reg) {
 
 void Reroute(const NameSite& site, u64 base) {
     const u64 addr = base + (site.va - ListingBase);
-    // Recompiled mode: only the runtime executes the game's code, so the stub is guest code.
-    u8* const stub =
-        Core::Recompiled::Enabled() ? Core::Recompiled::AllocateGuestCode(32) : site.stub;
+    u8* const stub = site.stub;
     if (Holds(addr, site.expect)) {
         u8* out = std::copy(site.replay.begin(), site.replay.end(), stub);
         out = MovAbs(out, site.name_reg, reinterpret_cast<u64>(site.name));
@@ -295,8 +300,7 @@ void Reroute(const NameSite& site, u64 base) {
         out = Jmp(out, Rax);
         // The stub is emulator data. A jump into a page that must not be executed faults, so
         // without the permission the site stays as it is.
-        if (!Core::Recompiled::Enabled() &&
-            !HostProtect(reinterpret_cast<u64>(stub), static_cast<u64>(out - stub), true)) {
+        if (!HostProtect(reinterpret_cast<u64>(stub), static_cast<u64>(out - stub), true)) {
             LOG_ERROR(Lib_Http, "Gravity Rush 2: {} at {:#x}: FAILED, its stub may not be executed",
                       site.what, addr);
             return;
@@ -349,6 +353,18 @@ void SetName(std::span<char> buffer, std::string_view name) {
     std::memset(buffer.data() + name.size(), 0, buffer.size() - name.size());
 }
 
+// The two longest sites hold addresses of this one build. Any other build is left as it is,
+// the import slot included.
+bool IsPatchedVersion(u64 base) {
+    if (Holds(base + (NameSites[1].va - ListingBase), NameSites[1].expect) &&
+        Holds(base + (NameSites[2].va - ListingBase), NameSites[2].expect)) {
+        return true;
+    }
+    LOG_ERROR(Lib_Http, "Gravity Rush 2: not version 01.11, the executable is left alone");
+    sites_done = guard_done = true;
+    return false;
+}
+
 } // Anonymous namespace
 
 void Apply() {
@@ -366,24 +382,24 @@ void Apply() {
     }
     const u64 base = module->GetBaseAddress();
     if (!sites_done) {
-        // The two longest sites hold addresses of this one build. Any other build is left as
-        // it is, the import slot included.
-        if (!Holds(base + (NameSites[1].va - ListingBase), NameSites[1].expect) ||
-            !Holds(base + (NameSites[2].va - ListingBase), NameSites[2].expect)) {
-            LOG_ERROR(Lib_Http, "Gravity Rush 2: not version 01.11, the executable is left alone");
-            sites_done = guard_done = true;
+        // Recompiled mode: the other sites went in as the executable loaded (WriteSites and
+        // HookNames), which also looked at the version.
+        const bool recompiled = Core::Recompiled::Enabled();
+        if (!recompiled && !IsPatchedVersion(base)) {
             return;
         }
         for (const Site& site : Sites) {
             const u64 addr = base + (site.va - ListingBase);
-            if (site.answer && Core::Recompiled::Enabled()) {
-                Answer(site, addr);
-            } else {
+            if (!recompiled) {
                 Write(site.what, addr, site.expect, site.bytes);
+            } else if (site.answer) {
+                Answer(site, addr);
             }
         }
-        for (const NameSite& site : NameSites) {
-            Reroute(site, base);
+        if (!recompiled) {
+            for (const NameSite& site : NameSites) {
+                Reroute(site, base);
+            }
         }
         sites_done = true;
     }
@@ -392,14 +408,43 @@ void Apply() {
     }
 }
 
-void ExcludeSites(u64 base) {
+void WriteSites(u64 base) {
+    std::scoped_lock lk{mutex};
+    if (!IsPatchedVersion(base)) {
+        return;
+    }
     for (const Site& site : Sites) {
         if (!site.answer) {
-            Core::Recompiled::Exclude(base + (site.va - ListingBase), site.bytes.size());
+            Write(site.what, base + (site.va - ListingBase), site.expect, site.bytes);
         }
     }
+}
+
+void HookNames(u64 base, Xbyak::CodeGenerator& c, size_t capacity) {
+    std::scoped_lock lk{mutex};
+    if (sites_done) {
+        // Not the version the sites are of.
+        return;
+    }
     for (const NameSite& site : NameSites) {
-        Core::Recompiled::Exclude(base + (site.va - ListingBase), site.size);
+        Gr2Port::Hooks::Entry entry{
+            .address = site.va - ListingBase + Gr2Port::Hooks::CodeBase,
+            .size = site.hooked,
+            .bytes = {},
+        };
+        std::copy_n(site.expect.begin(), site.hooked, entry.bytes.begin());
+        const u8* const stub = c.getCurr();
+        c.db(site.replay.data(), site.replay.size());
+        c.mov(Xbyak::Reg64(site.name_reg), reinterpret_cast<u64>(site.name));
+        c.jmp(reinterpret_cast<const void*>(base + (site.target - ListingBase)));
+        if (Gr2Port::Hooks::Replace(base, entry, c, capacity, stub) ==
+            Gr2Port::Hooks::Result::Hooked) {
+            LOG_INFO(Lib_Http, "Gravity Rush 2: {} at {:#x}: PATCHED (a hook)", site.what,
+                     base + (site.va - ListingBase));
+        } else {
+            LOG_ERROR(Lib_Http, "Gravity Rush 2: {} at {:#x}: FAILED, the hook did not go in",
+                      site.what, base + (site.va - ListingBase));
+        }
     }
 }
 

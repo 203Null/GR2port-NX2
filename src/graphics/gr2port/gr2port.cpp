@@ -12,6 +12,7 @@
 #include "core/game_check/arrival_hang.h"
 #include "core/game_check/game_patches.h"
 #include "core/libraries/error_codes.h"
+#include "core/libraries/gr2_online/online_patches.h"
 #include "core/memory.h"
 #include "core/recompiled/recompiled.h"
 #include "graphics/gr2port/camera_reach.h"
@@ -281,6 +282,8 @@ void Install(VAddr module_base) {
     }
     FrameGraphDraws::Install(module_base, c, StubAreaSize);
     if (recompiled) {
+        // Online play's stubs are hook code as well, which only this area holds.
+        Libraries::Gr2Online::Patches::HookNames(module_base, c, StubAreaSize);
         Core::Recompiled::LoadHookLibrary();
     }
     Renderer::Start();

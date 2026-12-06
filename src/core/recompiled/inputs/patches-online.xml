@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<!-- The code GR2port's online play writes before the executable's recompiled C loads: the sites
+     with fixed bytes of src/core/libraries/gr2_online/online_patches.cpp, as patches-all.xml
+     holds the game's patches, so that the functions holding them run as C with those bytes.
+     Keep the two in step. -->
+<Patch>
+    <Metadata Title="Gravity Rush 2 (Gravity Daze 2)" Name="GR2port online play" AppVer="01.11" AppElf="eboot.bin">
+        <PatchList>
+            <Line Type="bytes" Address="0x129a727" Value="9090909090"/>
+            <Line Type="bytes" Address="0x12e3fb5" Value="9090909090"/>
+            <Line Type="bytes" Address="0x1191b69" Value="909090"/>
+        </PatchList>
+    </Metadata>
+</Patch>

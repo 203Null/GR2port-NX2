@@ -296,3 +296,8 @@
 0x14e33bd 8
 # photo_tilt.cpp FinishView: the call of 0x14cec20 in the function at 0x15edda0
 0x15eecfd 5
+# online_patches.cpp HookNames: the tail call of strncpy in the function at 0x11caf30, and the two loads of the
+# Online ID's address with the instructions after them that the stubs repeat, in the function at 0x138b2c0
+0x11cb0b2 9
+0x138ca9c 13
+0x138d797 12

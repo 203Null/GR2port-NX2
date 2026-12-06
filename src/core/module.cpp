@@ -443,12 +443,12 @@ void Module::LoadModuleToMemory(u32& max_tls_index) {
         }
     }
 #endif
-    // Recompiled mode: the executable is patched now, and its recompiled C loads before the hooks,
-    // which go into the recompiled functions. The online patches come later.
+    // Recompiled mode: the executable is patched now, online play's fixed bytes included, and its
+    // recompiled C loads before the hooks, which go into the recompiled functions.
     const bool recompiled_executable =
         Recompiled::Enabled() && base_virtual_addr == MemoryPatcher::g_eboot_address;
     if (recompiled_executable) {
-        Libraries::Gr2Online::Patches::ExcludeSites(base_virtual_addr);
+        Libraries::Gr2Online::Patches::WriteSites(base_virtual_addr);
         Recompiled::LoadLibrary(base_virtual_addr);
     }
     Gr2Port::Install(base_virtual_addr);

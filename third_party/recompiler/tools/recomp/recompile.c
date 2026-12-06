@@ -5122,7 +5122,9 @@ static void copy_short_functions(void) {
 
 int main(int argc, char **argv) {
     if (argc == 4 && !strcmp(argv[1], "--snippets")) return snippets(argv[2], argv[3]);
-    const char *patch_file = NULL, *hook_file = NULL;
+    /* Each --patches adds its file's patches to the ones before it. */
+    const char *patch_files[4], *hook_file = NULL;
+    size_t patch_file_count = 0;
     for (;;) {
         if (argc > 1 && (!strcmp(argv[1], "--abi") || !strcmp(argv[1], "--hook-code"))) {
             if (!strcmp(argv[1], "--abi")) abi_mode = 1;
@@ -5134,7 +5136,13 @@ int main(int argc, char **argv) {
         }
         if (!(argc > 2 && (!strcmp(argv[1], "--patches") || !strcmp(argv[1], "--hooks") ||
                            !strcmp(argv[1], "--image-base")))) break;
-        if (!strcmp(argv[1], "--patches")) patch_file = argv[2];
+        if (!strcmp(argv[1], "--patches")) {
+            if (patch_file_count == sizeof(patch_files) / sizeof(*patch_files)) {
+                fputs("too many --patches\n", stderr);
+                return 2;
+            }
+            patch_files[patch_file_count++] = argv[2];
+        }
         else if (!strcmp(argv[1], "--image-base")) fixed_base = strtoull(argv[2], NULL, 0);
         else hook_file = argv[2];
         argv[2] = argv[0];
@@ -5142,13 +5150,13 @@ int main(int argc, char **argv) {
         argc -= 2;
     }
     if (hook_code ? argc != 4 : argc < 5) {
-        fprintf(stderr, "usage: %s [--abi] [--image-base ADDRESS] [--patches XML] [--hooks FILE] ELF FUNCTIONS_TSV OUT.c OFFSET...\n"
+        fprintf(stderr, "usage: %s [--abi] [--image-base ADDRESS] [--patches XML]... [--hooks FILE] ELF FUNCTIONS_TSV OUT.c OFFSET...\n"
                         "       %s --hook-code DUMP.bin DUMP.txt OUT.c\n", argv[0], argv[0]);
         return 2;
     }
     if (hook_code) map_dump(argv[1]);
     else map_image(argv[1]);
-    if (patch_file) load_patches(patch_file);
+    for (size_t i = 0; i < patch_file_count; ++i) load_patches(patch_files[i]);
     if (hook_file) load_hooks(hook_file);
     static GuestCpu warm;
     guest_cpu_run(&warm, 0); /* the interpreter's tables */
