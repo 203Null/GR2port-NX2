@@ -1,0 +1,58 @@
+SPDX-FileCopyrightText: Copyright 2026 GR2port
+SPDX-License-Identifier: MIT
+
+Turnip, for GR2port's Max GPU Clock setting: with TU_KGSL_PWR=max in the environment, the queue's
+KGSL context asks the kernel to keep the GPU at its top power level while its commands run, in
+place of the level the governor would choose. Without the variable nothing changes. For Mesa
+fe8e268fa378c2fde8f1109e710fccda15566139 (.github/workflows/scripts/android-turnip.sh).
+
+--- a/src/freedreno/vulkan/tu_knl_kgsl.cc
++++ b/src/freedreno/vulkan/tu_knl_kgsl.cc
+@@ -50,10 +50,17 @@
+ static int
+ kgsl_submitqueue_new(struct tu_device *dev, struct tu_queue *queue)
+ {
++   /* TU_KGSL_PWR=max: KGSL keeps the GPU at its top power level while this queue's commands run, in place
++    * of the level its governor would choose.
++    */
++   const char *pwr = os_get_option("TU_KGSL_PWR");
++   const bool pwr_max = pwr && !strcmp(pwr, "max");
++
+    struct kgsl_drawctxt_create req = {
+       .flags = KGSL_CONTEXT_SAVE_GMEM |
+               KGSL_CONTEXT_NO_GMEM_ALLOC |
+-              KGSL_CONTEXT_PREAMBLE,
++              KGSL_CONTEXT_PREAMBLE |
++              (pwr_max ? KGSL_CONTEXT_PWR_CONSTRAINT : 0u),
+    };
+ 
+    int ret = safe_ioctl(dev->physical_device->local_fd, IOCTL_KGSL_DRAWCTXT_CREATE, &req);
+@@ -62,6 +69,28 @@
+ 
+    queue->msm_queue_id = req.drawctxt_id;
+ 
++   if (pwr_max) {
++      struct kgsl_device_constraint_pwrlevel level = {
++         .level = KGSL_CONSTRAINT_PWR_MAX,
++      };
++      struct kgsl_device_constraint constraint = {
++         .type = KGSL_CONSTRAINT_PWRLEVEL,
++         .context_id = req.drawctxt_id,
++         .data = &level,
++         .size = sizeof(level),
++      };
++      struct kgsl_device_getproperty property = {
++         .type = KGSL_PROP_PWR_CONSTRAINT,
++         .value = &constraint,
++         .sizebytes = sizeof(constraint),
++      };
++      if (safe_ioctl(dev->physical_device->local_fd, IOCTL_KGSL_SETPROPERTY, &property))
++         mesa_logw("TU_KGSL_PWR=max: KGSL refused the constraint: %s", strerror(errno));
++      else
++         mesa_logi("TU_KGSL_PWR=max: the GPU keeps its top power level while context %u draws",
++                   req.drawctxt_id);
++   }
++
+    return 0;
+ }
+ 
