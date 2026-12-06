@@ -1214,6 +1214,38 @@ if (ENABLE_RECOMPILED_MODE)
     target_compile_definitions(gr2port PRIVATE ENABLE_RECOMPILED_MODE)
     # The libraries' build on the player's machine, which the app's generator makes.
     target_sources(gr2port PRIVATE src/core/recompiled/build.cpp src/core/recompiled/build.h)
+    if (ANDROID)
+        # The generator's two programs, which a desktop compiles for itself on its first build
+        # (build-library.py). A device runs only the programs among its app's native libraries,
+        # so the APK carries them, under a library's name: built here as that script builds them,
+        # with the generator's own Zydis, and with a stand-in for Android's slow ftell.
+        set(GENERATOR_TOOLS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/recompiler/tools/recomp")
+        set(GENERATOR_ZYDIS "${CMAKE_CURRENT_SOURCE_DIR}/externals/zydis-4.1")
+        set(GENERATOR_ZYCORE "${GENERATOR_ZYDIS}/dependencies/zycore")
+        file(GLOB GENERATOR_ZYDIS_SOURCES "${GENERATOR_ZYDIS}/src/*.c")
+        file(GLOB_RECURSE GENERATOR_ZYCORE_SOURCES "${GENERATOR_ZYCORE}/src/*.c")
+        add_library(generator_zydis STATIC ${GENERATOR_ZYDIS_SOURCES} ${GENERATOR_ZYCORE_SOURCES})
+        target_include_directories(generator_zydis
+            PUBLIC "${GENERATOR_ZYDIS}/include" "${GENERATOR_ZYCORE}/include"
+            PRIVATE "${GENERATOR_ZYDIS}/src")
+        target_compile_definitions(generator_zydis PRIVATE ZYDIS_STATIC_BUILD ZYCORE_STATIC_BUILD)
+        target_compile_options(generator_zydis PRIVATE -std=gnu11 -w)
+        add_executable(generator_scan "${GENERATOR_TOOLS}/scan.c")
+        add_executable(generator_recompile "${GENERATOR_TOOLS}/recompile.c"
+            android/generator/ftell.c ${CPU_RUNTIME_SOURCES} "${CPU_RUNTIME_DIR}/src/cpu/hostcall.S")
+        target_include_directories(generator_recompile PRIVATE "${CPU_RUNTIME_DIR}/src")
+        target_compile_options(generator_scan PRIVATE -std=gnu11 -O2 -UNDEBUG -w)
+        target_compile_options(generator_recompile PRIVATE
+            $<$<COMPILE_LANGUAGE:C>:-std=gnu11> -O1 -UNDEBUG -w)
+        foreach (tool scan recompile)
+            target_compile_definitions(generator_${tool} PRIVATE HAVE_GUEST_CPU=1 _GNU_SOURCE)
+            target_link_libraries(generator_${tool} PRIVATE generator_zydis m)
+            set_target_properties(generator_${tool} PROPERTIES
+                OUTPUT_NAME "libgr2port-${tool}.so"
+                RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+            add_dependencies(gr2port generator_${tool})
+        endforeach()
+    endif()
 endif()
 
 if (NOT ARCHITECTURE STREQUAL "x86_64")

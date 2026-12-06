@@ -22,6 +22,9 @@
 #ifdef ENABLE_RECOMPILED_MODE
 #include <sys/mman.h>
 #include "core/recompiled/build.h"
+#ifdef __ANDROID__
+#include "launcher/launcher.h"
+#endif
 
 // The runtime's interface holds its API only where HAVE_GUEST_CPU is set; Linux hosts set it.
 #define HAVE_GUEST_CPU 1
@@ -232,27 +235,50 @@ void LoadHookLibrary() {
     const std::filesystem::path folder = std::filesystem::path{g_library}.parent_path();
     guest_cpu_recomp_load_hook_code((folder / "hooks.so").string().c_str());
     // And a library for each hook code that settings give, which the builds on this machine make
-    // (build.h).
-    std::vector<std::filesystem::path> libraries;
-    std::error_code ec;
-    for (const auto& entry : std::filesystem::directory_iterator{folder / "hooks", ec}) {
-        if (entry.path().extension() == ".so") {
-            libraries.push_back(entry.path());
+    // (build.h): those in the folder that are not loaded yet.
+    std::vector<std::filesystem::path> loaded;
+    const auto load = [&] {
+        std::vector<std::filesystem::path> libraries;
+        std::error_code ec;
+        for (const auto& entry : std::filesystem::directory_iterator{folder / "hooks", ec}) {
+            if (entry.path().extension() == ".so" &&
+                std::ranges::find(loaded, entry.path()) == loaded.end()) {
+                libraries.push_back(entry.path());
+            }
         }
-    }
-    std::ranges::sort(libraries);
-    for (const std::filesystem::path& library : libraries) {
-        guest_cpu_recomp_load_hook_code(library.string().c_str());
-    }
+        std::ranges::sort(libraries);
+        for (const std::filesystem::path& library : libraries) {
+            guest_cpu_recomp_load_hook_code(library.string().c_str());
+            loaded.push_back(library);
+        }
+    };
+    load();
     if (guest_cpu_recomp_hook_fits() != 0) {
         return;
     }
+#ifdef __ANDROID__
+    // An Android app does not start again: this start saves its hook code, builds the library
+    // and loads it. A build that the player stops or that fails, which its window told, ends
+    // the game, as a desktop's does.
+    if (const std::optional<std::filesystem::path> dump = Build::HookDump()) {
+        guest_cpu_recomp_dump_hook_code(dump->string().c_str());
+        if (!Gr2Port::Launcher::Recompile(Build::HookCode())) {
+            std::quick_exit(0);
+        }
+        load();
+        if (guest_cpu_recomp_hook_fits() != 0) {
+            return;
+        }
+    }
+#endif
     LOG_WARNING(Core, "Recompiled mode: no library of the hook code was made from this hook code, "
                       "and what none of them holds runs in the interpreter");
+#ifndef __ANDROID__
     if (const std::optional<std::filesystem::path> dump = Build::HookDump()) {
         guest_cpu_recomp_dump_hook_code(dump->string().c_str());
         Build::RestartForHookCode();
     }
+#endif
 }
 
 static_assert(sizeof(HookCpu) == sizeof(GuestHookCpu) &&

@@ -5,10 +5,11 @@
 for this machine or for another target.
 
   build-library.py --game GAME --work WORK [--target TARGET] [--inputs IN] [--jobs N]
-                   [--toolchain LLVM] [--sysroot DIR] [--ndk NDK] [--image-base ADDRESS] [--debug]
-                   [--check] [--progress] [--stop-with-parent]
+                   [--toolchain LLVM] [--sysroot DIR] [--ndk NDK] [--tools DIR]
+                   [--image-base ADDRESS] [--debug] [--check] [--progress] [--stop-with-parent]
   build-library.py --hook-code PREFIX --work WORK [--target TARGET] [--jobs N] [--toolchain LLVM]
-                   [--sysroot DIR] [--ndk NDK] [--debug] [--progress] [--stop-with-parent]
+                   [--sysroot DIR] [--ndk NDK] [--tools DIR] [--debug] [--progress]
+                   [--stop-with-parent]
 
 GAME holds eboot.bin, sce_module/ (libc, libSceFios2, libSceJobManager, libSceNpToolkit) and
 sysdata/libSceSecure.prx. IN holds GR2port's side of the build: patches-all.xml (patches-all.sh
@@ -31,7 +32,10 @@ macOS target builds without an SDK (clang's own headers and the generator's stan
 tools/recomp/sdkless; ld64.lld off a Mac), so a Linux machine can check a Mac build; aarch64-linux
 off an ARM machine needs --sysroot (the ARM64 test bench). aarch64-linux-android builds the game's
 code with the clang of the Android NDK (NDK, default: ANDROID_NDK_HOME) and the tools with
-LLVM's; GR2port maps the executable at 0x1000400000 there, the --image-base it needs. LLVM: an
+LLVM's; GR2port maps the executable at 0x1000400000 there, the --image-base it needs. An Android
+device builds for itself with the clang its app carries (LLVM, with Android's headers and libraries
+in --sysroot) and, since it runs no program that it compiled, with the tools its app carries (DIR:
+scan and recompile). LLVM: an
 LLVM release (bin/clang, bin/ld64.lld), else CLANG or the clang on PATH. The generator is RECOMP
 (default: third_party/recompiler of the GR2port tree this script is in) and the CPU runtime
 GUEST_CPU_DIR (default: third_party/cpu-runtime). Zydis, the x86
@@ -121,6 +125,8 @@ def host_target():
     arm = machine in ('arm64', 'aarch64')
     if system == 'Darwin' and arm:
         return 'arm64-apple-macos'
+    if system == 'Android' and arm:
+        return 'aarch64-linux-android'
     if system == 'Linux':
         return 'aarch64-linux' if arm else 'x86_64-linux'
     fail(f'no target for {system} {machine}: name one with --target')
@@ -176,6 +182,10 @@ def target_flags(target, toolchain, sysroot, headers):
         # what the cores of the Retroid Pocket 6 share (LSE atomics, RCpc loads), without the SVE
         # its kernel does not offer.
         triple = ['--target=aarch64-linux-android30']
+        if sysroot:
+            # On the device: the app's clang runs through a link named clang, and finds its headers
+            # and lld from where the link is.
+            triple += [f'--sysroot={sysroot}', '-no-canonical-prefixes']
         return triple + ['-march=armv8.5-a', '-fPIC', '-D_GNU_SOURCE'] + include, triple + ['-shared'], ['-lm']
     # Another architecture's Linux: its triple, and lld, which links any of them.
     cross = target != host_target()
@@ -196,6 +206,12 @@ def host_flags():
         (['-mcx16'] if platform.machine().lower() in ('x86_64', 'amd64') else [])
 
 
+def zydis_sources():
+    """Zydis's sources (ZYDIS_SRC, default: externals/zydis-4.1) and Zycore's, which they hold."""
+    src = pathlib.Path(os.environ.get('ZYDIS_SRC', TREE / 'externals' / 'zydis-4.1')).resolve()
+    return src, src / 'dependencies' / 'zycore'
+
+
 def zydis(work, toolchain):
     """Zydis's prefix (include/, lib/libZydis.a, lib/libZycore.a): RECOMP's deps/ (build.sh), or
     WORK/tools/deps compiled from ZYDIS_SRC (set, or no deps/), which guest-cpu's own scripts also
@@ -203,8 +219,7 @@ def zydis(work, toolchain):
     deps = RECOMP / 'deps'
     if 'ZYDIS_SRC' not in os.environ and all((deps / 'lib' / f'lib{n}.a').exists() for n in ('Zydis', 'Zycore')):
         return deps
-    src = pathlib.Path(os.environ.get('ZYDIS_SRC', TREE / 'externals' / 'zydis-4.1')).resolve()
-    core = src / 'dependencies' / 'zycore'
+    src, core = zydis_sources()
     if not (src / 'src' / 'Decoder.c').exists() or not (core / 'src' / 'Zycore.c').exists():
         fail(f'no Zydis: neither {deps / "lib"} (build.sh) nor its sources at {src} (ZYDIS_SRC)')
     out = work / 'tools' / 'deps'
@@ -473,6 +488,8 @@ def main():
     parser.add_argument('--toolchain', type=pathlib.Path)
     parser.add_argument('--sysroot', type=pathlib.Path)
     parser.add_argument('--ndk', type=pathlib.Path, help='the Android NDK, for aarch64-linux-android')
+    parser.add_argument('--tools', type=pathlib.Path,
+                        help='scan and recompile, built for this machine already (an Android device)')
     parser.add_argument('--jobs', type=int, default=max(1, (os.cpu_count() or 2) - 2))
     parser.add_argument('--debug', action='store_true', help='compile with -g')
     parser.add_argument('--image-base', default='0x400000',
@@ -509,15 +526,24 @@ def main():
     toolchain = Toolchain(args.toolchain)
     build = args.work / 'build'
     build.mkdir(parents=True, exist_ok=True)
-    deps = zydis(args.work, toolchain)
-    headers, decoder = [deps / 'include'], [deps / 'lib' / 'libZydis.a', deps / 'lib' / 'libZycore.a']
-    tools, tools_digest = build_tools(args.work, toolchain, headers, decoder)
-    # The game's code for Android builds with the NDK's clang, the tools with this machine's.
-    code = Toolchain(ndk_llvm(args.ndk)) if target == 'aarch64-linux-android' else toolchain
+    if args.tools:
+        if args.check:
+            fail('--check builds the tools it tests with: not with --tools')
+        # Zydis's headers alone, which the runtime's headers include.
+        headers = [tree / 'include' for tree in zydis_sources()]
+        tools, tools_digest = args.tools, files_digest([args.tools / 'scan', args.tools / 'recompile'])
+    else:
+        deps = zydis(args.work, toolchain)
+        headers, decoder = [deps / 'include'], [deps / 'lib' / 'libZydis.a', deps / 'lib' / 'libZycore.a']
+        tools, tools_digest = build_tools(args.work, toolchain, headers, decoder)
+    # The game's code for Android builds with the NDK's clang, the tools with this machine's; on
+    # an Android device, which names its sysroot, with the one clang it has.
+    ndk = target == 'aarch64-linux-android' and not args.sysroot
+    code = Toolchain(ndk_llvm(args.ndk)) if ndk else toolchain
     flags, lead, tail = target_flags(target, code, args.sysroot, headers)
     flags = CFLAGS + (['-g'] if args.debug else []) + flags
     # What the generated C can include: the runtime's headers, Zydis's, on macOS the SDK stand-ins.
-    dirs = [GUEST / 'src', deps / 'include'] + ([TOOLS / 'sdkless'] if target.endswith('apple-macos') else [])
+    dirs = [GUEST / 'src', *headers] + ([TOOLS / 'sdkless'] if target.endswith('apple-macos') else [])
     included = [p for d in dirs for p in sorted(d.rglob('*')) if p.suffix in ('.h', '.inc') and p.is_file()]
     apple = target.endswith('apple-macos')
     if args.hook_code:

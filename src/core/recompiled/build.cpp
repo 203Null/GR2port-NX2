@@ -39,16 +39,27 @@ constexpr std::array Libraries{
     "libSceNpToolkit.prx.so", "libSceSecure.prx.so",
     "library.json",
 };
+#ifdef __ANDROID__
+constexpr std::string_view Target = "aarch64-linux-android";
+#else
 constexpr std::string_view Target = "arm64-apple-macos";
+#endif
 
 // Set by RestartForHookCode for the start it makes ("dumped"), and by that start for its own
 // load of the hook code ("built"), which then does not start again.
 constexpr const char* RestartVariable = "GR2PORT_HOOK_CODE";
 
-// The generator's tree in the app, Contents/Resources/recompiler, with digest.txt: a hash of all
-// of it, which the app's packaging writes.
+// The generator's tree: in a Mac's app, Contents/Resources/recompiler, with digest.txt, a hash of
+// all of it, which the app's packaging writes. An Android app holds the tree packed, with the
+// compiler and the Python that a device lacks, and its activity unpacks it into the app's
+// storage for a build.
 fs::path Generator() {
+#ifdef __ANDROID__
+    const char* const code = std::getenv("GR2PORT_CODE_DIR");
+    return fs::path{code != nullptr ? code : ""} / "recompiler";
+#else
     return Common::FS::GetExecutableFile().parent_path().parent_path() / "Resources" / "recompiler";
+#endif
 }
 
 fs::path Builder() {
@@ -56,8 +67,13 @@ fs::path Builder() {
 }
 
 // The generator's work folder: its tools, the objects it compiled and, during a build, the game's
-// files and the generated C.
+// files and the generated C. On Android it is in the app's own cache, which its activity names.
 fs::path Work() {
+#ifdef __ANDROID__
+    if (const char* const cache = std::getenv("GR2PORT_CACHE_DIR")) {
+        return fs::path{cache} / "recompile";
+    }
+#endif
     return Common::FS::GetUserPath(Common::FS::PathType::CacheDir) / "recompile";
 }
 
@@ -74,16 +90,25 @@ std::string ReadText(const fs::path& path) {
     return {std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
 }
 
+// The hash of the generator's tree, or nothing when the app carries none. An Android app's
+// activity names it, since its tree is there only once a build unpacked it.
+std::string Digest() {
+#ifdef __ANDROID__
+    const char* const digest = std::getenv("GR2PORT_GENERATOR");
+    return digest != nullptr ? digest : "";
+#else
+    return fs::exists(Builder()) ? ReadText(Generator() / "digest.txt") : "";
+#endif
+}
+
 // What the libraries are made from besides the game: the generator's tree, and the address the
 // executable loads at, which their code holds as a constant.
 std::string Stamp() {
-    return fmt::format("{}image base {:#x}\n", ReadText(Generator() / "digest.txt"),
-                       ExecutableLoadBase);
+    return fmt::format("{}image base {:#x}\n", Digest(), ExecutableLoadBase);
 }
 
 bool CanBuild() {
-    return EmulatorSettings.GetRecompiledLibrary().empty() && fs::exists(Builder()) &&
-           fs::exists(Generator() / "digest.txt");
+    return EmulatorSettings.GetRecompiledLibrary().empty() && !Digest().empty();
 }
 
 bool Ready() {
@@ -116,9 +141,35 @@ bool Move(const fs::path& from, const fs::path& to) {
 }
 
 // Apple's compiler and Python, of the Command Line Tools, whatever a terminal's PATH names
-// first, and no compiled Python files written into the app.
+// first, and no compiled Python files written into the app. On Android, the Python of the
+// generator's tree, which finds its library from its home.
 std::vector<std::pair<std::string, std::string>> Environment() {
+#ifdef __ANDROID__
+    return {{"PYTHONHOME", Shown(Generator() / "toolchain" / "python")},
+            {"PYTHONDONTWRITEBYTECODE", "1"}};
+#else
     return {{"PATH", "/usr/bin:/bin:/usr/sbin:/sbin"}, {"PYTHONDONTWRITEBYTECODE", "1"}};
+#endif
+}
+
+fs::path Python() {
+#ifdef __ANDROID__
+    return Generator() / "toolchain" / "bin" / "python3";
+#else
+    return "/usr/bin/python3";
+#endif
+}
+
+// What the builder is told besides the build: on Android its compiler, Android's headers and
+// libraries for it, and the generator's programs, which a device cannot compile for itself.
+std::vector<std::string> Toolchain() {
+#ifdef __ANDROID__
+    const fs::path toolchain = Generator() / "toolchain";
+    return {"--toolchain", Shown(toolchain),        "--sysroot", Shown(toolchain / "sysroot"),
+            "--tools",     Shown(toolchain / "bin")};
+#else
+    return {};
+#endif
 }
 
 bool ExtractGame(const fs::path& game) {
@@ -150,7 +201,7 @@ Job LibrariesJob() {
     Job job;
     job.title = "Recompiling Gravity Rush 2";
     job.prepare = [game] { return ExtractGame(game); };
-    job.program = "/usr/bin/python3";
+    job.program = Python();
     job.arguments = {Shown(Builder()),
                      "--game",
                      Shown(game),
@@ -162,6 +213,8 @@ Job LibrariesJob() {
                      fmt::format("{:#x}", ExecutableLoadBase),
                      "--progress",
                      "--stop-with-parent"};
+    const std::vector<std::string> toolchain = Toolchain();
+    job.arguments.insert(job.arguments.end(), toolchain.begin(), toolchain.end());
     job.environment = Environment();
     job.log = Common::FS::GetUserPath(Common::FS::PathType::LogDir) / "recompile.txt";
     job.install = [work, game] {
@@ -195,10 +248,12 @@ Job HookCodeJob() {
     Job job;
     job.title = "Recompiling the hook code for these settings";
     job.prepare = [] { return true; };
-    job.program = "/usr/bin/python3";
+    job.program = Python();
     job.arguments = {Shown(Builder()),    "--hook-code", Shown(PendingHookCode()), "--work",
                      Shown(work),         "--target",    std::string{Target},      "--progress",
                      "--stop-with-parent"};
+    const std::vector<std::string> toolchain = Toolchain();
+    job.arguments.insert(job.arguments.end(), toolchain.begin(), toolchain.end());
     job.environment = Environment();
     job.log = Common::FS::GetUserPath(Common::FS::PathType::LogDir) / "recompile.txt";
     job.install = [work] {
@@ -242,6 +297,10 @@ std::optional<Job> Needed() {
         return HookCodeJob();
     }
     return std::nullopt;
+}
+
+Job HookCode() {
+    return HookCodeJob();
 }
 
 std::optional<fs::path> HookDump() {

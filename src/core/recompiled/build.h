@@ -14,7 +14,8 @@
 // the app carries (build-library.py with its sources, in the app's resources), in the folder
 // recompiled beside the executable: once, again for another generator, and a library of the hook
 // code for each hook code that GR2port's settings give. A start that loads hook code no library
-// holds saves it and starts again, and that start builds its library and goes on to the game.
+// holds saves it and starts again, and that start builds its library and goes on to the game. An
+// Android app, which does not start again, builds that library in the start that saved the code.
 namespace Core::Recompiled::Build {
 
 /// A build: what comes before the generator's run, the run, and what comes after.
@@ -41,6 +42,10 @@ std::filesystem::path Folder();
 /// setting recompiled_library names libraries of its own, or the app carries no generator. Runs
 /// after the game check, which finds the game the build reads.
 std::optional<Job> Needed();
+
+/// The build of the library for the hook code saved where HookDump said, for the start that
+/// saved it to run itself where it does not start again (Android).
+Job HookCode();
 
 /// For a start whose hook code no library holds: where the hook code is to be saved (a prefix
 /// for its two files), or nothing when this start goes on without (it cannot build, or it was

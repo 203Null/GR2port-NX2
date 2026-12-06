@@ -28,9 +28,10 @@ std::optional<std::filesystem::path> AskGameFolder(const std::string& text);
 /// Shows the launcher until the player picks Play or Quit, and returns whether it was Play.
 bool Run();
 
-/// Runs a build of recompiled mode's libraries behind a progress window, after Apple's Command
-/// Line Tools, which it needs, are there. Returns whether the libraries are in place; false when
-/// the player stops it or it fails, which the window tells.
+/// Runs a build of recompiled mode's libraries behind a progress window, after what it needs is
+/// there: on a Mac Apple's Command Line Tools, on Android the generator the APK holds, unpacked.
+/// Returns whether the libraries are in place; false when the player stops it or it fails, which
+/// the window tells.
 bool Recompile(const Core::Recompiled::Build::Job& job);
 
 } // namespace Gr2Port::Launcher
