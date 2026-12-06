@@ -12,6 +12,11 @@
 #   android-apk.sh BUILD APK     BUILD: the Android build's folder, APK: the file to make
 # ANDROID_HOME names the SDK (platforms;android-35, build-tools;35.0.1), ANDROID_NDK_HOME the NDK
 # and JAVA_HOME a JDK.
+# A release APK instead, which is not debuggable, when ANDROID_KEYSTORE names the keystore that
+# signs it, with ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD: a device
+# installs an APK over the app only when the same key signed both, so every release takes the
+# one key. ANDROID_VERSION_CODE, a number that grows from one release to the next, with
+# ANDROID_VERSION_NAME, the version the device shows, replaces the manifest's two.
 # With recompiled mode's generator, which makes the game's libraries on the device from the
 # player's game as the Mac's app does, when ANDROID_LLVM names an Android build of clang and lld
 # (android-llvm.sh's BUILD) and ANDROID_PYTHON python.org's Python for Android (the prefix folder
@@ -118,7 +123,18 @@ if [ -n "$ANDROID_LLVM" ] && [ -n "$ANDROID_PYTHON" ]; then
     } | shasum -a 256 | cut -d ' ' -f 1 > "$WORK/assets/recompiler.txt"
     (cd "$GENERATOR" && zip -q -r -0 -X "$WORK/assets/recompiler.zip" .)
 fi
-"$TOOLS/aapt2" link --manifest "$TREE/android/AndroidManifest.xml" -I "$PLATFORM" --debug-mode \
+# The licenses of the driver and the compiler, where their builds left them (Python's is in its
+# library).
+mkdir -p "$WORK/assets/licenses"
+for license in ${ANDROID_TURNIP:+"$(dirname "$ANDROID_TURNIP")/LICENSE-mesa.rst"} \
+    ${ANDROID_LLVM:+"$ANDROID_LLVM/LICENSE-llvm.txt"}; do
+    [ ! -f "$license" ] || cp "$license" "$WORK/assets/licenses/"
+done
+DEBUG=--debug-mode
+[ -z "$ANDROID_KEYSTORE" ] || DEBUG=
+"$TOOLS/aapt2" link --manifest "$TREE/android/AndroidManifest.xml" -I "$PLATFORM" $DEBUG \
+    ${ANDROID_VERSION_CODE:+--replace-version --version-code "$ANDROID_VERSION_CODE" \
+        --version-name "$ANDROID_VERSION_NAME"} \
     -A "$WORK/assets" -o "$WORK/unaligned.apk" "$WORK/res.zip"
 HOOKS=$BUILD/adrenotools/src/hook
 for lib in "$BUILD/libmain.so" "$HOOKS/libhook_impl.so" "$HOOKS/libmain_hook.so" \
@@ -129,12 +145,19 @@ done
 (cd "$WORK" && zip -q unaligned.apk lib/arm64-v8a/*.so)
 "$TOOLS/zipalign" -f -P 16 4 "$WORK/unaligned.apk" "$WORK/aligned.apk"
 
-if [ ! -f "$KEYSTORE" ]; then
-    mkdir -p "$(dirname "$KEYSTORE")"
-    "$JAVA_HOME/bin/keytool" -genkeypair -keystore "$KEYSTORE" -storepass android \
-        -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
-        -dname "CN=Android Debug,O=Android,C=US"
+if [ -n "$ANDROID_KEYSTORE" ]; then
+    # The passwords from the environment, by name: a command line shows to the whole machine.
+    "$TOOLS/apksigner" sign --ks "$ANDROID_KEYSTORE" --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+        --key-pass env:ANDROID_KEY_PASSWORD --ks-key-alias "$ANDROID_KEY_ALIAS" --out "$APK" \
+        "$WORK/aligned.apk"
+else
+    if [ ! -f "$KEYSTORE" ]; then
+        mkdir -p "$(dirname "$KEYSTORE")"
+        "$JAVA_HOME/bin/keytool" -genkeypair -keystore "$KEYSTORE" -storepass android \
+            -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+    fi
+    "$TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-pass pass:android --key-pass pass:android \
+        --ks-key-alias androiddebugkey --out "$APK" "$WORK/aligned.apk"
 fi
-"$TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-pass pass:android --key-pass pass:android \
-    --ks-key-alias androiddebugkey --out "$APK" "$WORK/aligned.apk"
 "$TOOLS/apksigner" verify "$APK"
