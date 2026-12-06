@@ -81,8 +81,7 @@ final class OnScreenEditor extends FrameLayout implements OnScreenPad.Listener {
         });
         card.addView(title, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT));
-        card.addView(label(context, "Drag a control to move it, and this title to move the card.",
-            13, TEXT_DIM));
+        card.addView(label(context, "Drag a control to move it.", 13, TEXT_DIM));
 
         LinearLayout sizeRow = new LinearLayout(context);
         sizeRow.setOrientation(LinearLayout.HORIZONTAL);

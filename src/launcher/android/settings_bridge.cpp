@@ -347,11 +347,6 @@ Page OnScreenPage() {
     page.rows.push_back({Switch("On Screen Controls", screen.on), [](const std::string& value) {
                              g_model.values.on_screen.on = On(value);
                          }});
-    page.rows.push_back(
-        {Note("A PlayStation pad on the touchscreen, to play without a controller. A touch outside "
-              "its buttons stays a touch of the touchpad. In the game, the triangle at the top of "
-              "the screen opens these settings."),
-         nullptr});
     const int size_low = static_cast<int>(Settings::OnScreenSizeLow);
     const int size_high = static_cast<int>(Settings::OnScreenSizeHigh);
     page.rows.push_back({Slider("Button Size", size_low, size_high, static_cast<int>(screen.size),
@@ -375,9 +370,6 @@ Page OnScreenPage() {
                              g_model.values.on_screen.hide_after =
                                  static_cast<u32>(std::clamp(Number(value), 0, hide_high));
                          }});
-    page.rows.push_back({Note("The controls hide after this long without a touch of the screen. A "
-                              "touch shows them again."),
-                         nullptr});
     json edit = Button("Edit Layout", "layout");
     edit["layout"] = screen.layout;
     edit["size"] = screen.size;
@@ -500,11 +492,7 @@ Page FilesPage() {
                                  EmulatorSettings.SetGameDirectory(std::filesystem::path{});
                              }});
     }
-    page.rows.push_back(
-        {Note("A folder outside the app's own, on the phone or an SD card, needs All files "
-              "access, which Choose Folder asks for. Android deletes the app's own folder, and "
-              "a game in it, when the app is uninstalled."),
-         nullptr});
+    page.rows.push_back({Note("Needs All files access."), nullptr});
     const std::string& library = Core::Recompiled::Library();
     if (!library.empty()) {
         page.rows.push_back({Heading("Recompiled Libraries"), nullptr});
