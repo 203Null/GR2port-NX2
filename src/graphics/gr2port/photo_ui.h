@@ -15,9 +15,10 @@ class CodeGenerator;
 // Gravity Rush 2's photo mode draws its dark border, the viewfinder's grid and its control lists
 // in the screen drawing over the view through Kat's camera. Hide UI, L3 + R2 on a pad, hides the
 // screen drawing over the picture while the camera is out, but for the gesture window, and shows
-// it again. Putting the camera away shows it again too. The left control list shows Hide UI and
-// its buttons under its Filter Effect row, in a row of the game's own, and under that the buttons
-// of Rotate Camera, PhotoTilt's roll and tilt of the camera.
+// it again. Putting the camera away shows it again too. While it is hidden and the pause menu
+// shows, the screen drawing shows and the filter is off, until the menu has slid out. The left
+// control list shows Hide UI and its buttons under its Filter Effect row, in a row of the game's
+// own, and under that the buttons of Rotate Camera, PhotoTilt's roll and tilt of the camera.
 namespace Gr2Port::PhotoUi {
 
 /// The start of the keys of the added rows' texts.
@@ -47,17 +48,19 @@ inline constexpr u32 Filters = 5;
 /// Notes the camera each frame of photo mode, for Filter.
 bool WatchCamera(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
-/// Any thread: the filter the player picked while the camera is out, else Filters.
+/// Any thread: the filter the player picked while the camera is out, else Filters. Filters while
+/// Hide UI is on and the pause menu shows.
 u32 Filter();
 
-/// Input handling, at a press of Hide UI: while the camera is out, hides the screen drawing over
-/// the picture or shows it again.
+/// Input handling, at a press of Hide UI: while the camera is out and the pause menu is closed,
+/// hides the screen drawing over the picture or shows it again.
 void ToggleHidden();
 
 /// After each of the game's pad reads: shows the screen drawing again once the camera is away.
 void OnPadRead();
 
-/// Any thread: whether the screen drawing over the picture is hidden.
+/// Any thread: whether the screen drawing over the picture is hidden, which it is not while the
+/// pause menu shows.
 bool Hidden();
 
 /// On the draw thread, once it has read the frame of a context: forgets which of the draw items

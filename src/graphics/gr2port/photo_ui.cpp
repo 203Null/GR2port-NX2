@@ -27,6 +27,10 @@ using namespace Xbyak::util;
 // puts it away (HUD.isPhotoMode, FUN_011b0f90, reads it).
 constexpr VAddr CameraOutByte = 0x1ee3105;
 
+// The pause menu's state: 1 while closed, 2 to 7 from the press that opens it until it has slid
+// out (FUN_012f4690 draws it in those states).
+constexpr u64 PauseMenuState = 0x110;
+
 // void FUN_011aa4a0(camera): photo mode's frame on the game's main thread. The camera holds the
 // filter the player picked, which the shot hands to the photo's draw.
 constexpr Hooks::Entry CameraFrame{0x11aa4a0, 6, Hooks::FramePrologue};
@@ -200,6 +204,14 @@ void PS4_SYSV_ABI RunItem(VAddr item) {
     UiItems::RunItem(item, kept);
 }
 
+// Any thread: whether the pause menu shows. While it shows, Hide UI's screen drawing shows and its
+// filter is off.
+bool PauseMenuOpen() {
+    const VAddr menu = MenuKit::Read<VAddr>(MenuKit::Game(MenuKit::PauseMenu));
+    const u32 state = menu != 0 ? MenuKit::Read<u32>(menu + PauseMenuState) : 0;
+    return state >= 2 && state <= 7;
+}
+
 } // namespace
 
 void Install(VAddr module_base) {
@@ -222,14 +234,15 @@ bool WatchCamera(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
 
 u32 Filter() {
     const VAddr camera = g_camera.load(std::memory_order_relaxed);
-    if (!CameraOut() || camera == 0) {
+    if (!CameraOut() || camera == 0 ||
+        (g_hidden.load(std::memory_order_relaxed) && PauseMenuOpen())) {
         return Filters;
     }
     return std::min(MenuKit::Read<u32>(camera + CameraFilter), Filters);
 }
 
 void ToggleHidden() {
-    if (CameraOut()) {
+    if (CameraOut() && !PauseMenuOpen()) {
         g_hidden.store(!g_hidden.load(std::memory_order_relaxed), std::memory_order_relaxed);
     }
 }
@@ -289,7 +302,7 @@ u64 FindText(u64 texts, const char* key, GraphicsMenu::FindTextFunction find) {
 }
 
 bool Hidden() {
-    return g_hidden.load(std::memory_order_relaxed);
+    return g_hidden.load(std::memory_order_relaxed) && !PauseMenuOpen();
 }
 
 void ForgetItems(u32 context) {
