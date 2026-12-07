@@ -62,7 +62,7 @@ Screenshot © Sony Interactive Entertainment LLC. Not covered by this project's 
 Generally, a GPU with **Vulkan 1.3** support is required. 
 For NVIDIA GPUs, a GPU architecture equivalent to or newer than Maxwell is required. For AMD GPUs, a GPU architecture equivalent to or newer than Polaris is required. For Intel GPUs, a GPU as new as Intel UHD Graphics is required (2017+). 
 For macOS, only Apple silicon devices are supported. The minimum hardware requirements for apple silicon macs are an M1 air base model or a macbook neo.
-For android, a snapdragon 8 gen 2 / snapdragon G2 gen 2 with at least 8 GB of RAM is required for a native 1080p locked 30fps experience. Mali and Xclipse GPU support is experimental and not officially supported. 
+For android, android 11+, ArmV8.0+, a snapdragon 8 gen 2 / snapdragon G2 gen 2 with at least 8 GB of RAM is required for a native 1080p locked 30fps experience. Mali and Xclipse GPU support is experimental and not officially supported. 
 
 | | 720p 60 (locked) LOW PRESET | 800p 60 (locked) STEAM DECK PRESET | 4K 60 (locked) PS4 ORIGINAL PRESET | 4K 120 (locked) PS4 ORIGINAL PRESET |
 |---|---|---|---|---|
