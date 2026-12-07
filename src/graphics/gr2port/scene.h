@@ -636,7 +636,8 @@ struct Shadows {
 static_assert(sizeof(Shadows) == 696 && offsetof(Shadows, deadline) == 688);
 
 /// A draw of a mesh, read by the vertex shader at gl_InstanceIndex. Matrices are the game's:
-/// row-major, positions multiply from the left, OpenGL clip space.
+/// row-major, positions multiply from the left, OpenGL clip space. World and Lambert draws hold
+/// the reversed depth, 1 near to 0 far, in world_view_projection's third column.
 struct Draw {
     float world_view[16];
     float world_view_projection[16];

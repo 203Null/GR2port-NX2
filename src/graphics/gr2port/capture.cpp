@@ -1326,6 +1326,15 @@ public:
         hatching = handle;
     }
 
+    /// The view's projection, from which world and Lambert draws take their reversed depth.
+    void SetProjection(const Matrix& projection) {
+        // A perspective projection's w is the view's -z, and its reversed depth a w + b.
+        depth_from_w = projection[2] == 0.0f && projection[3] == 0.0f && projection[6] == 0.0f &&
+                       projection[7] == 0.0f && projection[11] == -1.0f && projection[15] == 0.0f;
+        depth_scale = 0.5 * (1.0 + projection[10]);
+        depth_offset = -0.5 * projection[14];
+    }
+
     void SetSky(u32 cube, const std::array<float, 3>& background) {
         header.sky = cube;
         std::memcpy(header.background, background.data(), sizeof(header.background));
@@ -1517,14 +1526,14 @@ public:
         const u32 i = header.draws++;
         // The fields are written in order: the packet is write-combined.
         Scene::Draw& draw = draws[i];
-        if (category.lambert) {
-            // Lambert's vertex constants start with WorldViewProj, which fills both matrices.
-            std::memcpy(draw.world_view, reinterpret_cast<const void*>(constants), MatrixBytes);
-            std::memcpy(draw.world_view_projection, reinterpret_cast<const void*>(constants),
-                        MatrixBytes);
-        } else {
-            std::memcpy(draw.world_view, reinterpret_cast<const void*>(constants), 2 * MatrixBytes);
+        // Lambert's vertex constants start with WorldViewProj, which fills both matrices.
+        Matrix projected = Load<Matrix>(constants + (category.lambert ? 0 : MatrixBytes));
+        const bool world = static_cast<u32>(list) <= static_cast<u32>(Scene::DrawList::Alpha);
+        if (world || category.lambert) {
+            ReverseDepth(projected);
         }
+        std::memcpy(draw.world_view, reinterpret_cast<const void*>(constants), MatrixBytes);
+        std::memcpy(draw.world_view_projection, projected.data(), MatrixBytes);
         std::memcpy(draw.color_scale, color_scale, sizeof(draw.color_scale));
         std::memcpy(draw.texcoord_transform, texcoord_transform, sizeof(draw.texcoord_transform));
         draw.vertices = vertices;
@@ -1546,7 +1555,6 @@ public:
         draw.vertex_color = mesh->vertex_color;
         draw.material = material_index;
         // World draws of the mesh's own positions leave out the chunks outside the view.
-        const bool world = static_cast<u32>(list) <= static_cast<u32>(Scene::DrawList::Alpha);
         const float* world_view_projection = reinterpret_cast<const float*>(constants) + 16;
         if (world && skin.bones == 0 && vertices == mesh->vertices && mesh->chunks > 1 &&
             AddViewChunks(list, world_view_projection, *mesh, first, count, i)) {
@@ -3035,6 +3043,18 @@ public:
     }
 
 private:
+    // Puts the reversed depth, 1 near to 0 far, in the third column of a world-view-projection
+    // matrix of the view: from w alone where it can, as 0.5 (w - z) in float loses about a
+    // centimetre of depth 400 m away.
+    void ReverseDepth(Matrix& m) const {
+        for (u32 row = 0; row < 4; row++) {
+            const double w = m[row * 4 + 3];
+            m[row * 4 + 2] =
+                static_cast<float>(depth_from_w ? depth_scale * w + (row == 3 ? depth_offset : 0.0)
+                                                : 0.5 * (w - m[row * 4 + 2]));
+        }
+    }
+
     struct Skin {
         u64 stream = 0;
         u64 palette = 0;
@@ -3685,6 +3705,10 @@ private:
     u64 blended;
     float grass_advance = 0.0f;
     u32 hatching = 0;
+    // The view's reversed depth, depth_scale w + depth_offset, where depth_from_w.
+    double depth_scale = 0.0;
+    double depth_offset = 0.0;
+    bool depth_from_w = false;
 };
 
 // Items are scattered through the pool and point at scattered objects. The loops prefetch the
@@ -4599,6 +4623,7 @@ void OnFrame(VAddr frame_graph, VAddr view) {
     const FogHeader fog = WriteFog(frame_graph, view, packet);
     const VAddr hatching = Load<VAddr>(frame_graph + FrameGraphHatching);
     writer.SetHatching(Textures::Get(hatching));
+    writer.SetProjection(Load<Matrix>(view + ViewProjection));
     writer.EndPart(Scene::CapturePart::Constants);
     const VAddr records = Load<VAddr>(view + ViewDeformers);
     const VAddr list = Load<VAddr>(view + ViewDeformerList);

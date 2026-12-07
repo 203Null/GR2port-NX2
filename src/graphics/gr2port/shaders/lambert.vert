@@ -53,8 +53,7 @@ void main() {
         vec4(bones != 0u ? SkinPosition(unskinned, skin, palette, bones) : unskinned, 1.0);
 #endif
     vec4 clip = draws.draws[DRAW_RECORD].world_view_projection * model;
-    // OpenGL depth, -w near to w far, to reverse depth, 1 near to 0 far.
-    clip.z = 0.5 * (clip.w - clip.z);
+    // The record's matrix puts the reversed depth, 1 near to 0 far, in z.
     gl_Position = clip;
 
     const uint index = draws.draws[DRAW_RECORD].material - 1u;
