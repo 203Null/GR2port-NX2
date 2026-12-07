@@ -1830,7 +1830,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     PassTimes::Mark(cmd, PassTimes::Pass::MotionBlur);
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Antialias);
     Look::RecordAntialias(cmd, packet.address, packet.data, hdr_peak > 0.0f,
-                          Ui::TargetExtent(header.ui.world));
+                          Ui::WorldExtent(header));
     PassTimes::Mark(cmd, PassTimes::Pass::Antialias);
 }
 

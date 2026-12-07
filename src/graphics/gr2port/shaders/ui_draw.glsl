@@ -37,8 +37,16 @@ layout(push_constant) uniform Push {
     vec2 fit_scale;
     vec2 target_size;
     vec4 viewport;
+    // The game's pixels per pixel of the target's image, which is larger than the game's target
+    // where the screen drawing is drawn larger than the render size.
+    vec2 pixel_scale;
     // 1 when the run's draws are strips, which ui_text.glsl and ui_stroke.vert draw as lists of
     // their triangles.
     uint strip;
+    // The texture handle of the target this frame's world went into stretched, or 0; and the
+    // handle of the world's picture at the render size, which ui_photo.frag's shot reads in its
+    // place.
+    uint stretched_world;
+    uint world_picture;
 };
 const uint DrawBytes = 160u;

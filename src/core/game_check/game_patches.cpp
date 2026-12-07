@@ -710,6 +710,16 @@ bool FitsUi() {
     return ChosenAspect(Settings::Get().game.aspect).fits_ui;
 }
 
+std::array<float, 2> ScreenDrawingScale() {
+    const RenderSize& chosen = ChosenSize(Settings::Get().game.render_size);
+    const RenderSize& drawn = ChosenSize(std::string(ScreenDrawingSize));
+    if (chosen.lines >= drawn.lines) {
+        return {1.0f, 1.0f};
+    }
+    return {static_cast<float>(drawn.columns) / static_cast<float>(chosen.columns),
+            static_cast<float>(drawn.lines) / static_cast<float>(chosen.lines)};
+}
+
 bool HalloweenItems() {
     return Settings::Get().game.halloween_items;
 }

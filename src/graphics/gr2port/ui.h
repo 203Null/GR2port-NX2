@@ -56,6 +56,10 @@ bool WorldGain();
 /// A target's size, 0 by 0 when the renderer has no image for it.
 vk::Extent2D TargetExtent(u32 target);
 
+/// The size BeginWorld will give for the frame's world: its target's size as the game gives it,
+/// which a target of the picture's size keeps while its image is larger.
+vk::Extent2D WorldExtent(const Scene::Header& header);
+
 /// A target's image, null when the renderer has none for it.
 vk::Image TargetImage(u32 target);
 

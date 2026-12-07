@@ -22,8 +22,8 @@ const uint XBits = ~1u;
 void UI_SHADE() {
     UiDraw draw = Draw();
     UiConstants constants = PixelConstants(draw);
-    const vec2 place = vec2(constants.constants[4] * gl_FragCoord.x,
-                            constants.constants[5] * gl_FragCoord.y);
+    const vec2 place = vec2(constants.constants[4] * gl_FragCoord.x * pixel_scale.x,
+                            constants.constants[5] * gl_FragCoord.y * pixel_scale.y);
     const vec2 mask = SampleTop(SecondTexture(draw), place).xy;
     bool shown = !(constants.constants[8] >= mask.x) && !(constants.constants[9] <= mask.x);
     float fade = 1.0;

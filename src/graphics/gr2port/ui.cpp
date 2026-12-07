@@ -51,6 +51,7 @@
 #include "graphics/gr2port/shaders/ui_photo_vert.h"
 #include "graphics/gr2port/shaders/ui_present_frag.h"
 #include "graphics/gr2port/shaders/ui_present_hdr_frag.h"
+#include "graphics/gr2port/shaders/ui_present_world_frag.h"
 #include "graphics/gr2port/shaders/ui_skinned_b_text_vert.h"
 #include "graphics/gr2port/shaders/ui_skinned_b_vert.h"
 #include "graphics/gr2port/shaders/ui_skinned_text_vert.h"
@@ -87,6 +88,12 @@ vk::DescriptorSetLayout g_sampler_layout;
 vk::DescriptorPool g_pool;
 vk::DescriptorSet g_sampler_set;
 std::array<Image, Scene::MaxUiTargets> g_images;
+// The size the game gives each target; a target's image is larger where g_screen_scale says.
+std::array<vk::Extent2D, Scene::MaxUiTargets> g_sizes;
+// How many times wider and taller than the game's picture the images of the targets of its size
+// are: the game's back buffers, where its screen drawing goes, and the targets the screen drawing
+// reads pixel for pixel with them. The world's picture keeps the render size.
+std::array<float, 2> g_screen_scale{1.0f, 1.0f};
 std::unordered_map<u64, Pipeline> g_pipelines;
 // With dynamic blend, a pipeline for each pair of programs whose interfaces match, made at start:
 // the vertex programs write locations 0 and 1 but PassFlat only 0, and each pixel program reads
@@ -110,12 +117,30 @@ std::array<Image, Scene::MaxUiTargets> g_gains;
 Image g_copy;
 // This frame's world went into the back buffer with its gain image.
 bool g_world_gain = false;
+// The world's picture at the game's size for a larger target, which takes it stretched, and the
+// stretched picture as the back buffer took it.
+Image g_world;
+Image g_stretched;
+// The larger target the open rendering into g_world is for.
+u32 g_world_target = Scene::MaxUiTargets;
+// The larger target this frame's world went into through g_world, or MaxUiTargets.
+u32 g_world_source = Scene::MaxUiTargets;
+// This frame's world went into a larger back buffer through g_world: the back buffer's alpha holds
+// the share of the world the screen drawing left, and the present draws that share from g_world.
+bool g_world_direct = false;
+// The present of a back buffer larger than the world's picture.
+Pipeline g_present_world;
 u32 g_open_target = Scene::MaxUiTargets;
 
 struct HdrPresentPush {
     u32 picture;
     u32 has_world;
     float white;
+};
+struct WorldPresentPush {
+    u32 picture;
+    u32 stretched;
+    u32 world;
 };
 // The shape of the screen the game lays its screen drawing out for.
 constexpr float LayoutAspect = 16.0f / 9.0f;
@@ -125,15 +150,19 @@ bool g_narrow_text = false;
 // With g_narrow_text: the chosen aspect keeps the whole screen drawing at its 16:9 shape.
 bool g_fit_ui = false;
 
-// The draws' device address, then ui_text.glsl's scales, the target's size, the viewport, and 1
-// when the run's strips are drawn as lists.
+// The draws' device address, then ui_text.glsl's scales, the target's size and the viewport as
+// the game gives them, the game's pixels per pixel of the target's image, and 1 when the run's
+// strips are drawn as lists.
 struct Push {
     u64 draws;
     std::array<float, 2> text_scale;
     std::array<float, 2> fit_scale;
     std::array<float, 2> target_size;
     std::array<float, 4> viewport;
+    std::array<float, 2> pixel_scale;
     u32 strip;
+    u32 stretched_world;
+    u32 world_picture;
 };
 
 bool Pairs(u32 vertex_program, u32 pixel_program) {
@@ -274,6 +303,30 @@ bool GainImage(u32 target) {
 
 bool HasImage(const Scene::Header& header, u32 target) {
     return target < header.ui.targets && g_images[target].image;
+}
+
+// Whether the world's picture has its image of the game's size and the back buffer's copy of it,
+// which this makes on first use.
+bool WorldImages(u32 target) {
+    if (!g_world.image) {
+        g_world = g_memory->CreateImage(TargetFormat, g_sizes[target],
+                                        vk::ImageUsageFlagBits::eColorAttachment |
+                                            vk::ImageUsageFlagBits::eSampled |
+                                            vk::ImageUsageFlagBits::eTransferSrc,
+                                        vk::ImageAspectFlagBits::eColor);
+        g_stretched = g_memory->CreateImage(TargetFormat, g_images[target].extent,
+                                            vk::ImageUsageFlagBits::eSampled |
+                                                vk::ImageUsageFlagBits::eTransferSrc |
+                                                vk::ImageUsageFlagBits::eTransferDst,
+                                            vk::ImageAspectFlagBits::eColor);
+        if (!g_world.image || !g_stretched.image) {
+            LOG_ERROR(Render_Vulkan, "GR2port UI: no image for the world's picture");
+            return false;
+        }
+        Textures::SetExternal(Scene::UiWorldHandle, g_world.view);
+        Textures::SetExternal(Scene::UiStretchedHandle, g_stretched.view);
+    }
+    return g_world.extent == g_sizes[target] && g_stretched.extent == g_images[target].extent;
 }
 
 // Outside rendering: copies the target into g_copy, which this makes on first use.
@@ -514,6 +567,54 @@ bool HasMovie(const u8* packet, const Scene::Room& room, const Scene::UiRun& run
     return false;
 }
 
+// Ends the rendering into g_world and stretches it into g_stretched, which target takes as it is.
+// Both rest where the present samples them.
+void StretchWorld(vk::CommandBuffer cmd, u32 target) {
+    const auto& dl = g_device->dispatch;
+    constexpr auto Blit = vk::PipelineStageFlagBits2::eBlit;
+    constexpr auto Copy = vk::PipelineStageFlagBits2::eCopy;
+    constexpr auto Fragment = vk::PipelineStageFlagBits2::eFragmentShader;
+    constexpr auto Read = vk::AccessFlagBits2::eTransferRead;
+    constexpr auto Write = vk::AccessFlagBits2::eTransferWrite;
+    constexpr auto Sampled = vk::AccessFlagBits2::eShaderSampledRead;
+    cmd.endRendering(dl);
+    ImageBarrier(*g_device, cmd, g_world.image, vk::ImageLayout::eColorAttachmentOptimal,
+                 vk::ImageLayout::eTransferSrcOptimal,
+                 vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                 vk::AccessFlagBits2::eColorAttachmentWrite, Blit, Read);
+    ImageBarrier(*g_device, cmd, g_stretched.image, vk::ImageLayout::eUndefined,
+                 vk::ImageLayout::eTransferDstOptimal, Fragment, vk::AccessFlagBits2::eNone, Blit,
+                 Write);
+    const auto corner = [](vk::Extent2D extent) {
+        return vk::Offset3D{static_cast<s32>(extent.width), static_cast<s32>(extent.height), 1};
+    };
+    const vk::ImageBlit region{
+        .srcSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
+        .srcOffsets = std::array{vk::Offset3D{}, corner(g_world.extent)},
+        .dstSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
+        .dstOffsets = std::array{vk::Offset3D{}, corner(g_stretched.extent)},
+    };
+    cmd.blitImage(g_world.image, vk::ImageLayout::eTransferSrcOptimal, g_stretched.image,
+                  vk::ImageLayout::eTransferDstOptimal, region, vk::Filter::eLinear, dl);
+    ImageBarrier(*g_device, cmd, g_world.image, vk::ImageLayout::eTransferSrcOptimal,
+                 vk::ImageLayout::eShaderReadOnlyOptimal, Blit, Read, Fragment, Sampled);
+    ImageBarrier(*g_device, cmd, g_stretched.image, vk::ImageLayout::eTransferDstOptimal,
+                 vk::ImageLayout::eTransferSrcOptimal, Blit, Write, Copy, Read);
+    TargetBarrier(cmd, target, vk::ImageLayout::eShaderReadOnlyOptimal,
+                  vk::ImageLayout::eTransferDstOptimal, Fragment, Sampled, Copy, Write);
+    const vk::ImageCopy copy{
+        .srcSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
+        .dstSubresource = {vk::ImageAspectFlagBits::eColor, 0, 0, 1},
+        .extent = {g_stretched.extent.width, g_stretched.extent.height, 1},
+    };
+    cmd.copyImage(g_stretched.image, vk::ImageLayout::eTransferSrcOptimal, g_images[target].image,
+                  vk::ImageLayout::eTransferDstOptimal, copy, dl);
+    ImageBarrier(*g_device, cmd, g_stretched.image, vk::ImageLayout::eTransferSrcOptimal,
+                 vk::ImageLayout::eShaderReadOnlyOptimal, Copy, Read, Fragment, Sampled);
+    TargetBarrier(cmd, target, vk::ImageLayout::eTransferDstOptimal,
+                  vk::ImageLayout::eShaderReadOnlyOptimal, Copy, Write, Fragment, Sampled);
+}
+
 // Clears to black the open target's area outside its middle at fit_scale of its size: beside a
 // movie's frame, which ui_text.glsl fits there.
 void ClearSides(vk::CommandBuffer cmd, vk::Extent2D target, std::array<float, 2> fit_scale) {
@@ -605,6 +706,15 @@ bool Start(const Device& device, Memory& memory) {
     if (!g_gain_layout) {
         return false;
     }
+    // Frame generation and the HDR present take the back buffer at the size the game gives it.
+    if (!Settings::Get().graphics.frame_generation && !Settings::Get().display.hdr) {
+        g_screen_scale = GamePatches::ScreenDrawingScale();
+    }
+    if (g_screen_scale[0] != 1.0f || g_screen_scale[1] != 1.0f) {
+        LOG_INFO(Render_Vulkan,
+                 "GR2port UI: the screen drawing is {:.3f} by {:.3f} times the render size",
+                 g_screen_scale[0], g_screen_scale[1]);
+    }
     const float aspect = GamePatches::AspectRatio();
     if (std::abs(aspect - LayoutAspect) > 0.01f) {
         g_narrow_text = true;
@@ -656,8 +766,11 @@ void DeviceGone() {
     g_images = {};
     g_gains = {};
     g_copy = {};
+    g_world = {};
+    g_stretched = {};
     g_pipelines.clear();
     g_present = {};
+    g_present_world = {};
 }
 
 bool FitsScreen() {
@@ -666,6 +779,7 @@ bool FitsScreen() {
 
 bool Resize(vk::Format window_format, float hdr_white) {
     DestroyPipeline(*g_device, g_present);
+    DestroyPipeline(*g_device, g_present_world);
     g_hdr_white = hdr_white;
     const bool hdr = hdr_white > 0.0f;
     const std::array sets{Textures::SetLayout(), g_sampler_layout, g_gain_layout};
@@ -678,12 +792,27 @@ bool Resize(vk::Format window_format, float hdr_white) {
                        .push_constant_bytes = hdr ? u32{sizeof(HdrPresentPush)} : u32{sizeof(u32)},
                        .set_layouts = std::span{sets}.first(hdr ? 3 : 2),
                    });
+    if (!hdr && (g_screen_scale[0] != 1.0f || g_screen_scale[1] != 1.0f)) {
+        g_present_world =
+            CreateGraphicsPipeline(*g_device, {
+                                                  .vertex = FULLSCREEN_VERT,
+                                                  .fragment = UI_PRESENT_WORLD_FRAG,
+                                                  .color = window_format,
+                                                  .push_constant_bytes = sizeof(WorldPresentPush),
+                                                  .set_layouts = std::span{sets}.first(2),
+                                              });
+        if (!g_present_world.pipeline) {
+            return false;
+        }
+    }
     return static_cast<bool>(g_present.pipeline);
 }
 
 void Prepare(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet, u64 frame) {
     const auto& dl = g_device->dispatch;
     g_world_gain = false;
+    g_world_direct = false;
+    g_world_source = Scene::MaxUiTargets;
     static std::vector<u32> dynamic;
     const u32 dynamic_count = std::min(header.ui.dynamic, header.room.ui_dynamic_textures);
     dynamic.resize(dynamic_count);
@@ -694,12 +823,21 @@ void Prepare(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packe
     std::array<Scene::UiTarget, Scene::MaxUiTargets> targets;
     const u32 count = std::min(header.ui.targets, Scene::MaxUiTargets);
     std::memcpy(targets.data(), packet + Scene::UiTargetsOffset, count * sizeof(Scene::UiTarget));
+    const u32 picture = header.ui.picture < count ? header.ui.picture : 0;
     for (u32 i = 0; i < count; i++) {
         if (g_images[i].image) {
             continue;
         }
+        g_sizes[i] = vk::Extent2D{targets[i].width, targets[i].height};
+        const bool screen = targets[i].width == targets[picture].width &&
+                            targets[i].height == targets[picture].height;
+        const auto scaled = [screen](u32 size, float scale) {
+            return screen ? static_cast<u32>(std::lround(static_cast<float>(size) * scale)) : size;
+        };
         g_images[i] = g_memory->CreateImage(
-            TargetFormat, {targets[i].width, targets[i].height},
+            TargetFormat,
+            {scaled(targets[i].width, g_screen_scale[0]),
+             scaled(targets[i].height, g_screen_scale[1])},
             vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled |
                 vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eTransferSrc,
             vk::ImageAspectFlagBits::eColor);
@@ -727,6 +865,29 @@ vk::Extent2D BeginWorld(vk::CommandBuffer cmd, const Scene::Header& header, bool
     if (!HasImage(header, world)) {
         return {};
     }
+    // A larger target takes the world's picture stretched, from an image of the game's size.
+    if (g_images[world].extent != g_sizes[world] && WorldImages(world)) {
+        ImageBarrier(*g_device, cmd, g_world.image, vk::ImageLayout::eUndefined,
+                     vk::ImageLayout::eColorAttachmentOptimal,
+                     vk::PipelineStageFlagBits2::eFragmentShader, vk::AccessFlagBits2::eNone,
+                     vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                     vk::AccessFlagBits2::eColorAttachmentWrite);
+        const vk::RenderingAttachmentInfo color{
+            .imageView = g_world.view,
+            .imageLayout = vk::ImageLayout::eColorAttachmentOptimal,
+            .loadOp = vk::AttachmentLoadOp::eDontCare,
+            .storeOp = vk::AttachmentStoreOp::eStore,
+        };
+        cmd.beginRendering({.renderArea = {{0, 0}, g_world.extent},
+                            .layerCount = 1,
+                            .colorAttachmentCount = 1,
+                            .pColorAttachments = &color},
+                           g_device->dispatch);
+        g_world_target = world;
+        g_world_source = world;
+        g_world_direct = world == header.ui.picture;
+        return g_world.extent;
+    }
     g_world_gain = hdr && world == header.ui.picture && GainImage(world);
     if (g_world_gain) {
         // The last frame's present read it.
@@ -741,6 +902,11 @@ vk::Extent2D BeginWorld(vk::CommandBuffer cmd, const Scene::Header& header, bool
 }
 
 void EndWorld(vk::CommandBuffer cmd) {
+    if (g_world_target != Scene::MaxUiTargets) {
+        StretchWorld(cmd, g_world_target);
+        g_world_target = Scene::MaxUiTargets;
+        return;
+    }
     const u32 world = g_open_target;
     EndTarget(cmd);
     if (g_world_gain) {
@@ -760,6 +926,15 @@ bool WorldGain() {
 vk::Extent2D TargetExtent(u32 target) {
     return target < g_images.size() && g_images[target].image ? g_images[target].extent
                                                               : vk::Extent2D{};
+}
+
+vk::Extent2D WorldExtent(const Scene::Header& header) {
+    const u32 world = header.ui.world;
+    if (!HasImage(header, world)) {
+        return {};
+    }
+    return g_images[world].extent != g_sizes[world] && WorldImages(world) ? g_sizes[world]
+                                                                          : g_images[world].extent;
 }
 
 vk::Image TargetImage(u32 target) {
@@ -844,21 +1019,30 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
                                  dl);
         const vk::Extent2D target = g_images[run.target].extent;
         const auto [text_scale, fit_scale] = RunScales(screen, target);
+        // The game's size of the target, and how many times larger its image is.
+        const std::array size{static_cast<float>(g_sizes[run.target].width),
+                              static_cast<float>(g_sizes[run.target].height)};
+        const std::array drawn{static_cast<float>(target.width) / size[0],
+                               static_cast<float>(target.height) / size[1]};
         const Push push{
             .draws = draws,
             .text_scale = text_scale,
             .fit_scale = fit_scale,
-            .target_size = {static_cast<float>(target.width), static_cast<float>(target.height)},
+            .target_size = size,
             .viewport = {run.viewport[0], run.viewport[1], run.viewport[2], run.viewport[3]},
+            .pixel_scale = {1.0f / drawn[0], 1.0f / drawn[1]},
             .strip = listed && strip ? 1u : 0u,
+            .stretched_world =
+                g_world_source < Scene::MaxUiTargets ? Scene::UiTargetHandles + g_world_source : 0u,
+            .world_picture = Scene::UiWorldHandle,
         };
         cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
                           &push, dl);
         vk::Viewport viewport{
-            .x = run.viewport[0],
-            .y = run.viewport[1],
-            .width = run.viewport[2],
-            .height = run.viewport[3],
+            .x = run.viewport[0] * drawn[0],
+            .y = run.viewport[1] * drawn[1],
+            .width = run.viewport[2] * drawn[0],
+            .height = run.viewport[3] * drawn[1],
             .minDepth = 0.0f,
             .maxDepth = 1.0f,
         };
@@ -918,7 +1102,7 @@ void Record(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet
             !Pairs(run.vertex, run.pixel)) {
             continue;
         }
-        const bool over_world = g_world_gain && run.target == header.ui.picture;
+        const bool over_world = (g_world_gain || g_world_direct) && run.target == header.ui.picture;
         const Pipeline& pipeline = pipeline_for(run, over_world);
         if (!pipeline.pipeline) {
             continue;
@@ -981,6 +1165,22 @@ void RecordPresent(vk::CommandBuffer cmd, const Scene::Header& header, vk::Exten
         .maxDepth = 1.0f,
     };
     const std::array sets{Textures::Set(), g_sampler_set};
+    if (g_world_direct && !generated && g_present_world.pipeline) {
+        cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, g_present_world.pipeline, dl);
+        cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, g_present_world.layout, 0, sets,
+                               {}, dl);
+        const WorldPresentPush push{
+            .picture = picture,
+            .stretched = Scene::UiStretchedHandle,
+            .world = Scene::UiWorldHandle,
+        };
+        cmd.pushConstants(g_present_world.layout, vk::ShaderStageFlagBits::eAllGraphics, 0,
+                          sizeof(push), &push, dl);
+        cmd.setViewport(0, viewport, dl);
+        cmd.setScissor(0, area, dl);
+        cmd.draw(3, 1, 0, 0, dl);
+        return;
+    }
     cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, g_present.pipeline, dl);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, g_present.layout, 0, sets, {}, dl);
     if (g_hdr_white > 0.0f) {

@@ -205,6 +205,11 @@ inline constexpr u32 UiCopyHandle = ImGuiHandles - 1;
 /// The texture handle of frame generation's picture, which the window's present draws: the one
 /// below the picture's copy.
 inline constexpr u32 GeneratedHandle = UiCopyHandle - 1;
+/// The texture handles of the world's picture at the render size, and of that picture as a larger
+/// back buffer took it before the screen drawing, which the window's present reads: the two below
+/// frame generation's picture.
+inline constexpr u32 UiWorldHandle = GeneratedHandle - 1;
+inline constexpr u32 UiStretchedHandle = UiWorldHandle - 1;
 /// The game's primitive types of the screen drawing: triangle lists and strips.
 inline constexpr u32 UiPrimitiveList = 4;
 inline constexpr u32 UiPrimitiveStrip = 6;

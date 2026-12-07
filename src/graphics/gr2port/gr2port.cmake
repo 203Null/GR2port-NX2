@@ -528,6 +528,7 @@ gr2port_add_shader(ui_stroke.frag ui_stroke_speedups_frag -DSPEEDUPS)
 gr2port_add_shader(ui_threshold.frag ui_threshold_speedups_frag -DSPEEDUPS)
 gr2port_add_shader(ui_present.frag ui_present_frag)
 gr2port_add_shader(ui_present_hdr.frag ui_present_hdr_frag)
+gr2port_add_shader(ui_present_world.frag ui_present_world_frag)
 # The UI's vertex programs that fit text, for an aspect other than 16:9.
 gr2port_add_shader(ui_master.vert ui_master_text_vert -DTEXT_STAGE)
 gr2port_add_shader(ui_pass.vert ui_pass_text_vert -DTEXT_STAGE)

@@ -109,7 +109,11 @@ void UI_SHADE() {
     const float radius = Row(constants, settings, 2u);
 
     // The blur: weights e^(-(i^2 + j^2) / 256) over offsets i, j of -16..16 times radius / 1024.
-    const uvec2 first = FirstTexture(draw);
+    // The shot takes the world as drawn at the render size, not its stretched copy.
+    uvec2 first = FirstTexture(draw);
+    if (stretched_world != 0u && first.x == stretched_world) {
+        first.x = world_picture;
+    }
     vec4 blurred;
     if ((draw.flags & DrawPreview) == 0u || !PreviewBlur(first, photo, radius, blurred)) {
         vec4 sum = vec4(0.0);

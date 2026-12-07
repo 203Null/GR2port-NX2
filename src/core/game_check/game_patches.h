@@ -138,6 +138,15 @@ float CrowdScale();
 /// Whether the chosen aspect keeps the game's screen drawing at its 16:9 shape.
 bool FitsUi();
 
+/// The render size whose picture the game's screen drawing is drawn at for the smaller render
+/// sizes, where text is hard to read.
+inline constexpr std::string_view ScreenDrawingSize = "720p";
+
+/// How many times wider and taller than the game's picture its screen drawing is drawn: the
+/// columns and lines of ScreenDrawingSize over the chosen render size's when that is smaller,
+/// otherwise 1 and 1.
+std::array<float, 2> ScreenDrawingScale();
+
 /// Whether the Halloween photo items mod pack is on.
 bool HalloweenItems();
 
