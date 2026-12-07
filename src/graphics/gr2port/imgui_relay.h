@@ -209,7 +209,7 @@ typedef struct Gr2SettingsMenuSnap {
     uint32_t battery_pct;
     uint32_t cpu_cur_mhz;
     uint32_t gpu_cur_mhz;
-    Gr2SettingsMenuRow rows[20];
+    Gr2SettingsMenuRow rows[24];
 } Gr2SettingsMenuSnap;
 #endif
 bool gr2_settings_menu_is_open(void) __attribute__((weak));

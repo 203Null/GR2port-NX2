@@ -1805,12 +1805,14 @@ void RenderHorizonHud(const HorizonHudInfo& info) {
                 static constexpr const char* kSwBtnPlus = "\xEE\x83\xAF";
                 const float icon_sz = 28.0f * s1080;
 
-                // Horizontally centered top tabs: [L]  Performance   Graphics   System  [R]
-                static constexpr const char* kTabNames[3] = {"Performance", "Graphics", "System"};
-                const float tab_w = 198.0f * s1080;
-                const float tab_gap = 26.0f * s1080;
+                // Horizontally centered top tabs: [L]  Performance  Graphics  World & Photo  Extras  System  [R]
+                static constexpr const char* kTabNames[5] = {
+                    "Performance", "Graphics", "World & Photo", "Extras", "System",
+                };
+                const float tab_w = 178.0f * s1080;
+                const float tab_gap = 18.0f * s1080;
                 const float bump_w = 46.0f * s1080;
-                const float strip_w = bump_w * 2.0f + tab_w * 3.0f + tab_gap * 4.0f;
+                const float strip_w = bump_w * 2.0f + tab_w * 5.0f + tab_gap * 6.0f;
                 const float strip_x0 = (win_w - strip_w) * 0.5f;
                 const float tab_y_top = header_h - 52.0f * s1080;
                 const float tab_mid_y = tab_y_top + 22.0f * s1080;
@@ -1835,7 +1837,7 @@ void RenderHorizonHud(const HorizonHudInfo& info) {
                                 IM_COL32(214, 220, 232, 245), fallback_lbl);
                 };
                 draw_bumper(strip_x0, kSwBtnL, "L");
-                for (int t = 0; t < 3; ++t) {
+                for (int t = 0; t < 5; ++t) {
                     const float tx0 =
                         strip_x0 + bump_w + tab_gap + static_cast<float>(t) * (tab_w + tab_gap);
                     const bool active_t = (msnap.active_tab == t);
@@ -1951,10 +1953,10 @@ void RenderHorizonHud(const HorizonHudInfo& info) {
 
                 // Locate pinned Power Profile bar (if any) and collect scrollable option rows.
                 int prof_idx = -1;
-                std::array<int, 20> opt_indices{};
+                std::array<int, 24> opt_indices{};
                 int opt_count = 0;
                 int sel_opt_pos = -1;
-                for (int32_t i = 0; i < msnap.count && i < 20; ++i) {
+                for (int32_t i = 0; i < msnap.count && i < 24; ++i) {
                     const Gr2SettingsMenuRow& row = msnap.rows[i];
                     if (row.is_action) {
                         continue;
@@ -2106,9 +2108,16 @@ void RenderHorizonHud(const HorizonHudInfo& info) {
                     if (row.badge[0] != '\0') {
                         ImU32 bborder = IM_COL32(118, 178, 224, 200);
                         ImU32 btext = IM_COL32(162, 214, 248, 240);
-                        if (std::strcmp(row.badge, "High GPU") == 0) {
+                        if (std::strcmp(row.badge, "High GPU") == 0 ||
+                            std::strcmp(row.badge, "High RAM") == 0) {
                             bborder = IM_COL32(236, 132, 86, 220);
                             btext = IM_COL32(252, 168, 126, 255);
+                        } else if (std::strcmp(row.badge, "OC") == 0) {
+                            bborder = IM_COL32(236, 168, 72, 220);
+                            btext = IM_COL32(252, 206, 122, 255);
+                        } else if (std::strcmp(row.badge, "Live") == 0) {
+                            bborder = IM_COL32(92, 212, 148, 210);
+                            btext = IM_COL32(142, 242, 188, 245);
                         } else if (std::strcmp(row.badge, "Med") == 0) {
                             bborder = IM_COL32(226, 186, 92, 210);
                             btext = IM_COL32(246, 212, 124, 255);

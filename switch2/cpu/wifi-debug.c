@@ -97,6 +97,26 @@ int gr2_wifi_emc_clock_count(void) { return 1; }
 int gr2_wifi_emc_clock_get_index(void) { return 0; }
 uint32_t gr2_wifi_emc_clock_mhz_at(int idx) { (void)idx; return 0; }
 void gr2_wifi_emc_clock_set_index(int idx) { (void)idx; }
+void gr2_world_extras_load(void) {}
+void gr2_world_extras_get(Gr2WorldExtrasConfig *out) {
+    if (out) {
+        memset(out, 0, sizeof(*out));
+        out->char_lod = 3;
+        out->env_lod = 3;
+        out->obj_distance = 2;
+        out->smoke_and_dust = 1;
+        out->hud_gravity = 1;
+        out->hud_health = 1;
+        out->hud_crosshair = 1;
+        out->exp_speedups = 1;
+    }
+}
+void gr2_world_extras_set(const Gr2WorldExtrasConfig *in) { (void)in; }
+bool gr2_live_smoke_dust_enabled(void) { return true; }
+bool gr2_live_hud_gravity_enabled(void) { return true; }
+bool gr2_live_hud_health_enabled(void) { return true; }
+bool gr2_live_hud_crosshair_enabled(void) { return true; }
+bool gr2_live_exp_speedups_enabled(void) { return true; }
 
 #else
 
@@ -215,11 +235,43 @@ static int g_profile_sharpen[GR2_POWER_PROFILE_COUNT] = {2, 2, 2};
 static int g_profile_fps_cap[GR2_POWER_PROFILE_COUNT] = {60, 60, 60};
 static bool g_profile_gfx_valid[GR2_POWER_PROFILE_COUNT] = {false, false, false};
 static Gr2ProfileGraphics g_profile_gfx[GR2_POWER_PROFILE_COUNT] = {
-    {3, 3, 2, 1, 1, 2, 1, 1, 1, 1},
-    {3, 3, 2, 1, 1, 2, 1, 1, 1, 1},
-    {3, 3, 2, 1, 1, 2, 1, 1, 1, 1},
+    {3, 3, 2, 1, 1, 2, 1, 1, 1, 1, 1, 1, 4},
+    {3, 3, 2, 1, 1, 2, 1, 1, 1, 1, 1, 1, 4},
+    {3, 3, 2, 1, 1, 2, 1, 1, 1, 1, 1, 1, 4},
 };
 static bool g_profiles_loaded = false;
+
+static Gr2WorldExtrasConfig g_world_extras = {
+    .char_lod = 3,
+    .env_lod = 3,
+    .far_env_lod = 0,
+    .obj_distance = 2,
+    .more_items = 0,
+    .smoke_and_dust = 1,
+    .hud_gravity = 1,
+    .hud_health = 1,
+    .hud_crosshair = 1,
+    .exp_speedups = 1,
+    .skip_intro = 0,
+    .crowd_density = 0,
+    .shifter_costume = 0,
+    .inf_gravity = 0,
+    .inf_special = 0,
+    .invincible = 0,
+    .inf_gems = 0,
+    .stasis_15 = 0,
+    .unlock_costumes = 0,
+    .unlock_gestures = 0,
+    .unlock_photo = 0,
+    .unlock_dusty = 0,
+    .unlock_dlc = 0,
+};
+static bool g_world_extras_loaded = false;
+static atomic_bool g_live_smoke_dust = true;
+static atomic_bool g_live_hud_gravity = true;
+static atomic_bool g_live_hud_health = true;
+static atomic_bool g_live_hud_crosshair = true;
+static atomic_bool g_live_exp_speedups = true;
 static atomic_bool g_profile_dirty = false;
 static atomic_int g_gpu_req_step = 0;
 static atomic_int g_gpu_req_jump = -1;
@@ -232,6 +284,7 @@ static atomic_int g_emc_req_jump = -1;
 static atomic_bool g_emc_req_dirty = false;
 
 #define GR2_POWER_PROFILE_PATH "sdmc:/switch/gr2port/power-profiles.txt"
+#define GR2_WORLD_EXTRAS_PATH "sdmc:/switch/gr2port/world-extras.txt"
 
 static int clamp_profile_out_res(int profile, int out_res) {
     const int max_out = (profile == GR2_POWER_DOCKED) ? 3 : 1;
@@ -253,7 +306,7 @@ static int sanitize_fps_cap(int cap) {
 }
 
 static void clamp_profile_gfx(Gr2ProfileGraphics *g) {
-    g->shadows = clamp_int(g->shadows, 0, 4);
+    g->shadows = clamp_int(g->shadows, 0, 6);
     g->fog = clamp_int(g->fog, 0, 3);
     g->ao = clamp_int(g->ao, 0, 2);
     g->fog_shadows = g->fog_shadows ? 1 : 0;
@@ -263,6 +316,117 @@ static void clamp_profile_gfx(Gr2ProfileGraphics *g) {
     g->outlines = clamp_int(g->outlines, 0, 2);
     g->decals = g->decals ? 1 : 0;
     g->aniso = clamp_int(g->aniso, 0, 4);
+    g->distortion = g->distortion ? 1 : 0;
+    g->half_res_particles = g->half_res_particles ? 1 : 0;
+    g->tex_budget_idx = clamp_int(g->tex_budget_idx, 0, 6);
+}
+
+static void clamp_world_extras(Gr2WorldExtrasConfig *w) {
+    w->char_lod = clamp_int(w->char_lod, 0, 6);
+    w->env_lod = clamp_int(w->env_lod, 0, 6);
+    w->far_env_lod = clamp_int(w->far_env_lod, 0, 2);
+    w->obj_distance = clamp_int(w->obj_distance, 0, 5);
+    w->more_items = w->more_items ? 1 : 0;
+    w->smoke_and_dust = w->smoke_and_dust ? 1 : 0;
+    w->hud_gravity = w->hud_gravity ? 1 : 0;
+    w->hud_health = w->hud_health ? 1 : 0;
+    w->hud_crosshair = w->hud_crosshair ? 1 : 0;
+    w->exp_speedups = w->exp_speedups ? 1 : 0;
+    w->skip_intro = w->skip_intro ? 1 : 0;
+    w->crowd_density = clamp_int(w->crowd_density, 0, 3);
+    w->shifter_costume = clamp_int(w->shifter_costume, 0, 16);
+    w->inf_gravity = w->inf_gravity ? 1 : 0;
+    w->inf_special = w->inf_special ? 1 : 0;
+    w->invincible = w->invincible ? 1 : 0;
+    w->inf_gems = w->inf_gems ? 1 : 0;
+    w->stasis_15 = w->stasis_15 ? 1 : 0;
+    w->unlock_costumes = w->unlock_costumes ? 1 : 0;
+    w->unlock_gestures = w->unlock_gestures ? 1 : 0;
+    w->unlock_photo = w->unlock_photo ? 1 : 0;
+    w->unlock_dusty = w->unlock_dusty ? 1 : 0;
+    w->unlock_dlc = w->unlock_dlc ? 1 : 0;
+}
+
+static void sync_world_extras_atomics_locked(void) {
+    atomic_store_explicit(&g_live_smoke_dust, g_world_extras.smoke_and_dust != 0, memory_order_release);
+    atomic_store_explicit(&g_live_hud_gravity, g_world_extras.hud_gravity != 0, memory_order_release);
+    atomic_store_explicit(&g_live_hud_health, g_world_extras.hud_health != 0, memory_order_release);
+    atomic_store_explicit(&g_live_hud_crosshair, g_world_extras.hud_crosshair != 0, memory_order_release);
+    atomic_store_explicit(&g_live_exp_speedups, g_world_extras.exp_speedups != 0, memory_order_release);
+}
+
+static void load_world_extras_locked(void) {
+    if (g_world_extras_loaded)
+        return;
+    g_world_extras_loaded = true;
+    FILE *f = fopen(GR2_WORLD_EXTRAS_PATH, "r");
+    if (f) {
+        char line[128];
+        while (fgets(line, sizeof(line), f)) {
+            char key[48] = {0};
+            int val = 0;
+            if (sscanf(line, "%47s %d", key, &val) != 2)
+                continue;
+            if (strcmp(key, "char_lod") == 0) g_world_extras.char_lod = val;
+            else if (strcmp(key, "env_lod") == 0) g_world_extras.env_lod = val;
+            else if (strcmp(key, "far_env_lod") == 0) g_world_extras.far_env_lod = val;
+            else if (strcmp(key, "obj_distance") == 0) g_world_extras.obj_distance = val;
+            else if (strcmp(key, "more_items") == 0) g_world_extras.more_items = val;
+            else if (strcmp(key, "smoke_and_dust") == 0) g_world_extras.smoke_and_dust = val;
+            else if (strcmp(key, "hud_gravity") == 0) g_world_extras.hud_gravity = val;
+            else if (strcmp(key, "hud_health") == 0) g_world_extras.hud_health = val;
+            else if (strcmp(key, "hud_crosshair") == 0) g_world_extras.hud_crosshair = val;
+            else if (strcmp(key, "exp_speedups") == 0) g_world_extras.exp_speedups = val;
+            else if (strcmp(key, "skip_intro") == 0) g_world_extras.skip_intro = val;
+            else if (strcmp(key, "crowd_density") == 0) g_world_extras.crowd_density = val;
+            else if (strcmp(key, "shifter_costume") == 0) g_world_extras.shifter_costume = val;
+            else if (strcmp(key, "inf_gravity") == 0) g_world_extras.inf_gravity = val;
+            else if (strcmp(key, "inf_special") == 0) g_world_extras.inf_special = val;
+            else if (strcmp(key, "invincible") == 0) g_world_extras.invincible = val;
+            else if (strcmp(key, "inf_gems") == 0) g_world_extras.inf_gems = val;
+            else if (strcmp(key, "stasis_15") == 0) g_world_extras.stasis_15 = val;
+            else if (strcmp(key, "unlock_costumes") == 0) g_world_extras.unlock_costumes = val;
+            else if (strcmp(key, "unlock_gestures") == 0) g_world_extras.unlock_gestures = val;
+            else if (strcmp(key, "unlock_photo") == 0) g_world_extras.unlock_photo = val;
+            else if (strcmp(key, "unlock_dusty") == 0) g_world_extras.unlock_dusty = val;
+            else if (strcmp(key, "unlock_dlc") == 0) g_world_extras.unlock_dlc = val;
+        }
+        fclose(f);
+    }
+    clamp_world_extras(&g_world_extras);
+    sync_world_extras_atomics_locked();
+}
+
+static void save_world_extras_locked(void) {
+    clamp_world_extras(&g_world_extras);
+    sync_world_extras_atomics_locked();
+    FILE *f = fopen(GR2_WORLD_EXTRAS_PATH, "w");
+    if (!f)
+        return;
+    fprintf(f, "char_lod %d\n", g_world_extras.char_lod);
+    fprintf(f, "env_lod %d\n", g_world_extras.env_lod);
+    fprintf(f, "far_env_lod %d\n", g_world_extras.far_env_lod);
+    fprintf(f, "obj_distance %d\n", g_world_extras.obj_distance);
+    fprintf(f, "more_items %d\n", g_world_extras.more_items);
+    fprintf(f, "smoke_and_dust %d\n", g_world_extras.smoke_and_dust);
+    fprintf(f, "hud_gravity %d\n", g_world_extras.hud_gravity);
+    fprintf(f, "hud_health %d\n", g_world_extras.hud_health);
+    fprintf(f, "hud_crosshair %d\n", g_world_extras.hud_crosshair);
+    fprintf(f, "exp_speedups %d\n", g_world_extras.exp_speedups);
+    fprintf(f, "skip_intro %d\n", g_world_extras.skip_intro);
+    fprintf(f, "crowd_density %d\n", g_world_extras.crowd_density);
+    fprintf(f, "shifter_costume %d\n", g_world_extras.shifter_costume);
+    fprintf(f, "inf_gravity %d\n", g_world_extras.inf_gravity);
+    fprintf(f, "inf_special %d\n", g_world_extras.inf_special);
+    fprintf(f, "invincible %d\n", g_world_extras.invincible);
+    fprintf(f, "inf_gems %d\n", g_world_extras.inf_gems);
+    fprintf(f, "stasis_15 %d\n", g_world_extras.stasis_15);
+    fprintf(f, "unlock_costumes %d\n", g_world_extras.unlock_costumes);
+    fprintf(f, "unlock_gestures %d\n", g_world_extras.unlock_gestures);
+    fprintf(f, "unlock_photo %d\n", g_world_extras.unlock_photo);
+    fprintf(f, "unlock_dusty %d\n", g_world_extras.unlock_dusty);
+    fprintf(f, "unlock_dlc %d\n", g_world_extras.unlock_dlc);
+    fclose(f);
 }
 
 static void ensure_default_clock_tables_locked(void) {
@@ -329,9 +493,10 @@ static void save_power_profiles_locked(void) {
         if (g_profile_gfx_valid[i]) {
             Gr2ProfileGraphics g = g_profile_gfx[i];
             clamp_profile_gfx(&g);
-            fprintf(f, "gfx1 %d %d %d %d %d %d %d %d %d %d %d\n", i,
+            fprintf(f, "gfx2 %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", i,
                     g.shadows, g.fog, g.ao, g.fog_shadows, g.glass_refraction,
-                    g.motion_blur, g.bloom, g.outlines, g.decals, g.aniso);
+                    g.motion_blur, g.bloom, g.outlines, g.decals, g.aniso,
+                    g.distortion, g.half_res_particles, g.tex_budget_idx);
         }
     }
     fclose(f);
@@ -353,21 +518,27 @@ static void load_power_profiles_locked(int max_cpu_idx, int max_gpu_idx, int max
                 int c0 = 0, g0 = 0, c1 = 0, g1 = 0, c2 = 0, g2 = 0;
                 int cmhz = 0, gmhz = 0, emhz = 0;
                 Gr2ProfileGraphics gx = {0};
-                if (sscanf(line, "clk2 %d %d %d %d", &p, &cmhz, &gmhz, &emhz) == 4) {
-                    if (p >= 0 && p < GR2_POWER_PROFILE_COUNT) {
-                        saw_clk2 = true;
-                        g_profile_cpu_idx[p] = nearest_rate_idx_locked(g_cpu_rates, g_cpu_rate_count, cmhz);
-                        g_profile_gpu_idx[p] = nearest_rate_idx_locked(g_gpu_rates, g_gpu_rate_count, gmhz);
-                        g_profile_emc_idx[p] = nearest_rate_idx_locked(g_emc_rates, g_emc_rate_count, emhz);
-                    }
-                } else if (sscanf(line, "gfx1 %d %d %d %d %d %d %d %d %d %d %d", &p,
+                if (sscanf(line, "gfx2 %d %d %d %d %d %d %d %d %d %d %d %d %d %d", &p,
                            &gx.shadows, &gx.fog, &gx.ao, &gx.fog_shadows, &gx.glass_refraction,
-                           &gx.motion_blur, &gx.bloom, &gx.outlines, &gx.decals, &gx.aniso) == 11) {
+                           &gx.motion_blur, &gx.bloom, &gx.outlines, &gx.decals, &gx.aniso,
+                           &gx.distortion, &gx.half_res_particles, &gx.tex_budget_idx) == 14) {
                     if (p >= 0 && p < GR2_POWER_PROFILE_COUNT) {
                         clamp_profile_gfx(&gx);
                         g_profile_gfx[p] = gx;
                         g_profile_gfx_valid[p] = true;
                     }
+                } else if (sscanf(line, "gfx1 %d %d %d %d %d %d %d %d %d %d %d", &p,
+                           &gx.shadows, &gx.fog, &gx.ao, &gx.fog_shadows, &gx.glass_refraction,
+                           &gx.motion_blur, &gx.bloom, &gx.outlines, &gx.decals, &gx.aniso) == 11) {
+                    if (p >= 0 && p < GR2_POWER_PROFILE_COUNT) {
+                        gx.distortion = 1;
+                        gx.half_res_particles = 1;
+                        gx.tex_budget_idx = 4;
+                        clamp_profile_gfx(&gx);
+                        g_profile_gfx[p] = gx;
+                        g_profile_gfx_valid[p] = true;
+                    }
+                } else if (sscanf(line, "clk2 %d %d %d %d", &p, &cmhz, &gmhz, &emhz) == 4) {
                 } else if (sscanf(line, "disp2 %d %d %d %d %d %d %d", &p, &ores, &rres, &up, &aa, &shp, &fps) == 7) {
                     if (p >= 0 && p < GR2_POWER_PROFILE_COUNT) {
                         g_profile_disp_valid[p] = true;
@@ -714,6 +885,51 @@ void gr2_wifi_profile_set_graphics(int profile, const Gr2ProfileGraphics *in) {
     g_profile_gfx_valid[profile] = true;
     save_power_profiles_locked();
     pthread_mutex_unlock(&g_perf_lock);
+}
+
+void gr2_world_extras_load(void) {
+    pthread_mutex_lock(&g_perf_lock);
+    load_world_extras_locked();
+    pthread_mutex_unlock(&g_perf_lock);
+}
+
+void gr2_world_extras_get(Gr2WorldExtrasConfig *out) {
+    if (!out)
+        return;
+    pthread_mutex_lock(&g_perf_lock);
+    load_world_extras_locked();
+    *out = g_world_extras;
+    pthread_mutex_unlock(&g_perf_lock);
+}
+
+void gr2_world_extras_set(const Gr2WorldExtrasConfig *in) {
+    if (!in)
+        return;
+    pthread_mutex_lock(&g_perf_lock);
+    load_world_extras_locked();
+    g_world_extras = *in;
+    save_world_extras_locked();
+    pthread_mutex_unlock(&g_perf_lock);
+}
+
+bool gr2_live_smoke_dust_enabled(void) {
+    return atomic_load_explicit(&g_live_smoke_dust, memory_order_acquire);
+}
+
+bool gr2_live_hud_gravity_enabled(void) {
+    return atomic_load_explicit(&g_live_hud_gravity, memory_order_acquire);
+}
+
+bool gr2_live_hud_health_enabled(void) {
+    return atomic_load_explicit(&g_live_hud_health, memory_order_acquire);
+}
+
+bool gr2_live_hud_crosshair_enabled(void) {
+    return atomic_load_explicit(&g_live_hud_crosshair, memory_order_acquire);
+}
+
+bool gr2_live_exp_speedups_enabled(void) {
+    return atomic_load_explicit(&g_live_exp_speedups, memory_order_acquire);
 }
 
 int gr2_wifi_gpu_clock_count(void) {

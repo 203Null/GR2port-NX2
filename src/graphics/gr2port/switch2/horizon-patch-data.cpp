@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <cstdlib>
@@ -6,6 +8,7 @@
 #include <string_view>
 #include <pugixml.hpp>
 #include "core/game_check/game_check.h"
+#include "graphics/gr2port/smoke_effects.h"
 #include "gr2-patch-xml.h"
 
 namespace {
@@ -17,7 +20,26 @@ int HexVal(char c) {
     if (c >= 'A' && c <= 'F') return c - 'A' + 10;
     return -1;
 }
+
+constexpr uint32_t SmokeNameHash(std::string_view name) {
+    uint32_t hash = 0x811c9dc5u;
+    for (const char c : name) {
+        hash = (hash ^ static_cast<uint8_t>(c)) * 0x01000193u;
+    }
+    return hash;
+}
+
+constexpr auto kSmokeHashes = [] {
+    std::array<uint32_t, Gr2Port::SmokeEffects::Files.size()> hashes{};
+    std::ranges::transform(Gr2Port::SmokeEffects::Files, hashes.begin(), SmokeNameHash);
+    std::ranges::sort(hashes);
+    return hashes;
+}();
 } // namespace
+
+extern "C" bool gr2_smoke_should_suppress(uint32_t hash) {
+    return std::ranges::binary_search(kSmokeHashes, hash);
+}
 
 extern "C" void gr2_horizon_set_loose_files(bool loose) {
     loose_files.store(loose, std::memory_order_relaxed);

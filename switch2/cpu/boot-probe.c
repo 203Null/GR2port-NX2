@@ -94,6 +94,9 @@ extern size_t gr2_avplayer_format_status(char *dst, size_t cap) __attribute__((w
 extern size_t gr2_app0_format_io_stats(char *buf, size_t cap) __attribute__((weak));
 extern size_t gr2_horizon_format_perf(char *dst, size_t cap) __attribute__((weak));
 extern size_t gr2_horizon_apply_patch_by_name(uintptr_t image_base, size_t image_span, const char *patch_name) __attribute__((weak));
+extern void gr2_photo_ui_set_base(uintptr_t module_base) __attribute__((weak));
+extern void gr2_photo_ui_on_camera_frame(uint64_t camera_ptr) __attribute__((weak));
+extern bool gr2_smoke_should_suppress(uint32_t hash) __attribute__((weak));
 
 enum { MAX_DIAGNOSTIC_IMPORTS = 1024, STACK_SIZE = 2 * 1024 * 1024 };
 static _Alignas(16) unsigned char import_code[MAX_DIAGNOSTIC_IMPORTS * 16];
@@ -3374,6 +3377,281 @@ static void init_video_heap_patch(void) {
 }
 #endif
 
+static inline uint64_t va_to_rva(uint64_t va) {
+    return va >= UINT64_C(0x400000) ? (va - UINT64_C(0x400000)) : va;
+}
+
+static bool patch_va(uint64_t va, const void *src, size_t len, size_t eboot_span) {
+    const uint64_t rva = va_to_rva(va);
+    if (!guest_image_base || rva + len > eboot_span || !valid_guest(guest_image_base + rva, len)) {
+        return false;
+    }
+    memcpy((void *)(guest_image_base + rva), src, len);
+    return true;
+}
+
+static void init_world_and_extras_patches(size_t eboot_span) {
+    gr2_world_extras_load();
+    Gr2WorldExtrasConfig cfg;
+    gr2_world_extras_get(&cfg);
+
+    static const int kDetailPcts[7] = {400, 200, 150, 100, 75, 50, 25};
+    static const int kFarPcts[3] = {100, 150, 200};
+    static const int kObjPcts[6] = {200, 150, 100, 75, 50, 25};
+    const int char_pct = kDetailPcts[cfg.char_lod >= 0 && cfg.char_lod < 7 ? cfg.char_lod : 3];
+    const int env_pct = kDetailPcts[cfg.env_lod >= 0 && cfg.env_lod < 7 ? cfg.env_lod : 3];
+    const int far_pct = kFarPcts[cfg.far_env_lod >= 0 && cfg.far_env_lod < 3 ? cfg.far_env_lod : 0];
+    const int obj_pct = kObjPcts[cfg.obj_distance >= 0 && cfg.obj_distance < 6 ? cfg.obj_distance : 2];
+
+    size_t lod_writes = 0;
+    static const uint8_t kClothPatch[5] = {0x3d, 0xdf, 0x03, 0x00, 0x00};
+    lod_writes += patch_va(UINT64_C(0x014209d6), kClothPatch, sizeof(kClothPatch), eboot_span) ? 1u : 0u;
+
+    if (char_pct != 100) {
+        static const float kCharBase[3] = {0.0f, 15.0f, 25.0f};
+        float scaled[3];
+        for (size_t i = 0; i < 3; ++i) {
+            scaled[i] = kCharBase[i] * ((float)char_pct / 100.0f);
+        }
+        lod_writes += patch_va(UINT64_C(0x018af140), scaled, sizeof(scaled), eboot_span) ? 1u : 0u;
+    }
+    if (env_pct != 100) {
+        static const float kWorldBase[8] = {0.0f, 35.0f, 55.0f, 80.0f, 110.0f, 145.0f, 185.0f, 230.0f};
+        float scaled[8];
+        for (size_t i = 0; i < 8; ++i) {
+            scaled[i] = kWorldBase[i] * ((float)env_pct / 100.0f);
+        }
+        lod_writes += patch_va(UINT64_C(0x018af120), scaled, sizeof(scaled), eboot_span) ? 1u : 0u;
+    }
+    if (far_pct > 100) {
+        static const uint8_t kThreeNops[24] = {
+            0x0f, 0x1f, 0x84, 0, 0, 0, 0, 0,
+            0x0f, 0x1f, 0x84, 0, 0, 0, 0, 0,
+            0x0f, 0x1f, 0x84, 0, 0, 0, 0, 0,
+        };
+        static const uint64_t kAreaStores[3] = {
+            UINT64_C(0x0098284e), UINT64_C(0x00982881), UINT64_C(0x009828a5)
+        };
+        for (size_t i = 0; i < 3; ++i) {
+            lod_writes += patch_va(kAreaStores[i], kThreeNops, sizeof(kThreeNops), eboot_span) ? 1u : 0u;
+        }
+        static const float kAreaBase[9] = {1.0f, 80.0f, 50.0f, 1.0f, 100.0f, 70.0f, 1.0f, 130.0f, 110.0f};
+        float scaled[9];
+        const float far_scale = (float)far_pct / 100.0f;
+        for (size_t i = 0; i < 9; ++i) {
+            scaled[i] = (i % 3 == 0) ? kAreaBase[i] : (kAreaBase[i] * far_scale);
+        }
+        lod_writes += patch_va(UINT64_C(0x01c80a70), scaled, sizeof(scaled), eboot_span) ? 1u : 0u;
+
+        const uint32_t phys_mult = far_pct > 400 ? (uint32_t)far_pct : 400u;
+        const uint32_t body_count = (UINT32_C(0x1c00) * phys_mult) / 100u;
+        uint8_t b9_body[5] = {0xb9, 0, 0, 0, 0};
+        memcpy(b9_body + 1, &body_count, sizeof(body_count));
+        lod_writes += patch_va(UINT64_C(0x014e6705), b9_body, sizeof(b9_body), eboot_span) ? 1u : 0u;
+        const uint64_t phys_heap = UINT64_C(0x0a000000) + (UINT64_C(160) << 20);
+        lod_writes += patch_va(UINT64_C(0x018a9878), &phys_heap, sizeof(phys_heap), eboot_span) ? 1u : 0u;
+    }
+    if (obj_pct != 100) {
+        const float obj_scale = (float)obj_pct / 100.0f;
+        const float radii = 120.0f * obj_scale;
+        const float far_sq = radii * radii;
+        lod_writes += patch_va(UINT64_C(0x018c567c), &far_sq, sizeof(far_sq), eboot_span) ? 1u : 0u;
+        float pad = (10.0f + 30.0f) * obj_scale - 10.0f;
+        const float pad_max = 30.0f + 50.0f * (((float)far_pct / 100.0f) - 1.0f);
+        if (pad < 10.0f) pad = 10.0f;
+        if (pad > pad_max) pad = pad_max;
+        if (pad != 30.0f) {
+            lod_writes += patch_va(UINT64_C(0x018c74d4), &pad, sizeof(pad), eboot_span) ? 1u : 0u;
+            lod_writes += patch_va(UINT64_C(0x018c7538), &pad, sizeof(pad), eboot_span) ? 1u : 0u;
+        }
+        const float reach = (10.0f + pad) / (10.0f + 30.0f);
+        if (reach > 1.0f) {
+            static const uint8_t kOneNop[8] = {0x0f, 0x1f, 0x84, 0, 0, 0, 0, 0};
+            lod_writes += patch_va(UINT64_C(0x009828ee), kOneNop, sizeof(kOneNop), eboot_span) ? 1u : 0u;
+            lod_writes += patch_va(UINT64_C(0x009828f6), kOneNop, sizeof(kOneNop), eboot_span) ? 1u : 0u;
+            const float ev[2] = {40.0f * reach, 50.0f * reach};
+            lod_writes += patch_va(UINT64_C(0x01c80a60), ev, sizeof(ev), eboot_span) ? 1u : 0u;
+        }
+    }
+    if (cfg.more_items || char_pct > 100 || env_pct > 100 || far_pct > 100 || obj_pct > 100) {
+        const uint32_t pool0 = UINT32_C(0x400000) * 4u;
+        const uint32_t pool1 = UINT32_C(0x600000) * 4u;
+        uint8_t s0[10] = {0xc7, 0x83, 0x5c, 0x0b, 0x00, 0x00, 0, 0, 0, 0};
+        uint8_t p0[5] = {0xb9, 0, 0, 0, 0};
+        memcpy(s0 + 6, &pool0, sizeof(pool0));
+        memcpy(p0 + 1, &pool0, sizeof(pool0));
+        lod_writes += patch_va(UINT64_C(0x0141d889), s0, sizeof(s0), eboot_span) ? 1u : 0u;
+        lod_writes += patch_va(UINT64_C(0x0141d864), p0, sizeof(p0), eboot_span) ? 1u : 0u;
+        uint8_t s1[10] = {0xc7, 0x83, 0x88, 0x0b, 0x00, 0x00, 0, 0, 0, 0};
+        uint8_t p1[5] = {0xb9, 0, 0, 0, 0};
+        memcpy(s1 + 6, &pool1, sizeof(pool1));
+        memcpy(p1 + 1, &pool1, sizeof(pool1));
+        lod_writes += patch_va(UINT64_C(0x0141d7c1), s1, sizeof(s1), eboot_span) ? 1u : 0u;
+        lod_writes += patch_va(UINT64_C(0x0141d7d4), p1, sizeof(p1), eboot_span) ? 1u : 0u;
+    }
+    if (cfg.more_items || obj_pct > 100) {
+        const uint32_t arena_sz = UINT32_C(0x40000) * 4u;
+        uint8_t ca[5] = {0xb9, 0, 0, 0, 0};
+        memcpy(ca + 1, &arena_sz, sizeof(arena_sz));
+        lod_writes += patch_va(UINT64_C(0x0085656f), ca, sizeof(ca), eboot_span) ? 1u : 0u;
+        lod_writes += patch_va(UINT64_C(0x008565c3), ca, sizeof(ca), eboot_span) ? 1u : 0u;
+
+        const uint32_t pal_sz = UINT32_C(0x100000) * 4u;
+        uint8_t pp[5] = {0xb9, 0, 0, 0, 0};
+        uint8_t ps[10] = {0xc7, 0x83, 0x9c, 0x0b, 0x00, 0x00, 0, 0, 0, 0};
+        memcpy(pp + 1, &pal_sz, sizeof(pal_sz));
+        memcpy(ps + 6, &pal_sz, sizeof(pal_sz));
+        lod_writes += patch_va(UINT64_C(0x0141d80c), pp, sizeof(pp), eboot_span) ? 1u : 0u;
+        lod_writes += patch_va(UINT64_C(0x0141d827), ps, sizeof(ps), eboot_span) ? 1u : 0u;
+    }
+
+    size_t xml_lines = 0;
+    if (gr2_horizon_apply_patch_by_name) {
+        if (cfg.skip_intro) {
+            xml_lines += gr2_horizon_apply_patch_by_name(guest_image_base, eboot_span, "Skip Intro");
+        }
+        static const char *const kCrowdPatches[4] = {
+            NULL,
+            "Performance: half pedestrian density",
+            "Performance: quarter pedestrian density",
+            "Performance: no ambient crowds at all",
+        };
+        if (cfg.crowd_density >= 1 && cfg.crowd_density <= 3) {
+            xml_lines += gr2_horizon_apply_patch_by_name(guest_image_base, eboot_span,
+                                                         kCrowdPatches[cfg.crowd_density]);
+        }
+        static const char *const kShifterPatches[17] = {
+            NULL,
+            "Shifter 1.0 costume -> Queen Alua",
+            "Shifter 1.0 costume -> Raven 2.0",
+            "Shifter 1.0 costume -> Raven 1.0",
+            "Shifter 1.0 costume -> Night Gale",
+            "Shifter 1.0 costume -> The Other",
+            "Shifter 1.0 costume -> Elektricitie",
+            "Shifter 1.0 costume -> Lisa",
+            "Shifter 1.0 costume -> Lisa (later outfit)",
+            "Shifter 1.0 costume -> Cecie",
+            "Shifter 1.0 costume -> Kali",
+            "Shifter 1.0 costume -> Yunica",
+            "Shifter 1.0 costume -> Yunica (unmasked)",
+            "Shifter 1.0 costume -> Permet",
+            "Shifter 1.0 costume -> Permet (Jellyfish Special Forces recolor)",
+            "Shifter 1.0 costume -> Durga",
+            "Shifter 1.0 costume -> Tenebria",
+        };
+        if (cfg.shifter_costume >= 1 && cfg.shifter_costume <= 16) {
+            xml_lines += gr2_horizon_apply_patch_by_name(guest_image_base, eboot_span,
+                                                         kShifterPatches[cfg.shifter_costume]);
+        }
+        if (cfg.inf_gravity) {
+            xml_lines += gr2_horizon_apply_patch_by_name(guest_image_base, eboot_span,
+                                                         "Infinite Gravity Energy");
+        }
+        if (cfg.inf_special) {
+            xml_lines += gr2_horizon_apply_patch_by_name(guest_image_base, eboot_span,
+                                                         "Infinite Special Attck");
+        }
+        if (cfg.invincible) {
+            xml_lines += gr2_horizon_apply_patch_by_name(guest_image_base, eboot_span,
+                                                         "Invincible Player");
+        }
+        if (cfg.inf_gems) {
+            xml_lines += gr2_horizon_apply_patch_by_name(guest_image_base, eboot_span,
+                                                         "Infinite Precious Gems");
+        }
+        if (cfg.stasis_15) {
+            xml_lines += gr2_horizon_apply_patch_by_name(guest_image_base, eboot_span,
+                                                         "Raise Stasis Field Limit to 15");
+        }
+        if (cfg.unlock_costumes) {
+            xml_lines += gr2_horizon_apply_patch_by_name(guest_image_base, eboot_span,
+                                                         "Unlock All Costumes");
+        }
+        if (cfg.unlock_gestures) {
+            xml_lines += gr2_horizon_apply_patch_by_name(guest_image_base, eboot_span,
+                                                         "Unlock All Gestures");
+        }
+        if (cfg.unlock_photo) {
+            xml_lines += gr2_horizon_apply_patch_by_name(guest_image_base, eboot_span,
+                                                         "Unlock All Photo Items");
+        }
+        if (cfg.unlock_dusty) {
+            xml_lines += gr2_horizon_apply_patch_by_name(guest_image_base, eboot_span,
+                                                         "Unlock all Dusty Token rewards");
+        }
+        if (cfg.unlock_dlc) {
+            xml_lines += gr2_horizon_apply_patch_by_name(guest_image_base, eboot_span,
+                                                         "Unlock All DLC");
+        }
+    }
+    log_line("[WorldExtras] lod_writes=%zu xml_lines=%zu char=%d env=%d far=%d obj=%d more=%d "
+             "hud=(%d,%d,%d) smoke=%d skip_intro=%d crowd=%d shifter=%d\n",
+             lod_writes, xml_lines, char_pct, env_pct, far_pct, obj_pct, cfg.more_items,
+             cfg.hud_gravity, cfg.hud_health, cfg.hud_crosshair, cfg.smoke_and_dust,
+             cfg.skip_intro, cfg.crowd_density, cfg.shifter_costume);
+}
+
+static inline void hook_return_void(GuestHookCpu *cpu) {
+    const uint64_t sp = cpu->r[4];
+    uint64_t ret = 0;
+    if (valid_guest((uintptr_t)sp, sizeof(ret))) {
+        memcpy(&ret, (const void *)(uintptr_t)sp, sizeof(ret));
+    }
+    cpu->rip = ret;
+    cpu->r[4] = sp + 8;
+}
+
+static void hud_gravity_hook(GuestHookCpu *cpu, void *data, void (*function)(GuestHookCpu *)) {
+    (void)data;
+    if (!gr2_live_hud_gravity_enabled()) {
+        hook_return_void(cpu);
+        return;
+    }
+    function(cpu);
+}
+
+static void hud_health_hook(GuestHookCpu *cpu, void *data, void (*function)(GuestHookCpu *)) {
+    (void)data;
+    if (!gr2_live_hud_health_enabled()) {
+        hook_return_void(cpu);
+        return;
+    }
+    function(cpu);
+}
+
+static void hud_crosshair_hook(GuestHookCpu *cpu, void *data, void (*function)(GuestHookCpu *)) {
+    (void)data;
+    if (!gr2_live_hud_crosshair_enabled()) {
+        hook_return_void(cpu);
+        return;
+    }
+    function(cpu);
+}
+
+static void smoke_spawn_hook(GuestHookCpu *cpu, void *data, void (*function)(GuestHookCpu *)) {
+    (void)data;
+    if (!gr2_live_smoke_dust_enabled() && gr2_smoke_should_suppress) {
+        const uint64_t sp = cpu->r[4];
+        uint64_t caller = 0;
+        if (valid_guest((uintptr_t)sp, sizeof(caller))) {
+            memcpy(&caller, (const void *)(uintptr_t)sp, sizeof(caller));
+        }
+        const uint64_t registry_load = (uint64_t)guest_image_base + va_to_rva(UINT64_C(0xd68136));
+        if (caller != registry_load && gr2_smoke_should_suppress((uint32_t)cpu->r[2])) {
+            cpu->r[2] = UINT32_C(0x811c9dc5);
+        }
+    }
+    function(cpu);
+}
+
+static void photo_camera_hook(GuestHookCpu *cpu, void *data, void (*function)(GuestHookCpu *)) {
+    (void)data;
+    if (gr2_photo_ui_on_camera_frame) {
+        gr2_photo_ui_on_camera_frame(cpu->r[7]);
+    }
+    function(cpu);
+}
+
 bool gr2_confirm_is_cross(void) {
     return atomic_load_explicit(&g_confirm_cross, memory_order_acquire);
 }
@@ -3491,6 +3769,7 @@ static int start(const char *path) {
 #ifdef __SWITCH__
     init_video_heap_patch();
 #endif
+    init_world_and_extras_patches((size_t)layout.images[0].span);
     log_line("Mapped %u images (%llu bytes), applied %u relocations; %zu trap bindings, %u unresolved objects\n",
             GR2_IMAGE_COUNT, (unsigned long long)layout.mapped_size, layout.relocations,
             pending_count, layout.unresolved);
@@ -3539,6 +3818,23 @@ static int start(const char *path) {
                                                "eboot game main 0x445c50", 0);
     log_line("Registered %zu AOT functions, startup observation %d/%d/%d\n",
             guest_cpu_recomp_functions(), init_hook, atexit_hook, main_hook);
+    if (gr2_photo_ui_set_base) {
+        gr2_photo_ui_set_base(guest_image_base);
+    }
+    const int hud_grav_hook = guest_cpu_recomp_hook_entry(
+        guest_image_base + va_to_rva(UINT64_C(0x16f92f0)), hud_gravity_hook, NULL, 0);
+    const int hud_spec_hook = guest_cpu_recomp_hook_entry(
+        guest_image_base + va_to_rva(UINT64_C(0x16fe470)), hud_gravity_hook, NULL, 0);
+    const int hud_hlth_hook = guest_cpu_recomp_hook_entry(
+        guest_image_base + va_to_rva(UINT64_C(0x16fb4f0)), hud_health_hook, NULL, 0);
+    const int hud_xhair_hook = guest_cpu_recomp_hook_entry(
+        guest_image_base + va_to_rva(UINT64_C(0x1741a80)), hud_crosshair_hook, NULL, 0);
+    const int smoke_hook = guest_cpu_recomp_hook_entry(
+        guest_image_base + va_to_rva(UINT64_C(0x14a6990)), smoke_spawn_hook, NULL, 0);
+    const int photo_hook = guest_cpu_recomp_hook_entry(
+        guest_image_base + va_to_rva(UINT64_C(0x11aa4a0)), photo_camera_hook, NULL, 0);
+    log_line("[WorldHooks] grav=%d spec=%d health=%d xhair=%d smoke=%d photo=%d\n",
+             hud_grav_hook, hud_spec_hook, hud_hlth_hook, hud_xhair_hook, smoke_hook, photo_hook);
 #ifdef GR2_TRACE_SERVICES
     const int descriptor_hook = guest_cpu_recomp_hook_entry(guest_image_base + 0xe250,
         trace_startup_call, &startup_descriptor, 0);

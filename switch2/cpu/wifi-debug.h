@@ -111,17 +111,57 @@ void gr2_wifi_profile_set_display_ex(int profile, int out_res, int render_scale,
                                      int fps_cap);
 
 typedef struct Gr2ProfileGraphics {
-    int shadows;          // 0..4
-    int fog;              // 0..3
-    int ao;               // 0..2
-    int fog_shadows;      // 0..1
-    int glass_refraction; // 0..1
-    int motion_blur;      // 0..2
-    int bloom;            // 0..1
-    int outlines;         // 0..1
-    int decals;           // 0..1
-    int aniso;            // 0..4
+    int shadows;            // 0..6 (Off, Lowest, Low, Medium, Original, High, Max)
+    int fog;                // 0..3 (Off, Low, Medium, Original)
+    int ao;                 // 0..2 (Off, Medium, Original)
+    int fog_shadows;        // 0..1
+    int glass_refraction;   // 0..1
+    int motion_blur;        // 0..2 (Off, Low, Original)
+    int bloom;              // 0..1
+    int outlines;           // 0..2 (Off, Original, Comic)
+    int decals;             // 0..1
+    int aniso;              // 0..4
+    int distortion;         // 0..1
+    int half_res_particles; // 0..1 (restart required)
+    int tex_budget_idx;     // 0..6 (768..3072 MB)
 } Gr2ProfileGraphics;
+
+typedef struct Gr2WorldExtrasConfig {
+    // World & Photo
+    int char_lod;        // 0..6 (400,200,150,100,75,50,25; default 3 = 100%)
+    int env_lod;         // 0..6 (400,200,150,100,75,50,25; default 3 = 100%)
+    int far_env_lod;     // 0..2 (100,150,200; default 0 = 100%)
+    int obj_distance;    // 0..5 (200,150,100,75,50,25; default 2 = 100%)
+    int more_items;      // 0..1 (default 0)
+    int smoke_and_dust;  // 0..1 (live; default 1)
+    int hud_gravity;     // 0..1 (live; default 1)
+    int hud_health;      // 0..1 (live; default 1)
+    int hud_crosshair;   // 0..1 (live; default 1)
+    int exp_speedups;    // 0..1 (restart; default 1)
+    // Extras (all restart-required patches)
+    int skip_intro;      // 0..1 (default 0)
+    int crowd_density;   // 0..3 (0=Default, 1=Half, 2=Quarter, 3=None)
+    int shifter_costume; // 0..16 (0=Default, 1..16=Shifter 1.0 swap)
+    int inf_gravity;     // 0..1
+    int inf_special;     // 0..1
+    int invincible;      // 0..1
+    int inf_gems;        // 0..1
+    int stasis_15;       // 0..1
+    int unlock_costumes; // 0..1
+    int unlock_gestures; // 0..1
+    int unlock_photo;    // 0..1
+    int unlock_dusty;    // 0..1
+    int unlock_dlc;      // 0..1
+} Gr2WorldExtrasConfig;
+
+void gr2_world_extras_load(void);
+void gr2_world_extras_get(Gr2WorldExtrasConfig *out);
+void gr2_world_extras_set(const Gr2WorldExtrasConfig *in);
+bool gr2_live_smoke_dust_enabled(void);
+bool gr2_live_hud_gravity_enabled(void);
+bool gr2_live_hud_health_enabled(void);
+bool gr2_live_hud_crosshair_enabled(void);
+bool gr2_live_exp_speedups_enabled(void);
 
 bool gr2_wifi_profile_get_graphics(int profile, Gr2ProfileGraphics *out);
 void gr2_wifi_profile_set_graphics(int profile, const Gr2ProfileGraphics *in);

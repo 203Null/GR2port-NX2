@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cstdint>
 #include <cstring>
 #include <mutex>
 #include <vector>
@@ -256,6 +257,18 @@ u32 Filter() {
     return std::min(MenuKit::Read<u32>(camera + CameraFilter), Filters);
 }
 
+void SetCamera(VAddr camera) {
+    g_camera.store(camera, std::memory_order_relaxed);
+}
+
+void SetHidden(bool hidden) {
+    if (!hidden) {
+        g_hidden.store(false, std::memory_order_relaxed);
+    } else if (CameraOut() && !PauseMenuOpen()) {
+        g_hidden.store(true, std::memory_order_relaxed);
+    }
+}
+
 void ToggleHidden() {
     if (CameraOut() && !PauseMenuOpen()) {
         g_hidden.store(!g_hidden.load(std::memory_order_relaxed), std::memory_order_relaxed);
@@ -329,3 +342,37 @@ void ForgetItems(u32 context) {
 }
 
 } // namespace Gr2Port::PhotoUi
+
+#ifdef GR2_HORIZON_NATIVE
+extern "C" {
+
+void gr2_photo_ui_set_base(uintptr_t module_base) {
+    Gr2Port::PhotoUi::Install(static_cast<VAddr>(module_base));
+}
+
+void gr2_photo_ui_on_camera_frame(uint64_t camera_ptr) {
+    Gr2Port::PhotoUi::SetCamera(static_cast<VAddr>(camera_ptr));
+}
+
+void gr2_photo_ui_on_pad_read(void) {
+    Gr2Port::PhotoUi::OnPadRead();
+}
+
+void gr2_photo_ui_toggle_hidden(void) {
+    Gr2Port::PhotoUi::ToggleHidden();
+}
+
+void gr2_photo_ui_set_hidden(bool hidden) {
+    Gr2Port::PhotoUi::SetHidden(hidden);
+}
+
+bool gr2_photo_ui_is_hidden(void) {
+    return Gr2Port::PhotoUi::Hidden();
+}
+
+bool gr2_photo_ui_is_camera_out(void) {
+    return Gr2Port::PhotoUi::CameraOut();
+}
+
+} // extern "C"
+#endif

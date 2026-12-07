@@ -14,6 +14,9 @@ extern bool gr2_settings_menu_is_open(void) __attribute__((weak));
 extern void gr2_settings_menu_feed_pad(uint64_t raw_held, int32_t lx, int32_t ly, bool ab_swapped) __attribute__((weak));
 extern bool gr2_savedialog_is_open(void) __attribute__((weak));
 extern void gr2_savedialog_feed_pad(uint64_t raw_held, int32_t lx, int32_t ly, bool ab_swapped) __attribute__((weak));
+extern void gr2_photo_ui_on_pad_read(void) __attribute__((weak));
+extern void gr2_photo_ui_toggle_hidden(void) __attribute__((weak));
+extern bool gr2_photo_ui_is_camera_out(void) __attribute__((weak));
 
 #define GR2_AB_SWAP_PATH "sdmc:/switch/gr2port/ab-swap.txt"
 static atomic_bool g_ab_swapped = false;
@@ -394,6 +397,7 @@ static void sample_switch(struct PadData *sample) {
     }
     static bool hud_chord_held = false;
     static bool settings_chord_held = false;
+    static bool photo_hide_chord_held = false;
     static int dialog_grace = 0;
     const bool hud_chord =
         (held & (HidNpadButton_Minus | HidNpadButton_Plus)) ==
@@ -402,6 +406,10 @@ static void sample_switch(struct PadData *sample) {
         !hud_chord &&
         (held & (HidNpadButton_Minus | HidNpadButton_A)) ==
             (HidNpadButton_Minus | HidNpadButton_A);
+    const bool photo_hide_chord =
+        !hud_chord && !settings_chord &&
+        (held & (HidNpadButton_StickL | HidNpadButton_ZR)) ==
+            (HidNpadButton_StickL | HidNpadButton_ZR);
     if (hud_chord || settings_chord) {
         pad.minus_chord_used = true;
     }
@@ -426,6 +434,18 @@ static void sample_switch(struct PadData *sample) {
         gr_report_pad("toggled unified settings menu", 0);
     }
     settings_chord_held = settings_chord;
+    if (gr2_photo_ui_on_pad_read) {
+        gr2_photo_ui_on_pad_read();
+    }
+    const bool menu_busy = (gr2_settings_menu_is_open && gr2_settings_menu_is_open()) ||
+                           (gr2_savedialog_is_open && gr2_savedialog_is_open());
+    if (photo_hide_chord && !photo_hide_chord_held && !menu_busy) {
+        if (gr2_photo_ui_is_camera_out && gr2_photo_ui_is_camera_out() &&
+            gr2_photo_ui_toggle_hidden) {
+            gr2_photo_ui_toggle_hidden();
+        }
+    }
+    photo_hide_chord_held = photo_hide_chord;
     const bool ab_swapped = atomic_load_explicit(&g_ab_swapped, memory_order_relaxed);
     if (gr2_savedialog_is_open && gr2_savedialog_is_open()) {
         const HidAnalogStickState left = padGetStickPos(&pad.native, 0);

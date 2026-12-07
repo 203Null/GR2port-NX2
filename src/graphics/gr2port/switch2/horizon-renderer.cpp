@@ -59,9 +59,43 @@ typedef struct Gr2ProfileGraphics {
     int outlines;
     int decals;
     int aniso;
+    int distortion;
+    int half_res_particles;
+    int tex_budget_idx;
 } Gr2ProfileGraphics;
+typedef struct Gr2WorldExtrasConfig {
+    int char_lod;
+    int env_lod;
+    int far_env_lod;
+    int obj_distance;
+    int more_items;
+    int smoke_and_dust;
+    int hud_gravity;
+    int hud_health;
+    int hud_crosshair;
+    int exp_speedups;
+    int skip_intro;
+    int crowd_density;
+    int shifter_costume;
+    int inf_gravity;
+    int inf_special;
+    int invincible;
+    int inf_gems;
+    int stasis_15;
+    int unlock_costumes;
+    int unlock_gestures;
+    int unlock_photo;
+    int unlock_dusty;
+    int unlock_dlc;
+} Gr2WorldExtrasConfig;
 bool gr2_wifi_profile_get_graphics(int profile, Gr2ProfileGraphics* out) __attribute__((weak));
 void gr2_wifi_profile_set_graphics(int profile, const Gr2ProfileGraphics* in) __attribute__((weak));
+void gr2_world_extras_load(void) __attribute__((weak));
+void gr2_world_extras_get(Gr2WorldExtrasConfig* out) __attribute__((weak));
+void gr2_world_extras_set(const Gr2WorldExtrasConfig* in) __attribute__((weak));
+bool gr2_photo_ui_is_hidden(void) __attribute__((weak));
+bool gr2_photo_ui_is_camera_out(void) __attribute__((weak));
+void gr2_photo_ui_set_hidden(bool hidden) __attribute__((weak));
 int gr2_wifi_gpu_clock_count(void) __attribute__((weak));
 int gr2_wifi_gpu_clock_get_index(void) __attribute__((weak));
 uint32_t gr2_wifi_gpu_clock_mhz_at(int idx) __attribute__((weak));
@@ -387,11 +421,21 @@ constexpr u32 kSharpenChoices[] = {0u, 10u, 20u, 30u, 40u, 50u, 60u, 70u, 80u, 9
 constexpr unsigned kFpsCapChoices[] = {30u, 40u, 60u, 90u, 120u, 0u};
 constexpr const char* kProfileNames[] = {"Handheld Battery", "Handheld AC", "Docked"};
 constexpr GQual kShadowChoices[] = {GQual::Off, GQual::Lowest, GQual::Low, GQual::Medium,
-                                    GQual::Original};
+                                    GQual::Original, GQual::High, GQual::Max};
 constexpr GQual kAoChoices[] = {GQual::Off, GQual::Medium, GQual::Original};
 constexpr GQual kFogChoices[] = {GQual::Off, GQual::Low, GQual::Medium, GQual::Original};
 constexpr GQual kMotionBlurChoices[] = {GQual::Off, GQual::Low, GQual::Original};
 constexpr u32 kAnisoChoices[] = {0u, 2u, 4u, 8u, 16u};
+constexpr u32 kTexBudgetChoices[] = {768u, 1024u, 1536u, 2048u, 2304u, 2560u, 3072u};
+constexpr int kDetailPctChoices[] = {400, 200, 150, 100, 75, 50, 25};
+constexpr int kFarPctChoices[] = {100, 150, 200};
+constexpr int kObjDistPctChoices[] = {200, 150, 100, 75, 50, 25};
+constexpr const char* kCrowdDensityNames[] = {"Default", "50% (Half)", "25% (Quarter)", "None"};
+constexpr const char* kShifterCostumeNames[] = {
+    "Default (Kat)", "Queen Alua", "Raven 2.0", "Raven 1.0", "Night Gale", "The Other",
+    "Elektricitie", "Lisa", "Lisa (Later)", "Cecie", "Kali", "Yunica",
+    "Yunica (Unmasked)", "Permet", "Permet (Re-color)", "Durga", "Tenebria",
+};
 
 std::atomic<bool> g_restart_pending{false};
 std::atomic<int> g_last_applied_power_state{-1};
@@ -403,6 +447,7 @@ struct MenuDraft {
     bool confirm_cross = true;
     int hud_pos = 0;
     bool logging_enabled = true;
+    bool photo_hide_ui = false;
     int edit_profile = 0;
     int profile_out_res[3]{1, 1, 1};
     int profile_render_scale[3]{1, 1, 1};
@@ -423,6 +468,10 @@ struct MenuDraft {
     bool profile_decals[3]{true, true, true};
     bool profile_glass_refraction[3]{true, true, true};
     int profile_aniso_idx[3]{1, 1, 1};
+    bool profile_distortion[3]{true, true, true};
+    bool profile_half_res_particles[3]{true, true, true};
+    int profile_tex_budget_idx[3]{4, 4, 4};
+    Gr2WorldExtrasConfig we{};
 };
 
 std::atomic<bool> g_settings_menu_open{false};
@@ -430,7 +479,7 @@ std::mutex g_settings_menu_mutex;
 MenuDraft g_menu_orig{};
 MenuDraft g_menu_cur{};
 int32_t g_menu_tab = 0;
-int32_t g_menu_tab_selected[3]{0, 0, 0};
+int32_t g_menu_tab_selected[5]{0, 0, 0, 0, 0};
 int32_t g_menu_selected = 0;
 int32_t g_menu_action_col = 0;
 bool g_menu_need_sync = false;
@@ -581,22 +630,22 @@ int DetectGraphicsPreset(const MenuDraft& d, int ep) {
     if (d.profile_shadow_idx[ep] == 2 && d.profile_fog_idx[ep] == 1 && d.profile_ao_idx[ep] == 0 &&
         !d.profile_fog_shadows[ep] && !d.profile_glass_refraction[ep] &&
         d.profile_motion_blur_idx[ep] == 0 && d.profile_bloom[ep] &&
-        d.profile_outlines[ep] == 1 &&
-        !d.profile_decals[ep] && d.profile_aniso_idx[ep] == 1) {
+        d.profile_outlines[ep] == 1 && !d.profile_decals[ep] && !d.profile_distortion[ep] &&
+        d.profile_aniso_idx[ep] == 1) {
         return 0;
     }
     if (d.profile_shadow_idx[ep] == 3 && d.profile_fog_idx[ep] == 3 && d.profile_ao_idx[ep] == 2 &&
         d.profile_fog_shadows[ep] && d.profile_glass_refraction[ep] &&
         d.profile_motion_blur_idx[ep] == 2 && d.profile_bloom[ep] &&
-        d.profile_outlines[ep] == 1 &&
-        d.profile_decals[ep] && d.profile_aniso_idx[ep] == 2) {
+        d.profile_outlines[ep] == 1 && d.profile_decals[ep] && d.profile_distortion[ep] &&
+        d.profile_aniso_idx[ep] == 2) {
         return 1;
     }
     if (d.profile_shadow_idx[ep] == 4 && d.profile_fog_idx[ep] == 3 && d.profile_ao_idx[ep] == 2 &&
         d.profile_fog_shadows[ep] && d.profile_glass_refraction[ep] &&
         d.profile_motion_blur_idx[ep] == 2 && d.profile_bloom[ep] &&
-        d.profile_outlines[ep] == 1 &&
-        d.profile_decals[ep] && d.profile_aniso_idx[ep] == 1) {
+        d.profile_outlines[ep] == 1 && d.profile_decals[ep] && d.profile_distortion[ep] &&
+        d.profile_aniso_idx[ep] == 1) {
         return 2;
     }
     return 3;
@@ -614,6 +663,7 @@ void ApplyGraphicsPreset(MenuDraft& d, int ep, int preset_idx) {
         d.profile_bloom[ep] = true;
         d.profile_outlines[ep] = 1;
         d.profile_decals[ep] = false;
+        d.profile_distortion[ep] = false;
         d.profile_aniso_idx[ep] = 1; // 2x
         break;
     case 1: // Balanced (Optimal Switch 2)
@@ -626,6 +676,7 @@ void ApplyGraphicsPreset(MenuDraft& d, int ep, int preset_idx) {
         d.profile_bloom[ep] = true;
         d.profile_outlines[ep] = 1;
         d.profile_decals[ep] = true;
+        d.profile_distortion[ep] = true;
         d.profile_aniso_idx[ep] = 2; // 4x
         break;
     case 2: // PS4 Original
@@ -638,6 +689,7 @@ void ApplyGraphicsPreset(MenuDraft& d, int ep, int preset_idx) {
         d.profile_bloom[ep] = true;
         d.profile_outlines[ep] = 1;
         d.profile_decals[ep] = true;
+        d.profile_distortion[ep] = true;
         d.profile_aniso_idx[ep] = 1; // 2x
         break;
     default:
@@ -658,6 +710,11 @@ bool ApplyGraphicsStructToSettings(const Gr2ProfileGraphics& raw) {
         static_cast<Gr2Port::Settings::Outlines>(std::clamp(raw.outlines, 0, 2));
     const bool decals = (raw.decals != 0);
     const int aniso_i = std::clamp(raw.aniso, 0, static_cast<int>(std::size(kAnisoChoices)) - 1);
+    const bool dist = (raw.distortion != 0);
+    const bool half_p = (raw.half_res_particles != 0);
+    const int txb_i =
+        std::clamp(raw.tex_budget_idx, 0, static_cast<int>(std::size(kTexBudgetChoices)) - 1);
+    const u32 txb_mb = kTexBudgetChoices[txb_i];
 
     const auto& cur = Gr2Port::Settings::Get().graphics;
     const bool changed = (cur.shadows != kShadowChoices[sh_i]) ||
@@ -669,7 +726,10 @@ bool ApplyGraphicsStructToSettings(const Gr2ProfileGraphics& raw) {
                          (cur.bloom != bloom) ||
                          (cur.outlines != outlines) ||
                          (cur.decals != decals) ||
-                         (cur.anisotropic_filtering != kAnisoChoices[aniso_i]);
+                         (cur.anisotropic_filtering != kAnisoChoices[aniso_i]) ||
+                         (cur.distortion != dist) ||
+                         (cur.half_resolution_particles != half_p) ||
+                         (cur.texture_streaming_mb != txb_mb);
     if (changed) {
         Gr2Port::Settings::Update([&](Gr2Port::Settings::Values& v) {
             v.graphics.shadows = kShadowChoices[sh_i];
@@ -682,12 +742,29 @@ bool ApplyGraphicsStructToSettings(const Gr2ProfileGraphics& raw) {
             v.graphics.outlines = outlines;
             v.graphics.decals = decals;
             v.graphics.anisotropic_filtering = kAnisoChoices[aniso_i];
+            v.graphics.distortion = dist;
+            v.graphics.half_resolution_particles = half_p;
+            v.graphics.texture_streaming_mb = txb_mb;
         });
     }
     return changed;
 }
 
 void ApplySavedGraphicsProfileOnBoot() {
+    if (gr2_world_extras_load != nullptr) {
+        gr2_world_extras_load();
+    }
+    if (gr2_world_extras_get != nullptr) {
+        Gr2WorldExtrasConfig w{};
+        gr2_world_extras_get(&w);
+        Gr2Port::Settings::Update([&](Gr2Port::Settings::Values& v) {
+            v.graphics.smoke_and_dust = (w.smoke_and_dust != 0);
+            v.graphics.hud_gravity_meter = (w.hud_gravity != 0);
+            v.graphics.hud_health_bar = (w.hud_health != 0);
+            v.graphics.hud_crosshair = (w.hud_crosshair != 0);
+            v.display.experimental_speedups = (w.exp_speedups != 0);
+        });
+    }
     if (gr2_wifi_get_power_state == nullptr || gr2_wifi_profile_get_graphics == nullptr) {
         return;
     }
@@ -707,6 +784,19 @@ MenuDraft CaptureLiveMenuDraft() {
     d.confirm_cross = gr2_confirm_is_cross ? gr2_confirm_is_cross() : true;
     d.hud_pos = gr2_horizon_hud_position();
     d.logging_enabled = gr2_logging_enabled();
+    d.photo_hide_ui = gr2_photo_ui_is_hidden ? gr2_photo_ui_is_hidden() : false;
+    if (gr2_world_extras_get != nullptr) {
+        gr2_world_extras_get(&d.we);
+    } else {
+        d.we.char_lod = 3;
+        d.we.env_lod = 3;
+        d.we.obj_distance = 2;
+        d.we.smoke_and_dust = 1;
+        d.we.hud_gravity = 1;
+        d.we.hud_health = 1;
+        d.we.hud_crosshair = 1;
+        d.we.exp_speedups = 1;
+    }
 
     uint32_t out_w = 1920u, out_h = 1080u;
     gr2_horizon_get_output_size(&out_w, &out_h);
@@ -722,6 +812,7 @@ MenuDraft CaptureLiveMenuDraft() {
     const int live_fg = FindIndex(kFogChoices, g.fog, 3);
     const int live_mb = FindIndex(kMotionBlurChoices, g.motion_blur, 2);
     const int live_an = FindIndex(kAnisoChoices, g.anisotropic_filtering, 1);
+    const int live_txb = FindIndex(kTexBudgetChoices, g.texture_streaming_mb, 4);
 
     d.edit_profile = gr2_wifi_get_power_state ? std::clamp(gr2_wifi_get_power_state(), 0, 2) : 0;
     for (int p = 0; p < 3; ++p) {
@@ -768,6 +859,10 @@ MenuDraft CaptureLiveMenuDraft() {
             d.profile_decals[p] = (pg.decals != 0);
             d.profile_aniso_idx[p] =
                 std::clamp(pg.aniso, 0, static_cast<int>(std::size(kAnisoChoices)) - 1);
+            d.profile_distortion[p] = (pg.distortion != 0);
+            d.profile_half_res_particles[p] = (pg.half_res_particles != 0);
+            d.profile_tex_budget_idx[p] =
+                std::clamp(pg.tex_budget_idx, 0, static_cast<int>(std::size(kTexBudgetChoices)) - 1);
         } else {
             d.profile_shadow_idx[p] = live_sh;
             d.profile_ao_idx[p] = live_ao;
@@ -779,6 +874,9 @@ MenuDraft CaptureLiveMenuDraft() {
             d.profile_decals[p] = g.decals;
             d.profile_glass_refraction[p] = g.glass_refraction;
             d.profile_aniso_idx[p] = live_an;
+            d.profile_distortion[p] = g.distortion;
+            d.profile_half_res_particles[p] = g.half_resolution_particles;
+            d.profile_tex_budget_idx[p] = live_txb;
         }
     }
     return d;
@@ -791,9 +889,11 @@ int WrapStep(int cur, int count, int delta) {
 
 int32_t TabRowCount(int32_t tab) {
     switch (tab) {
-    case 0: return 11; // Performance: Profile, OutRes, RenScale, Upscaler, AA, Sharpen, FPS, CPU, GPU, EMC, Apply/Cancel
-    case 1: return 13; // Graphics: Profile + Preset + 10 settings + Apply/Cancel
-    case 2: return 7;  // System: Lang, Region, AB, Confirm, HUDPos, Logging, Apply/Cancel
+    case 0: return 11; // Performance
+    case 1: return 16; // Graphics
+    case 2: return 12; // World & Photo
+    case 3: return 14; // Extras
+    case 4: return 7;  // System
     default: return 11;
     }
 }
@@ -802,6 +902,9 @@ bool IsMenuRowDisabled(int32_t tab, int32_t row) {
     if (tab == 0 && row == 4) {
         const int ep = std::clamp(g_menu_cur.edit_profile, 0, 2);
         return g_menu_cur.profile_upscaler[ep] >= 3; // Temporal upscalers handle AA themselves.
+    }
+    if (tab == 2 && row == 0) {
+        return !(gr2_photo_ui_is_camera_out && gr2_photo_ui_is_camera_out());
     }
     return false;
 }
@@ -825,7 +928,10 @@ bool IsProfileDirty(int p) {
            (g_menu_cur.profile_outlines[p] != g_menu_orig.profile_outlines[p]) ||
            (g_menu_cur.profile_decals[p] != g_menu_orig.profile_decals[p]) ||
            (g_menu_cur.profile_glass_refraction[p] != g_menu_orig.profile_glass_refraction[p]) ||
-           (g_menu_cur.profile_aniso_idx[p] != g_menu_orig.profile_aniso_idx[p]);
+           (g_menu_cur.profile_aniso_idx[p] != g_menu_orig.profile_aniso_idx[p]) ||
+           (g_menu_cur.profile_distortion[p] != g_menu_orig.profile_distortion[p]) ||
+           (g_menu_cur.profile_half_res_particles[p] != g_menu_orig.profile_half_res_particles[p]) ||
+           (g_menu_cur.profile_tex_budget_idx[p] != g_menu_orig.profile_tex_budget_idx[p]);
 }
 
 void StepMenuRow(int32_t tab, int32_t row, int delta) {
@@ -937,14 +1043,114 @@ void StepMenuRow(int32_t tab, int32_t row, int delta) {
             g_menu_cur.profile_decals[ep] = !g_menu_cur.profile_decals[ep];
             break;
         case 11:
+            g_menu_cur.profile_distortion[ep] = !g_menu_cur.profile_distortion[ep];
+            break;
+        case 12:
+            g_menu_cur.profile_half_res_particles[ep] = !g_menu_cur.profile_half_res_particles[ep];
+            break;
+        case 13:
             g_menu_cur.profile_aniso_idx[ep] = WrapStep(
                 g_menu_cur.profile_aniso_idx[ep], static_cast<int>(std::size(kAnisoChoices)),
                 delta);
+            break;
+        case 14:
+            g_menu_cur.profile_tex_budget_idx[ep] = WrapStep(
+                g_menu_cur.profile_tex_budget_idx[ep],
+                static_cast<int>(std::size(kTexBudgetChoices)), delta);
             break;
         default:
             break;
         }
     } else if (tab == 2) {
+        switch (row) {
+        case 0:
+            g_menu_cur.photo_hide_ui = !g_menu_cur.photo_hide_ui;
+            break;
+        case 1:
+            g_menu_cur.we.hud_gravity = g_menu_cur.we.hud_gravity ? 0 : 1;
+            break;
+        case 2:
+            g_menu_cur.we.hud_health = g_menu_cur.we.hud_health ? 0 : 1;
+            break;
+        case 3:
+            g_menu_cur.we.hud_crosshair = g_menu_cur.we.hud_crosshair ? 0 : 1;
+            break;
+        case 4:
+            g_menu_cur.we.smoke_and_dust = g_menu_cur.we.smoke_and_dust ? 0 : 1;
+            break;
+        case 5:
+            g_menu_cur.we.char_lod = WrapStep(
+                g_menu_cur.we.char_lod, static_cast<int>(std::size(kDetailPctChoices)), delta);
+            break;
+        case 6:
+            g_menu_cur.we.env_lod = WrapStep(
+                g_menu_cur.we.env_lod, static_cast<int>(std::size(kDetailPctChoices)), delta);
+            break;
+        case 7:
+            g_menu_cur.we.far_env_lod = WrapStep(
+                g_menu_cur.we.far_env_lod, static_cast<int>(std::size(kFarPctChoices)), delta);
+            break;
+        case 8:
+            g_menu_cur.we.obj_distance = WrapStep(
+                g_menu_cur.we.obj_distance, static_cast<int>(std::size(kObjDistPctChoices)),
+                delta);
+            break;
+        case 9:
+            g_menu_cur.we.more_items = g_menu_cur.we.more_items ? 0 : 1;
+            break;
+        case 10:
+            g_menu_cur.we.exp_speedups = g_menu_cur.we.exp_speedups ? 0 : 1;
+            break;
+        default:
+            break;
+        }
+    } else if (tab == 3) {
+        switch (row) {
+        case 0:
+            g_menu_cur.we.skip_intro = g_menu_cur.we.skip_intro ? 0 : 1;
+            break;
+        case 1:
+            g_menu_cur.we.crowd_density = WrapStep(g_menu_cur.we.crowd_density, 4, delta);
+            break;
+        case 2:
+            g_menu_cur.we.shifter_costume = WrapStep(
+                g_menu_cur.we.shifter_costume,
+                static_cast<int>(std::size(kShifterCostumeNames)), delta);
+            break;
+        case 3:
+            g_menu_cur.we.inf_gravity = g_menu_cur.we.inf_gravity ? 0 : 1;
+            break;
+        case 4:
+            g_menu_cur.we.inf_special = g_menu_cur.we.inf_special ? 0 : 1;
+            break;
+        case 5:
+            g_menu_cur.we.invincible = g_menu_cur.we.invincible ? 0 : 1;
+            break;
+        case 6:
+            g_menu_cur.we.inf_gems = g_menu_cur.we.inf_gems ? 0 : 1;
+            break;
+        case 7:
+            g_menu_cur.we.stasis_15 = g_menu_cur.we.stasis_15 ? 0 : 1;
+            break;
+        case 8:
+            g_menu_cur.we.unlock_costumes = g_menu_cur.we.unlock_costumes ? 0 : 1;
+            break;
+        case 9:
+            g_menu_cur.we.unlock_gestures = g_menu_cur.we.unlock_gestures ? 0 : 1;
+            break;
+        case 10:
+            g_menu_cur.we.unlock_photo = g_menu_cur.we.unlock_photo ? 0 : 1;
+            break;
+        case 11:
+            g_menu_cur.we.unlock_dusty = g_menu_cur.we.unlock_dusty ? 0 : 1;
+            break;
+        case 12:
+            g_menu_cur.we.unlock_dlc = g_menu_cur.we.unlock_dlc ? 0 : 1;
+            break;
+        default:
+            break;
+        }
+    } else if (tab == 4) {
         switch (row) {
         case 0:
             g_menu_cur.lang_idx =
@@ -989,8 +1195,53 @@ void ApplyMenuDraft() {
         gr2_region_set_override(kRegionChoices[idx].token);
         need_restart = true;
     }
+    const bool we_restart_changed =
+        (g_menu_cur.we.char_lod != g_menu_orig.we.char_lod) ||
+        (g_menu_cur.we.env_lod != g_menu_orig.we.env_lod) ||
+        (g_menu_cur.we.far_env_lod != g_menu_orig.we.far_env_lod) ||
+        (g_menu_cur.we.obj_distance != g_menu_orig.we.obj_distance) ||
+        (g_menu_cur.we.more_items != g_menu_orig.we.more_items) ||
+        (g_menu_cur.we.exp_speedups != g_menu_orig.we.exp_speedups) ||
+        (g_menu_cur.we.skip_intro != g_menu_orig.we.skip_intro) ||
+        (g_menu_cur.we.crowd_density != g_menu_orig.we.crowd_density) ||
+        (g_menu_cur.we.shifter_costume != g_menu_orig.we.shifter_costume) ||
+        (g_menu_cur.we.inf_gravity != g_menu_orig.we.inf_gravity) ||
+        (g_menu_cur.we.inf_special != g_menu_orig.we.inf_special) ||
+        (g_menu_cur.we.invincible != g_menu_orig.we.invincible) ||
+        (g_menu_cur.we.inf_gems != g_menu_orig.we.inf_gems) ||
+        (g_menu_cur.we.stasis_15 != g_menu_orig.we.stasis_15) ||
+        (g_menu_cur.we.unlock_costumes != g_menu_orig.we.unlock_costumes) ||
+        (g_menu_cur.we.unlock_gestures != g_menu_orig.we.unlock_gestures) ||
+        (g_menu_cur.we.unlock_photo != g_menu_orig.we.unlock_photo) ||
+        (g_menu_cur.we.unlock_dusty != g_menu_orig.we.unlock_dusty) ||
+        (g_menu_cur.we.unlock_dlc != g_menu_orig.we.unlock_dlc);
+    if (g_menu_cur.profile_half_res_particles[live_pwr] !=
+            g_menu_orig.profile_half_res_particles[live_pwr] ||
+        we_restart_changed) {
+        need_restart = true;
+    }
     if (need_restart) {
         g_restart_pending.store(true, std::memory_order_release);
+    }
+
+    if (g_menu_cur.photo_hide_ui != g_menu_orig.photo_hide_ui &&
+        gr2_photo_ui_set_hidden != nullptr) {
+        gr2_photo_ui_set_hidden(g_menu_cur.photo_hide_ui);
+    }
+
+    const bool we_changed =
+        (std::memcmp(&g_menu_cur.we, &g_menu_orig.we, sizeof(g_menu_cur.we)) != 0);
+    if (we_changed) {
+        if (gr2_world_extras_set != nullptr) {
+            gr2_world_extras_set(&g_menu_cur.we);
+        }
+        Gr2Port::Settings::Update([&](Gr2Port::Settings::Values& v) {
+            v.graphics.smoke_and_dust = (g_menu_cur.we.smoke_and_dust != 0);
+            v.graphics.hud_gravity_meter = (g_menu_cur.we.hud_gravity != 0);
+            v.graphics.hud_health_bar = (g_menu_cur.we.hud_health != 0);
+            v.graphics.hud_crosshair = (g_menu_cur.we.hud_crosshair != 0);
+            v.display.experimental_speedups = (g_menu_cur.we.exp_speedups != 0);
+        });
     }
 
     if (g_menu_cur.ab_swapped != g_menu_orig.ab_swapped && gr2_pad_set_ab_swapped != nullptr) {
@@ -1017,7 +1268,11 @@ void ApplyMenuDraft() {
                (g_menu_cur.profile_decals[p] != g_menu_orig.profile_decals[p]) ||
                (g_menu_cur.profile_glass_refraction[p] !=
                 g_menu_orig.profile_glass_refraction[p]) ||
-               (g_menu_cur.profile_aniso_idx[p] != g_menu_orig.profile_aniso_idx[p]);
+               (g_menu_cur.profile_aniso_idx[p] != g_menu_orig.profile_aniso_idx[p]) ||
+               (g_menu_cur.profile_distortion[p] != g_menu_orig.profile_distortion[p]) ||
+               (g_menu_cur.profile_half_res_particles[p] !=
+                g_menu_orig.profile_half_res_particles[p]) ||
+               (g_menu_cur.profile_tex_budget_idx[p] != g_menu_orig.profile_tex_budget_idx[p]);
     };
 
     for (int p = 0; p < 3; ++p) {
@@ -1059,6 +1314,9 @@ void ApplyMenuDraft() {
                 .outlines = std::clamp(g_menu_cur.profile_outlines[p], 0, 2),
                 .decals = g_menu_cur.profile_decals[p] ? 1 : 0,
                 .aniso = g_menu_cur.profile_aniso_idx[p],
+                .distortion = g_menu_cur.profile_distortion[p] ? 1 : 0,
+                .half_res_particles = g_menu_cur.profile_half_res_particles[p] ? 1 : 0,
+                .tex_budget_idx = g_menu_cur.profile_tex_budget_idx[p],
             };
             gr2_wifi_profile_set_graphics(p, &pg);
         }
@@ -1082,6 +1340,11 @@ void ApplyMenuDraft() {
             v.graphics.glass_refraction = g_menu_cur.profile_glass_refraction[live_pwr];
             v.graphics.anisotropic_filtering =
                 kAnisoChoices[g_menu_cur.profile_aniso_idx[live_pwr]];
+            v.graphics.distortion = g_menu_cur.profile_distortion[live_pwr];
+            v.graphics.half_resolution_particles =
+                g_menu_cur.profile_half_res_particles[live_pwr];
+            v.graphics.texture_streaming_mb =
+                kTexBudgetChoices[g_menu_cur.profile_tex_budget_idx[live_pwr]];
         });
     }
 
@@ -1111,9 +1374,9 @@ extern "C" void gr2_settings_menu_toggle(void) {
         g_menu_orig = CaptureLiveMenuDraft();
         g_menu_cur = g_menu_orig;
         g_menu_tab = 0;
-        g_menu_tab_selected[0] = 0;
-        g_menu_tab_selected[1] = 0;
-        g_menu_tab_selected[2] = 0;
+        for (int i = 0; i < 5; ++i) {
+            g_menu_tab_selected[i] = 0;
+        }
         g_menu_selected = 0;
         g_menu_action_col = 0;
         g_menu_need_sync = true;
@@ -1168,10 +1431,10 @@ extern "C" void gr2_settings_menu_feed_pad(uint64_t raw_held, int32_t lx, int32_
     g_menu_prev_left = s_left;
     g_menu_prev_right = s_right;
 
-    // L / R: switch top tabs (0=Performance, 1=Graphics, 2=System).
+    // L / R: switch top tabs (0=Performance, 1=Graphics, 2=World & Photo, 3=Extras, 4=System).
     if ((pressed & kBtnL) != 0) {
         g_menu_tab_selected[g_menu_tab] = g_menu_selected;
-        g_menu_tab = (g_menu_tab + 2) % 3;
+        g_menu_tab = (g_menu_tab + 4) % 5;
         g_menu_selected = std::clamp(g_menu_tab_selected[g_menu_tab], 0, TabRowCount(g_menu_tab) - 1);
         while (IsMenuRowDisabled(g_menu_tab, g_menu_selected)) {
             g_menu_selected = (g_menu_selected + 1) % TabRowCount(g_menu_tab);
@@ -1180,7 +1443,7 @@ extern "C" void gr2_settings_menu_feed_pad(uint64_t raw_held, int32_t lx, int32_
     }
     if ((pressed & kBtnR) != 0) {
         g_menu_tab_selected[g_menu_tab] = g_menu_selected;
-        g_menu_tab = (g_menu_tab + 1) % 3;
+        g_menu_tab = (g_menu_tab + 1) % 5;
         g_menu_selected = std::clamp(g_menu_tab_selected[g_menu_tab], 0, TabRowCount(g_menu_tab) - 1);
         while (IsMenuRowDisabled(g_menu_tab, g_menu_selected)) {
             g_menu_selected = (g_menu_selected + 1) % TabRowCount(g_menu_tab);
@@ -1275,8 +1538,12 @@ extern "C" bool gr2_settings_menu_get_snapshot(Gr2SettingsMenuSnap* out) {
     out->cpu_cur_mhz = pt.cpu_cur_mhz;
     out->gpu_cur_mhz = pt.gpu_cur_mhz;
 
+    const bool we_any_change =
+        (std::memcmp(&g_menu_cur.we, &g_menu_orig.we, sizeof(g_menu_cur.we)) != 0);
     const bool any_change =
         IsProfileDirty(0) || IsProfileDirty(1) || IsProfileDirty(2) ||
+        we_any_change ||
+        (g_menu_cur.photo_hide_ui != g_menu_orig.photo_hide_ui) ||
         (g_menu_cur.lang_idx != g_menu_orig.lang_idx) ||
         (g_menu_cur.region_idx != g_menu_orig.region_idx) ||
         (g_menu_cur.ab_swapped != g_menu_orig.ab_swapped) ||
@@ -1285,7 +1552,30 @@ extern "C" bool gr2_settings_menu_get_snapshot(Gr2SettingsMenuSnap* out) {
         (g_menu_cur.logging_enabled != g_menu_orig.logging_enabled);
     out->has_changes = any_change;
 
+    const int ep = out->edit_profile;
+    const int live_pwr = std::clamp(out->power_state, 0, 2);
     const bool draft_restart =
+        (g_menu_cur.profile_half_res_particles[live_pwr] !=
+         g_menu_orig.profile_half_res_particles[live_pwr]) ||
+        (g_menu_cur.we.char_lod != g_menu_orig.we.char_lod) ||
+        (g_menu_cur.we.env_lod != g_menu_orig.we.env_lod) ||
+        (g_menu_cur.we.far_env_lod != g_menu_orig.we.far_env_lod) ||
+        (g_menu_cur.we.obj_distance != g_menu_orig.we.obj_distance) ||
+        (g_menu_cur.we.more_items != g_menu_orig.we.more_items) ||
+        (g_menu_cur.we.exp_speedups != g_menu_orig.we.exp_speedups) ||
+        (g_menu_cur.we.skip_intro != g_menu_orig.we.skip_intro) ||
+        (g_menu_cur.we.crowd_density != g_menu_orig.we.crowd_density) ||
+        (g_menu_cur.we.shifter_costume != g_menu_orig.we.shifter_costume) ||
+        (g_menu_cur.we.inf_gravity != g_menu_orig.we.inf_gravity) ||
+        (g_menu_cur.we.inf_special != g_menu_orig.we.inf_special) ||
+        (g_menu_cur.we.invincible != g_menu_orig.we.invincible) ||
+        (g_menu_cur.we.inf_gems != g_menu_orig.we.inf_gems) ||
+        (g_menu_cur.we.stasis_15 != g_menu_orig.we.stasis_15) ||
+        (g_menu_cur.we.unlock_costumes != g_menu_orig.we.unlock_costumes) ||
+        (g_menu_cur.we.unlock_gestures != g_menu_orig.we.unlock_gestures) ||
+        (g_menu_cur.we.unlock_photo != g_menu_orig.we.unlock_photo) ||
+        (g_menu_cur.we.unlock_dusty != g_menu_orig.we.unlock_dusty) ||
+        (g_menu_cur.we.unlock_dlc != g_menu_orig.we.unlock_dlc) ||
         (g_menu_cur.lang_idx != g_menu_orig.lang_idx) ||
         (g_menu_cur.region_idx != g_menu_orig.region_idx);
     out->restart_required =
@@ -1308,8 +1598,6 @@ extern "C" bool gr2_settings_menu_get_snapshot(Gr2SettingsMenuSnap* out) {
     };
 
     char val[48];
-    const int ep = out->edit_profile;
-    const int live_pwr = std::clamp(out->power_state, 0, 2);
 
     if (g_menu_tab == 0) {
         const int out_res = std::clamp(g_menu_cur.profile_out_res[ep], 0, (ep == 2) ? 3 : 1);
@@ -1494,17 +1782,139 @@ extern "C" bool gr2_settings_menu_get_snapshot(Gr2SettingsMenuSnap* out) {
                 "Surface posters, street markings, cracks, and environmental details.",
                 g_menu_cur.profile_decals[ep] != g_menu_orig.profile_decals[ep], false, false,
                 false, false);
+        set_row(11, "Heat Distortion", g_menu_cur.profile_distortion[ep] ? "On" : "Off",
+                "Low", "Air ripple/heat refraction behind jet streams and gravity explosions.",
+                g_menu_cur.profile_distortion[ep] != g_menu_orig.profile_distortion[ep], false,
+                false, false, false);
+        set_row(12, "Particle Resolution",
+                g_menu_cur.profile_half_res_particles[ep] ? "Half (Fast)" : "Full", "Restart",
+                "Draw post-fog particle effects at half scene resolution (restart required).",
+                g_menu_cur.profile_half_res_particles[ep] !=
+                    g_menu_orig.profile_half_res_particles[ep],
+                false, true, false, false);
         if (kAnisoChoices[g_menu_cur.profile_aniso_idx[ep]] == 0u) {
             std::snprintf(val, sizeof(val), "Off");
         } else {
             std::snprintf(val, sizeof(val), "%ux",
                           static_cast<unsigned>(kAnisoChoices[g_menu_cur.profile_aniso_idx[ep]]));
         }
-        set_row(11, "Anisotropic Filter", val, "Free",
+        set_row(13, "Anisotropic Filter", val, "Free",
                 "Sharpens textures viewed at oblique angles (virtually free on Switch 2).",
                 g_menu_cur.profile_aniso_idx[ep] != g_menu_orig.profile_aniso_idx[ep], false,
                 false, false, false);
-        set_row(12, "Apply / Cancel", "", "",
+        const u32 tx_mb = kTexBudgetChoices[g_menu_cur.profile_tex_budget_idx[ep]];
+        std::snprintf(val, sizeof(val), "%u MB", static_cast<unsigned>(tx_mb));
+        set_row(14, "Texture Budget", val, tx_mb > 2304u ? "High RAM" : "Live",
+                "Vulkan streaming texture pool cap (default 2304 MB; lower saves memory).",
+                g_menu_cur.profile_tex_budget_idx[ep] != g_menu_orig.profile_tex_budget_idx[ep],
+                false, false, false, false);
+        set_row(15, "Apply / Cancel", "", "",
+                "Apply and save all tab changes, or Cancel to discard.",
+                false, true, false, false, false);
+    } else if (g_menu_tab == 2) {
+        const bool cam_out = gr2_photo_ui_is_camera_out && gr2_photo_ui_is_camera_out();
+        set_row(0, "Photo Hide UI",
+                !cam_out ? "Camera Closed" : (g_menu_cur.photo_hide_ui ? "Hidden (L3+ZR)" : "Shown (L3+ZR)"),
+                "Live",
+                "Hides HUD overlays in Photo Mode cleanly; also toggleable via L3 + ZR.",
+                g_menu_cur.photo_hide_ui != g_menu_orig.photo_hide_ui, false, false, false,
+                !cam_out);
+        set_row(1, "Gravity & Special HUD", g_menu_cur.we.hud_gravity ? "On" : "Off", "Live",
+                "Show or hide Gravity Energy gauge and Special Attack gauge.",
+                g_menu_cur.we.hud_gravity != g_menu_orig.we.hud_gravity, false, false, false,
+                false);
+        set_row(2, "Health Bar HUD", g_menu_cur.we.hud_health ? "On" : "Off", "Live",
+                "Show or hide Kat's HP bar on the HUD.",
+                g_menu_cur.we.hud_health != g_menu_orig.we.hud_health, false, false, false, false);
+        set_row(3, "Crosshair HUD", g_menu_cur.we.hud_crosshair ? "On" : "Off", "Live",
+                "Show or hide the aiming reticle during gravity shifting.",
+                g_menu_cur.we.hud_crosshair != g_menu_orig.we.hud_crosshair, false, false, false,
+                false);
+        set_row(4, "Smoke & Dust FX", g_menu_cur.we.smoke_and_dust ? "On" : "Off", "Live",
+                "Draw fog wisps and ground dust clouds (Off disables new particle spawns).",
+                g_menu_cur.we.smoke_and_dust != g_menu_orig.we.smoke_and_dust, false, false, false,
+                false);
+        std::snprintf(val, sizeof(val), "%d%%",
+                      kDetailPctChoices[std::clamp(g_menu_cur.we.char_lod, 0, 6)]);
+        set_row(5, "Character Detail", val, "Restart",
+                "Distance before characters switch to lower-detail meshes (100% = PS4).",
+                g_menu_cur.we.char_lod != g_menu_orig.we.char_lod, false, true, false, false);
+        std::snprintf(val, sizeof(val), "%d%%",
+                      kDetailPctChoices[std::clamp(g_menu_cur.we.env_lod, 0, 6)]);
+        set_row(6, "Near Env Detail", val, "Restart",
+                "Distance before nearby buildings/props switch LOD (100% = PS4).",
+                g_menu_cur.we.env_lod != g_menu_orig.we.env_lod, false, true, false, false);
+        const int far_pct = kFarPctChoices[std::clamp(g_menu_cur.we.far_env_lod, 0, 2)];
+        std::snprintf(val, sizeof(val), "%d%%", far_pct);
+        set_row(7, "Far Env Detail", val, far_pct > 100 ? "High RAM" : "Restart",
+                "Distance to keep far island models detailed (>100% uses significant RAM).",
+                g_menu_cur.we.far_env_lod != g_menu_orig.we.far_env_lod, false, true, false, false);
+        std::snprintf(val, sizeof(val), "%d%%",
+                      kObjDistPctChoices[std::clamp(g_menu_cur.we.obj_distance, 0, 5)]);
+        set_row(8, "Object Distance", val, "Restart",
+                "Prop & distant culling reach (100% = PS4; 200% doubles prop draw distance).",
+                g_menu_cur.we.obj_distance != g_menu_orig.we.obj_distance, false, true, false,
+                false);
+        set_row(9, "Extra Object Buffers", g_menu_cur.we.more_items ? "On (4x Pools)" : "Off",
+                "Restart",
+                "Quadruples draw item & crowd skinning pools when pushing LOD >100%.",
+                g_menu_cur.we.more_items != g_menu_orig.we.more_items, false, true, false, false);
+        set_row(10, "Experimental Speedups", g_menu_cur.we.exp_speedups ? "On" : "Off", "Restart",
+                "GPU frame speedups (disable only if debugging visual glitches; restart).",
+                g_menu_cur.we.exp_speedups != g_menu_orig.we.exp_speedups, false, true, false,
+                false);
+        set_row(11, "Apply / Cancel", "", "",
+                "Apply and save all tab changes, or Cancel to discard.",
+                false, true, false, false, false);
+    } else if (g_menu_tab == 3) {
+        set_row(0, "Skip Intro", g_menu_cur.we.skip_intro ? "On" : "Off", "Restart",
+                "Skips startup logos and notice screens directly to title/load.",
+                g_menu_cur.we.skip_intro != g_menu_orig.we.skip_intro, false, true, false, false);
+        set_row(1, "Crowd Density",
+                kCrowdDensityNames[std::clamp(g_menu_cur.we.crowd_density, 0, 3)], "Restart",
+                "Reduces ambient pedestrians/birds/robots to boost city CPU/GPU FPS.",
+                g_menu_cur.we.crowd_density != g_menu_orig.we.crowd_density, false, true, false,
+                false);
+        set_row(2, "Shifter 1.0 Swap",
+                kShifterCostumeNames[std::clamp(g_menu_cur.we.shifter_costume, 0, 16)], "Restart",
+                "Equipping Shifter 1.0 costume swaps in this NPC/character model.",
+                g_menu_cur.we.shifter_costume != g_menu_orig.we.shifter_costume, false, true,
+                false, false);
+        set_row(3, "Infinite Gravity Energy", g_menu_cur.we.inf_gravity ? "On" : "Off", "Restart",
+                "Cheat: Unlimited gravity gauge while shifting/floating.",
+                g_menu_cur.we.inf_gravity != g_menu_orig.we.inf_gravity, false, true, false, false);
+        set_row(4, "Infinite Special Attack", g_menu_cur.we.inf_special ? "On" : "Off", "Restart",
+                "Cheat: Special attack gauge stays full.",
+                g_menu_cur.we.inf_special != g_menu_orig.we.inf_special, false, true, false, false);
+        set_row(5, "Invincible Player", g_menu_cur.we.invincible ? "On" : "Off", "Restart",
+                "Cheat: Kat takes no damage from enemy attacks.",
+                g_menu_cur.we.invincible != g_menu_orig.we.invincible, false, true, false, false);
+        set_row(6, "Infinite Precious Gems", g_menu_cur.we.inf_gems ? "On" : "Off", "Restart",
+                "Cheat: Precious Gems always read 999,999 (persisted when saved).",
+                g_menu_cur.we.inf_gems != g_menu_orig.we.inf_gems, false, true, false, false);
+        set_row(7, "Stasis Limit 15", g_menu_cur.we.stasis_15 ? "On" : "Off", "Restart",
+                "Raises Stasis Field held object limit up to 15 items.",
+                g_menu_cur.we.stasis_15 != g_menu_orig.we.stasis_15, false, true, false, false);
+        set_row(8, "Unlock All Costumes", g_menu_cur.we.unlock_costumes ? "On" : "Off", "Restart",
+                "Unlocks all outfits in the closet menu.",
+                g_menu_cur.we.unlock_costumes != g_menu_orig.we.unlock_costumes, false, true,
+                false, false);
+        set_row(9, "Unlock All Gestures", g_menu_cur.we.unlock_gestures ? "On" : "Off", "Restart",
+                "Unlocks all Photo Mode / Free Roam gestures.",
+                g_menu_cur.we.unlock_gestures != g_menu_orig.we.unlock_gestures, false, true,
+                false, false);
+        set_row(10, "Unlock Photo Items", g_menu_cur.we.unlock_photo ? "On" : "Off", "Restart",
+                "Unlocks all Photo Mode props and studio items.",
+                g_menu_cur.we.unlock_photo != g_menu_orig.we.unlock_photo, false, true, false,
+                false);
+        set_row(11, "Unlock Dusty Rewards", g_menu_cur.we.unlock_dusty ? "On" : "Off", "Restart",
+                "Grants all Dusty Token costumes, talismans, gestures, and photo items.",
+                g_menu_cur.we.unlock_dusty != g_menu_orig.we.unlock_dusty, false, true, false,
+                false);
+        set_row(12, "Unlock All DLC", g_menu_cur.we.unlock_dlc ? "On" : "Off", "Restart",
+                "Unlocks DLC entitlements and bonus content.",
+                g_menu_cur.we.unlock_dlc != g_menu_orig.we.unlock_dlc, false, true, false, false);
+        set_row(13, "Apply / Cancel", "", "",
                 "Apply and save all tab changes, or Cancel to discard.",
                 false, true, false, false, false);
     } else {
