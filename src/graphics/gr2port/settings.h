@@ -287,7 +287,7 @@ struct Graphics {
     Quality fog{Quality::Original};
     Quality ambient_occlusion{Quality::Original};
     Quality motion_blur{Quality::Original};
-    bool antialiasing{true};
+    bool antialiasing{false};
     bool bloom{true};
     Outlines outlines{Outlines::Original};
     bool decals{true};
@@ -336,7 +336,11 @@ struct Graphics {
     /// left out.
     bool distortion{true};
     /// The material textures' anisotropic filtering: 0 off, else the most samples, 2 as the game.
+#ifdef GR2_HORIZON_NATIVE
+    u32 anisotropic_filtering{4};
+#else
     u32 anisotropic_filtering{2};
+#endif
     /// How far from an island of the city the game shows its detailed models in place of its low
     /// one, in percent of the game's range, a FarDetailLevels entry. GamePatches grows the game's
     /// own margins by it.
@@ -361,7 +365,7 @@ struct Graphics {
     u32 screen_shake{100};
     /// The upscaler and its quality. Presets leave them.
 #ifdef GR2_HORIZON_NATIVE
-    Upscaler upscaler{Upscaler::Fsr1};
+    Upscaler upscaler{Upscaler::Sgsr2TwoPass};
     UpscaleQuality upscale_quality{UpscaleQuality::Quality};
     /// How strongly the upscaled picture is sharpened, in percent, an UpscaleSharpeningLevels
     /// entry. 0 leaves the upscaler's picture as it is. Presets leave it.

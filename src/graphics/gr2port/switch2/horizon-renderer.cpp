@@ -450,8 +450,8 @@ struct MenuDraft {
     bool photo_hide_ui = false;
     int edit_profile = 0;
     int profile_out_res[3]{1, 1, 1};
-    int profile_render_scale[3]{1, 1, 1};
-    int profile_upscaler[3]{1, 1, 1};
+    int profile_render_scale[3]{1, 5, 5};
+    int profile_upscaler[3]{4, 3, 3};
     bool profile_aa[3]{true, true, true};
     int profile_sharpen[3]{2, 2, 2};
     int profile_fps_idx[3]{2, 2, 2};
@@ -467,7 +467,7 @@ struct MenuDraft {
     int profile_outlines[3]{1, 1, 1};
     bool profile_decals[3]{true, true, true};
     bool profile_glass_refraction[3]{true, true, true};
-    int profile_aniso_idx[3]{1, 1, 1};
+    int profile_aniso_idx[3]{2, 2, 2};
     bool profile_distortion[3]{true, true, true};
     bool profile_half_res_particles[3]{true, true, true};
     int profile_tex_budget_idx[3]{4, 4, 4};
@@ -631,7 +631,7 @@ int DetectGraphicsPreset(const MenuDraft& d, int ep) {
         !d.profile_fog_shadows[ep] && !d.profile_glass_refraction[ep] &&
         d.profile_motion_blur_idx[ep] == 0 && d.profile_bloom[ep] &&
         d.profile_outlines[ep] == 1 && !d.profile_decals[ep] && !d.profile_distortion[ep] &&
-        d.profile_aniso_idx[ep] == 1) {
+        d.profile_aniso_idx[ep] == 2) {
         return 0;
     }
     if (d.profile_shadow_idx[ep] == 3 && d.profile_fog_idx[ep] == 3 && d.profile_ao_idx[ep] == 2 &&
@@ -645,7 +645,7 @@ int DetectGraphicsPreset(const MenuDraft& d, int ep) {
         d.profile_fog_shadows[ep] && d.profile_glass_refraction[ep] &&
         d.profile_motion_blur_idx[ep] == 2 && d.profile_bloom[ep] &&
         d.profile_outlines[ep] == 1 && d.profile_decals[ep] && d.profile_distortion[ep] &&
-        d.profile_aniso_idx[ep] == 1) {
+        d.profile_aniso_idx[ep] == 2) {
         return 2;
     }
     return 3;
@@ -664,7 +664,7 @@ void ApplyGraphicsPreset(MenuDraft& d, int ep, int preset_idx) {
         d.profile_outlines[ep] = 1;
         d.profile_decals[ep] = false;
         d.profile_distortion[ep] = false;
-        d.profile_aniso_idx[ep] = 1; // 2x
+        d.profile_aniso_idx[ep] = 2; // 4x
         break;
     case 1: // Balanced (Optimal Switch 2)
         d.profile_shadow_idx[ep] = 3; // Medium
@@ -690,7 +690,7 @@ void ApplyGraphicsPreset(MenuDraft& d, int ep, int preset_idx) {
         d.profile_outlines[ep] = 1;
         d.profile_decals[ep] = true;
         d.profile_distortion[ep] = true;
-        d.profile_aniso_idx[ep] = 1; // 2x
+        d.profile_aniso_idx[ep] = 2; // 4x
         break;
     default:
         break;
@@ -811,7 +811,7 @@ MenuDraft CaptureLiveMenuDraft() {
     const int live_ao = FindIndex(kAoChoices, g.ambient_occlusion, 2);
     const int live_fg = FindIndex(kFogChoices, g.fog, 3);
     const int live_mb = FindIndex(kMotionBlurChoices, g.motion_blur, 2);
-    const int live_an = FindIndex(kAnisoChoices, g.anisotropic_filtering, 1);
+    const int live_an = FindIndex(kAnisoChoices, g.anisotropic_filtering, 2);
     const int live_txb = FindIndex(kTexBudgetChoices, g.texture_streaming_mb, 4);
 
     d.edit_profile = gr2_wifi_get_power_state ? std::clamp(gr2_wifi_get_power_state(), 0, 2) : 0;
@@ -822,7 +822,7 @@ MenuDraft CaptureLiveMenuDraft() {
             gr2_wifi_profile_get_gpu ? std::max(0, gr2_wifi_profile_get_gpu(p)) : 14;
         d.profile_emc_idx[p] =
             gr2_wifi_profile_get_emc ? std::max(0, gr2_wifi_profile_get_emc(p)) : 3;
-        int ores = 1, rscale = 1, up = 1, aa = 1, shp = 2, fps = 60;
+        int ores = 1, rscale = (p == 0 ? 1 : 5), up = (p == 0 ? 4 : 3), aa = 1, shp = 2, fps = 60;
         if (gr2_wifi_profile_get_display_ex &&
             gr2_wifi_profile_get_display_ex(p, &ores, &rscale, &up, &aa, &shp, &fps)) {
             d.profile_out_res[p] = std::clamp(ores, 0, (p == 2) ? 3 : 1);
@@ -1975,7 +1975,7 @@ extern "C" void gr2_horizon_poll_power_profile_display(void) {
     if (gr2_wifi_profile_get_graphics != nullptr && gr2_wifi_profile_get_graphics(pwr, &pg)) {
         gfx_changed = ApplyGraphicsStructToSettings(pg);
     }
-    int ores = 1, rscale = 1, up = 1, aa = 1, shp = 2, fps = 60;
+    int ores = 1, rscale = (pwr == 0 ? 1 : 5), up = (pwr == 0 ? 4 : 3), aa = 1, shp = 2, fps = 60;
     if (gr2_wifi_profile_get_display_ex != nullptr &&
         gr2_wifi_profile_get_display_ex(pwr, &ores, &rscale, &up, &aa, &shp, &fps)) {
         ApplyActiveDisplayProfile(pwr, ores, rscale, up, aa != 0, shp, fps, gfx_changed);

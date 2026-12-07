@@ -228,16 +228,16 @@ static int g_profile_gpu_idx[GR2_POWER_PROFILE_COUNT] = {14, 14, 14};
 static int g_profile_emc_idx[GR2_POWER_PROFILE_COUNT] = {3, 3, 3};
 static bool g_profile_disp_valid[GR2_POWER_PROFILE_COUNT] = {true, true, true};
 static int g_profile_out_res[GR2_POWER_PROFILE_COUNT] = {1, 1, 1};
-static int g_profile_render_scale[GR2_POWER_PROFILE_COUNT] = {1, 1, 1};
-static int g_profile_upscaler[GR2_POWER_PROFILE_COUNT] = {1, 1, 1};
+static int g_profile_render_scale[GR2_POWER_PROFILE_COUNT] = {1, 5, 5};
+static int g_profile_upscaler[GR2_POWER_PROFILE_COUNT] = {4, 3, 3};
 static int g_profile_aa[GR2_POWER_PROFILE_COUNT] = {1, 1, 1};
 static int g_profile_sharpen[GR2_POWER_PROFILE_COUNT] = {2, 2, 2};
 static int g_profile_fps_cap[GR2_POWER_PROFILE_COUNT] = {60, 60, 60};
 static bool g_profile_gfx_valid[GR2_POWER_PROFILE_COUNT] = {false, false, false};
 static Gr2ProfileGraphics g_profile_gfx[GR2_POWER_PROFILE_COUNT] = {
-    {3, 3, 2, 1, 1, 2, 1, 1, 1, 1, 1, 1, 4},
-    {3, 3, 2, 1, 1, 2, 1, 1, 1, 1, 1, 1, 4},
-    {3, 3, 2, 1, 1, 2, 1, 1, 1, 1, 1, 1, 4},
+    {3, 3, 2, 1, 1, 2, 1, 1, 1, 2, 1, 1, 4},
+    {3, 3, 2, 1, 1, 2, 1, 1, 1, 2, 1, 1, 4},
+    {3, 3, 2, 1, 1, 2, 1, 1, 1, 2, 1, 1, 4},
 };
 static bool g_profiles_loaded = false;
 
