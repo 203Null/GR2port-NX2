@@ -1,21 +1,47 @@
-<div align="center">
-
-<a href="https://recomplauncher.com/game/gr2port"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
-
-<a href="https://github.com/junminlee2004/GR2port/releases/latest"><img src="https://img.shields.io/github/v/release/junminlee2004/GR2port?style=for-the-badge&label=Download&color=2b2b2b" alt="Download the latest release"></a>
-<a href="https://github.com/junminlee2004/GR2port/releases"><img src="https://img.shields.io/github/downloads/junminlee2004/GR2port/total?style=for-the-badge&color=2b2b2b" alt="Downloads"></a>
-<a href="https://discord.gg/hnHRpzxGzG"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a>
-<a href="https://ko-fi.com/junminlee2004"><img src="https://img.shields.io/badge/Ko--fi-Support-29ABE0?style=for-the-badge&logo=kofi&logoColor=white" alt="Ko-fi"></a>
-
-</div>
-
 <!--
 SPDX-FileCopyrightText: 2026 GR2port
 SPDX-License-Identifier: GPL-2.0-or-later
 -->
 <h1 align="center">
-  <b>GR2port - a genuine native port for Gravity Rush 2</b>
+  <b>GR2Port-NX2 — GR2port for Nintendo Switch 2</b>
 </h1>
+
+> [!IMPORTANT]
+> **Heavily optimized for Switch 2:** GR2Port-NX2 is a Nintendo Switch 2 fork of upstream [GR2port](https://github.com/junminlee2004/GR2port) (`junminlee2004/GR2port`), adapting the native Vulkan renderer, AArch64 static recompilation runtime, Horizon controls, and Switch 2 power/upscaling profiles to run *Gravity Rush 2* on Nintendo Switch 2 homebrew.
+> No copyrighted game assets, PS4 binaries, keys, or firmware files are included; you must provide your own decrypted PS4 copy of *Gravity Rush 2* with **update v1.11**.
+
+## Switch 2 Quick Start
+
+No PC build tools or Python scripts are required for players:
+
+1. Download **`GR2port-Switch2-Release.nro`** from this fork's **Releases** page and place it on your microSD card at `sdmc:/switch/gr2port/GR2port-Switch2-Release.nro`.
+2. Merge your own decrypted PS4 *Gravity Rush 2* **v1.11 update** files over your **base game** files, then copy the merged game contents to `sdmc:/switch/gr2port/app0/`.
+3. Launch `GR2port-Switch2-Release.nro` from the Homebrew Menu in **full-memory mode** (title takeover, not Applet Mode). On first launch, **GR2Port-NX2** automatically builds and caches `sdmc:/switch/gr2port/app0/gr2-boot.bin` directly on Switch 2, then boots into the game.
+4. Press **`Minus + A`** in-game at any time to open the 5-tab settings menu (`Performance`, `Graphics`, `World & Photo`, `Extras`, `System`).
+
+- **Full step-by-step setup & troubleshooting:** [Switch 2 Player Guide](docs/switch2/PLAYER-GUIDE.md)
+- **Building from source, shaders & Wi-Fi dev tools:** [Switch 2 Developer Guide](docs/switch2/DEVELOPER-GUIDE.md)
+
+---
+
+## Upstream GR2port (PC / macOS / Android)
+
+The upstream project badges, links, and documentation below belong to the original upstream **GR2port** repository (`junminlee2004/GR2port`) for Windows, Linux, macOS, and Android:
+
+<div align="center">
+
+<a href="https://recomplauncher.com/game/gr2port"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
+<a href="https://github.com/junminlee2004/GR2port/releases/latest"><img src="https://img.shields.io/github/v/release/junminlee2004/GR2port?style=for-the-badge&label=Upstream%20Release&color=2b2b2b" alt="Download the latest upstream release"></a>
+<a href="https://github.com/junminlee2004/GR2port/releases"><img src="https://img.shields.io/github/downloads/junminlee2004/GR2port/total?style=for-the-badge&color=2b2b2b" alt="Upstream Downloads"></a>
+<a href="https://discord.gg/hnHRpzxGzG"><img src="https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a>
+<a href="https://ko-fi.com/junminlee2004"><img src="https://img.shields.io/badge/Ko--fi-Support-29ABE0?style=for-the-badge&logo=kofi&logoColor=white" alt="Ko-fi"></a>
+
+</div>
+
+<h2 align="center">
+  <b>GR2port - a genuine native port for Gravity Rush 2</b>
+</h2>
 
 **No CPU emulation, no GPU emulation, no GPU command translation, no shader recompiler, no reading and/or writing PM4:** 
 

@@ -40,6 +40,11 @@ int gr2_image_layout(FILE *file, Gr2ImageLayout *layout);
 int gr2_image_load(FILE *file, Gr2ImageLayout *layout, void *arena, size_t capacity,
                    Gr2ResolveImport resolver, void *context);
 
+/* Generates a clean GR2IMG1 boot image (gr2-boot.bin) directly from decrypted PS4
+ * binaries under app0_root (matching prepare-image.py). Returns 0 on success, -1 on error. */
+int gr2_image_build_from_app0(const char *app0_root, const char *out_path,
+                              char *err_buf, size_t err_cap);
+
 #ifdef __cplusplus
 }
 #endif

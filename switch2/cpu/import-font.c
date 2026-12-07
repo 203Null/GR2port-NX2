@@ -525,6 +525,17 @@ static int32_t font_setup_render_scale_pixel(void *handle, float w, float h) {
     return s ? 0 : (int32_t)UINT32_C(0x80460002);
 }
 
+static int32_t round_mul_16x16_to_s32(int64_t value, int64_t fixed_16_16) {
+    const int64_t prod = value * fixed_16_16;
+    const int64_t sign_adj = ((~value) >> 63) * -INT64_C(0x10000);
+    const int64_t base = sign_adj + prod;
+    int64_t tmp = base - INT64_C(0x8000);
+    if (tmp < 0) {
+        tmp = base + INT64_C(0x7FFF);
+    }
+    return (int32_t)((uint64_t)tmp >> 16);
+}
+
 static int32_t font_get_horizontal_layout(void *handle, GrFontHorizontalLayout *out) {
     if (!valid((uintptr_t)out, sizeof(*out))) return (int32_t)UINT32_C(0x80460001);
     pthread_mutex_lock(&font_lock);
@@ -535,10 +546,12 @@ static int32_t font_get_horizontal_layout(void *handle, GrFontHorizontalLayout *
     }
     apply_char_size(s->face, s->scale_w, s->scale_h, s->dpi_x, s->dpi_y);
     const FT_Size_Metrics *m = &s->face->size->metrics;
+    const int32_t y_min_px = round_mul_16x16_to_s32((int64_t)s->face->bbox.yMin, (int64_t)m->y_scale);
+    const int32_t y_max_px = round_mul_16x16_to_s32((int64_t)s->face->bbox.yMax, (int64_t)m->y_scale);
     const GrFontHorizontalLayout layout = {
-        .baselineOffset = (float)m->ascender / 64.0f,
-        .lineAdvance = (float)m->height / 64.0f,
-        .decorationExtent = (float)(-m->descender) / 64.0f,
+        .baselineOffset = (float)y_max_px / 64.0f,
+        .lineAdvance = (float)(y_max_px - y_min_px) / 64.0f,
+        .decorationExtent = 0.0f,
     };
     memcpy(out, &layout, sizeof(layout));
     pthread_mutex_unlock(&font_lock);
@@ -573,7 +586,7 @@ static int32_t font_get_char_glyph_metrics(void *handle, uint32_t code, GrFontGl
         return (int32_t)UINT32_C(0x80460002);
     }
     apply_char_size(s->face, s->scale_w, s->scale_h, s->dpi_x, s->dpi_y);
-    if (FT_Load_Char(s->face, code, FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP) != 0) {
+    if (FT_Load_Char(s->face, code, FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP | FT_LOAD_VERTICAL_LAYOUT) != 0) {
         GrFontGlyphMetrics zero = {0};
         memcpy(out, &zero, sizeof(zero));
         pthread_mutex_unlock(&font_lock);
@@ -677,7 +690,8 @@ static int32_t font_render_char_horizontal(void *handle, uint32_t code, GrFontRe
         .y = (FT_Pos)(-(int32_t)(frac_y * 64.0f)),
     };
     FT_Set_Transform(s->face, NULL, &sub_delta);
-    if (FT_Load_Char(s->face, code, FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP | FT_LOAD_RENDER) != 0) {
+    if (FT_Load_Char(s->face, code,
+                     FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP | FT_LOAD_VERTICAL_LAYOUT | FT_LOAD_RENDER) != 0) {
         FT_Set_Transform(s->face, NULL, NULL);
         pthread_mutex_unlock(&font_lock);
         return 0;
@@ -753,7 +767,15 @@ static int32_t font_render_char_horizontal(void *handle, uint32_t code, GrFontRe
             if (adv_f <= right_f || stride_i < tmp_i) stride_i = tmp_i;
         }
         GrFontRenderOutput ro = {0};
-        ro.SurfaceImage.address = (uint8_t *)surf.buffer;
+        if (surf.buffer && surf.widthByte > 0 &&
+            (surf.pixelSizeByte == 1 || surf.pixelSizeByte == 4)) {
+            ro.SurfaceImage.address =
+                (uint8_t *)surf.buffer +
+                (size_t)upd_y * (size_t)surf.widthByte +
+                (size_t)upd_x * (size_t)surf.pixelSizeByte;
+        } else {
+            ro.SurfaceImage.address = (uint8_t *)surf.buffer;
+        }
         ro.SurfaceImage.widthByte = (uint32_t)surf.widthByte;
         ro.SurfaceImage.pixelSizeByte = (uint8_t)surf.pixelSizeByte;
         ro.UpdateRect.x = upd_x;

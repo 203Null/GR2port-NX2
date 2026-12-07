@@ -3718,16 +3718,32 @@ static void init_fps_patch_mode(size_t eboot_span) {
              patch_name, applied, default_cap);
 }
 
-static int start(const char *path) {
+static int start(const char *path, const char *app0_root) {
     FILE *image = fopen(path, "rb");
-    if (!image) {
-        log_line("Cannot open staged GR2 boot image at %s\n", path);
-        return 1;
-    }
-    if (gr2_image_layout(image, &layout) != 0) {
-        log_line("Invalid six-image manifest\n");
-        fclose(image);
-        return 1;
+    if (!image || gr2_image_layout(image, &layout) != 0) {
+        if (image) {
+            fclose(image);
+            image = NULL;
+        }
+        log_line("[BootImage] %s missing or invalid; building from %s\n", path, app0_root);
+        char err_buf[512] = {0};
+        if (gr2_image_build_from_app0(app0_root, path, err_buf, sizeof(err_buf)) != 0) {
+            log_line("[BootImage] failed to build %s: %s\n", path, err_buf);
+#ifdef __SWITCH__
+            fsdevCommitDevice("sdmc");
+#endif
+            return 1;
+        }
+#ifdef __SWITCH__
+        fsdevCommitDevice("sdmc");
+#endif
+        log_line("[BootImage] generated %s (%s)\n", path, err_buf);
+        image = fopen(path, "rb");
+        if (!image || gr2_image_layout(image, &layout) != 0) {
+            log_line("[BootImage] generated %s failed layout verification\n", path);
+            if (image) fclose(image);
+            return 1;
+        }
     }
     gr2_mutex_set_pointer_check(valid_guest);
     gr2_sema_configure(valid_guest);
@@ -4207,7 +4223,6 @@ int main(int argc, char **argv) {
     setenv("GUEST_RECOMP_OFF", "0x33560", 1);
     log_line("Interpreting original startup descriptor callback at RVA 0x33560\n");
 #endif
-#ifdef GR2_HAVE_APP0
 #ifdef __SWITCH__
     const char *app0_root = "sdmc:/switch/gr2port/app0";
 #else
@@ -4215,6 +4230,7 @@ int main(int argc, char **argv) {
     if (!app0_root)
         app0_root = "app0";
 #endif
+#ifdef GR2_HAVE_APP0
     gr2_app0_init(app0_root, app0_open_event);
 #endif
 #ifdef GR2_HAVE_DIRECT
@@ -4236,7 +4252,7 @@ int main(int argc, char **argv) {
              (unsigned long long)gr2_heap_previous_size(),
              (unsigned long long)gr2_heap_kept_size(), gr2_heap_resize_result());
 #endif
-    int result = start(path);
+    int result = start(path, app0_root);
     if (!gr2_workers_quiescent()) {
         /* The diagnostic stopped while genuine game workers were still active.
          * Keep their memory and graphics alive until workers exit or a new NRO replaces us. */
