@@ -7,7 +7,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 </h1>
 
 > [!IMPORTANT]
-> **Heavily optimized for Switch 2:** GR2Port-NX2 is a Nintendo Switch 2 fork of upstream [GR2port](https://github.com/junminlee2004/GR2port) (`junminlee2004/GR2port`), adapting the native Vulkan renderer, AArch64 static recompilation runtime, Horizon controls, and Switch 2 power/upscaling profiles to run *Gravity Rush 2* on Nintendo Switch 2 homebrew.
+> GR2Port-NX2 is a heavily optimized Nintendo Switch 2 fork of upstream [GR2port](https://github.com/junminlee2004/GR2port) (`junminlee2004/GR2port`), adapting the native Vulkan renderer, AArch64 static recompilation runtime, Horizon controls, and Switch 2 power/upscaling profiles to run *Gravity Rush 2* on Nintendo Switch 2 homebrew.
 > No copyrighted game assets, PS4 binaries, keys, or firmware files are included; you must provide your own decrypted PS4 copy of *Gravity Rush 2* with **update v1.11**.
 
 ## Switch 2 Quick Start
