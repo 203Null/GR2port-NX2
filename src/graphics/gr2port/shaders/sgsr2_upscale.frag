@@ -18,14 +18,14 @@ precision highp int;
 layout(set = 0, binding = 0) uniform highp sampler2D PrevHistoryOutput;
 layout(set = 0, binding = 1) uniform highp sampler2D MotionDepthClipAlphaBuffer;
 layout(set = 0, binding = 2) uniform highp usampler2D YCoCgColor;
-layout(location = 0) out mediump vec4 HistoryOutput;
-layout(location = 1) out mediump vec4 SceneColorOutput;
+layout(location = 0) out highp vec4 HistoryOutput;
+layout(location = 1) out highp vec4 SceneColorOutput;
 
 #ifdef SRGB
 // The antialias program's encoding: 12.92 x below 0.0031308, else 1.055 x^(1/2.4) - 0.055.
 float Encode(float x) {
     float curve = uintBitsToFloat(0x3f870a3du) *
-                      exp2(uintBitsToFloat(0x3ed55555u) * log2(max(0.0, x))) +
+                      exp2(uintBitsToFloat(0x3ed55555u) * log2(max(1.0e-7, x))) +
                   uintBitsToFloat(0xbd6147aeu);
     return uintBitsToFloat(0x3b4d2e1cu) > x ? uintBitsToFloat(0x414eb852u) * x : curve;
 }
@@ -35,7 +35,7 @@ float Encode(float x) {
 
 // As Qualcomm's 2-pass fragment variant, the colour math runs at medium precision, which Adreno
 // GPUs take at twice the rate, and the places in the pictures at high precision.
-precision mediump float;
+precision highp float;
 
 float FastLanczos(float base) {
     float y = base - 1.0f;
@@ -58,6 +58,22 @@ vec3 DecodeColor(uint sample32) {
     return samplecolor;
 }
 
+highp vec4 BilinearFetch(highp sampler2D tex, highp vec2 uv, ivec2 expected_size) {
+    ivec2 tex_size = min(expected_size, textureSize(tex, 0));
+    ivec2 max_pos = max(tex_size - ivec2(1), ivec2(0));
+    highp vec2 coord = uv * vec2(tex_size) - vec2(0.5);
+    highp vec2 base_f = floor(coord);
+    highp vec2 frac = clamp(coord - base_f, vec2(0.0), vec2(1.0));
+    ivec2 base_i = ivec2(base_f);
+    ivec2 p0 = clamp(base_i, ivec2(0), max_pos);
+    ivec2 p1 = clamp(base_i + ivec2(1), ivec2(0), max_pos);
+    highp vec4 c00 = texelFetch(tex, ivec2(p0.x, p0.y), 0);
+    highp vec4 c10 = texelFetch(tex, ivec2(p1.x, p0.y), 0);
+    highp vec4 c01 = texelFetch(tex, ivec2(p0.x, p1.y), 0);
+    highp vec4 c11 = texelFetch(tex, ivec2(p1.x, p1.y), 0);
+    return mix(mix(c00, c10, frac.x), mix(c01, c11, frac.x), frac.y);
+}
+
 void main() {
     float Biasmax_viewportXScale =
         min(float(params.displaySize.x) / float(params.renderSize.x), 1.99);
@@ -75,32 +91,41 @@ void main() {
     Jitteruv.x = clamp(Hruv.x + (InputJitter.x * params.renderSizeRcp.x), 0.0, 1.0);
     Jitteruv.y = clamp(Hruv.y + (InputJitter.y * params.renderSizeRcp.y), 0.0, 1.0);
 
-    ivec2 InputPos = ivec2(Jitteruv * InputInfoViewportSize);
+    ivec2 MaxPos = max(min(ivec2(params.renderSize), textureSize(YCoCgColor, 0)) - ivec2(1), ivec2(0));
+    ivec2 InputPos = clamp(ivec2(Jitteruv * InputInfoViewportSize), ivec2(0), MaxPos);
 
-    //vec2 Motion = texelFetch(MotionDepthClipAlphaBuffer, InputPos, 0).xy;
+    highp vec2 render_half = 0.5 * params.renderSizeRcp;
+    highp vec2 MdaUV = clamp(Jitteruv, render_half, vec2(1.0) - render_half);
     float alphab = texelFetch(MotionDepthClipAlphaBuffer, InputPos, 0).w;
-    highp vec3 mda = textureLod(MotionDepthClipAlphaBuffer, Jitteruv, 0.0).xyz;
+    highp vec3 raw_mda =
+        BilinearFetch(MotionDepthClipAlphaBuffer, MdaUV, ivec2(params.renderSize)).xyz;
+    highp vec3 mda = mix(raw_mda, vec3(0.0), isnan(raw_mda));
     highp vec2 Motion = mda.xy;
 
     ///ScreenPosToViewportScale&Bias
-    highp vec2 PrevUV;
-    PrevUV.x = clamp(-0.5 * Motion.x + Hruv.x, 0.0, 1.0);
-    // GR2port's clip space has y up.
-    PrevUV.y = clamp(0.5 * Motion.y + Hruv.y, 0.0, 1.0);
+    highp vec2 rawPrevUV = vec2(-0.5 * Motion.x + Hruv.x, 0.5 * Motion.y + Hruv.y);
+    highp vec2 edge_pad = 0.25 * params.displaySizeRcp;
+    bool prev_oob =
+        any(lessThan(rawPrevUV, edge_pad)) || any(greaterThan(rawPrevUV, vec2(1.0) - edge_pad));
+    highp vec2 hist_half = 0.5 * params.displaySizeRcp;
+    highp vec2 PrevUV = clamp(rawPrevUV, hist_half, vec2(1.0) - hist_half);
 
     float depthfactor = mda.z;
     float history_value = fract(alphab); // clamp(alpha, 0.0f, 1.0f);
     float alphamask = (alphab - history_value) * 0.001f;
     history_value *= 2.0;
 
-    vec4 History = textureLod(PrevHistoryOutput, PrevUV, 0.0);
+    highp vec4 raw_hist =
+        BilinearFetch(PrevHistoryOutput, PrevUV, ivec2(params.displaySize));
+    vec4 History = mix(raw_hist, vec4(0.0), isnan(raw_hist));
     vec3 HistoryColor = History.xyz;
     float Historyw = History.w;
-    float Wfactor = max(clamp(abs(Historyw), 0.0, 1.0), alphamask);
+    float Wfactor = prev_oob ? 1.0 : max(clamp(abs(Historyw), 0.0, 1.0), alphamask);
+    float reset_pixel = (params.reset != 0u || prev_oob) ? 1.0 : 0.0;
 
     /////upsample and compute box
     vec4 Upsampledcw = vec4(0.0);
-    float kernelfactor = clamp(Wfactor + float(params.reset), 0.0, 1.0);
+    float kernelfactor = clamp(Wfactor + reset_pixel, 0.0, 1.0);
     float biasmax = Biasmax_viewportXScale - Biasmax_viewportXScale * kernelfactor;
     float biasmin = max(1.0f, 0.3 + 0.3 * biasmax);
     float biasfactor = max(0.25f * depthfactor, kernelfactor);
@@ -118,14 +143,18 @@ void main() {
     float kernelbias2 = kernelbias * kernelbias;
     vec2 srcpos_srcOutputPos = srcpos - srcOutputPos;
 
-    ivec2 InputPosBtmRight = ivec2(1) + InputPos;
-    highp vec2 gatherCoord = vec2(InputPos) * params.renderSizeRcp;
-    uint btmRight = texelFetch(YCoCgColor, InputPosBtmRight, 0).x;
-    uvec4 topleft = textureGather(YCoCgColor, gatherCoord);
-    uvec2 topRight =
-        textureGather(YCoCgColor, gatherCoord + vec2(params.renderSizeRcp.x, 0.0)).yz;
-    uvec2 bottomLeft =
-        textureGather(YCoCgColor, gatherCoord + vec2(0.0, params.renderSizeRcp.y)).xy;
+    uint btmRight = texelFetch(YCoCgColor, clamp(InputPos + ivec2(1, 1), ivec2(0), MaxPos), 0).x;
+    uvec4 topleft = uvec4(
+        texelFetch(YCoCgColor, clamp(InputPos + ivec2(-1, 0), ivec2(0), MaxPos), 0).x,
+        texelFetch(YCoCgColor, clamp(InputPos + ivec2(0, 0), ivec2(0), MaxPos), 0).x,
+        texelFetch(YCoCgColor, clamp(InputPos + ivec2(0, -1), ivec2(0), MaxPos), 0).x,
+        texelFetch(YCoCgColor, clamp(InputPos + ivec2(-1, -1), ivec2(0), MaxPos), 0).x);
+    uvec2 topRight = uvec2(
+        texelFetch(YCoCgColor, clamp(InputPos + ivec2(1, 0), ivec2(0), MaxPos), 0).x,
+        texelFetch(YCoCgColor, clamp(InputPos + ivec2(1, -1), ivec2(0), MaxPos), 0).x);
+    uvec2 bottomLeft = uvec2(
+        texelFetch(YCoCgColor, clamp(InputPos + ivec2(-1, 1), ivec2(0), MaxPos), 0).x,
+        texelFetch(YCoCgColor, clamp(InputPos + ivec2(0, 1), ivec2(0), MaxPos), 0).x);
 
     vec3 rectboxmin;
     vec3 rectboxmax;
@@ -269,9 +298,11 @@ void main() {
     rectboxvar *= rectboxweight;
     rectboxvar = sqrt(abs(rectboxvar - rectboxcenter * rectboxcenter));
 
-    Upsampledcw.xyz = clamp(Upsampledcw.xyz / Upsampledcw.w, rectboxmin - vec3(0.05),
-                            rectboxmax + vec3(0.05));
-    Upsampledcw.w = Upsampledcw.w * (1.0f / 3.0f) ;
+    vec3 safe_upsample = (Upsampledcw.w > 1.0e-3f)
+                             ? clamp(Upsampledcw.xyz / Upsampledcw.w, rectboxmin, rectboxmax)
+                             : rectboxcenter;
+    Upsampledcw.xyz = (prev_oob || params.reset != 0u) ? rectboxcenter : safe_upsample;
+    Upsampledcw.w = max(Upsampledcw.w * (1.0f / 3.0f), 1.0e-4f);
 
     float tcontribute = history_value * clamp(rectboxvar.x * 10.0f, 0.0, 1.0);
     float OneMinusWfactor = 1.0f - Wfactor;
@@ -305,17 +336,20 @@ void main() {
 
     ////blend color
     float alphasum = max(EPSILON, basealpha + Upsampledcw.w);
-    float alpha = clamp(Upsampledcw.w / alphasum + float(params.reset), 0.0, 1.0);
-    Upsampledcw.xyz = mix(HistoryColor, Upsampledcw.xyz, alpha);
+    float alpha = clamp(Upsampledcw.w / alphasum + reset_pixel, 0.0, 1.0);
+    Upsampledcw.xyz = (prev_oob || params.reset != 0u)
+                          ? Upsampledcw.xyz
+                          : mix(HistoryColor, Upsampledcw.xyz, alpha);
 
-    HistoryOutput = vec4(Upsampledcw.xyz, Wfactor);
+    float out_wfactor = prev_oob ? alphamask : Wfactor;
+    HistoryOutput = vec4(Upsampledcw.xyz, out_wfactor);
 
     ////ycocg to grb
     highp vec3 ycocg = Upsampledcw.xyz;
     highp float x_z = ycocg.x - ycocg.z;
-    highp vec3 rgb = vec3(x_z + ycocg.y, ycocg.x + ycocg.z, x_z - ycocg.y);
+    highp vec3 rgb = max(vec3(x_z + ycocg.y, ycocg.x + ycocg.z, x_z - ycocg.y), vec3(0.0));
 
-    highp float compMax = max(max(rgb.x, rgb.y), rgb.z);
+    highp float compMax = clamp(max(max(rgb.x, rgb.y), rgb.z), 0.0, 1.0 - (1.0 / 256.0));
     highp float scale = params.preExposure / ((1.0f + 1.0f / 65504.0f) - compMax);
 
     rgb *= scale;

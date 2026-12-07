@@ -47,7 +47,11 @@ constexpr u32 MaxElements = 16;
 constexpr u64 RetireFrames = 600;
 // The copies share one buffer the renderer creates at its start, before textures fill the
 // device's memory; a copy starts at a multiple of CopyAlignment.
+#ifdef GR2_HORIZON_NATIVE
+constexpr u64 ArenaBytes = 4_MB;
+#else
 constexpr u64 ArenaBytes = 16_MB;
+#endif
 constexpr u64 CopyAlignment = 256;
 // A cloth instance's state follows its vertex data: a header, then a position and previous
 // position per particle.
@@ -294,7 +298,11 @@ bool Start(const Device& device, Memory& memory) {
     // The experimental speedups blend the outlines' bones once a frame.
     if (Settings::Speedups()) {
         g_blend = CreateComputePipeline(device, BLEND_COMP, sizeof(BlendPush));
+#ifdef GR2_HORIZON_NATIVE
+        g_blended_room = std::max<u32>(Scene::StartRoom.blended_vertices / 4, 4096u);
+#else
         g_blended_room = Scene::StartRoom.blended_vertices;
+#endif
         g_blended = memory.CreateBuffer(u64{g_blended_room} * Scene::BlendedVertexBytes,
                                         vk::BufferUsageFlagBits::eStorageBuffer, Placement::Device);
         if (g_blend.pipeline && g_blended.buffer) {

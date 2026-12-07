@@ -18,7 +18,11 @@
 // slot had asks for it, and the render thread gives the free slots larger memory.
 namespace Gr2Port::SceneRing {
 
+#ifdef GR2_HORIZON_NATIVE
+inline constexpr u32 Slots = 4;
+#else
 inline constexpr u32 Slots = 5;
+#endif
 /// The bytes of a slot whose packets have room, rounded up to whole megabytes.
 inline u64 SlotBytes(const Scene::Room& room) {
     return (Scene::PacketBytes(room) + 1_MB - 1) / 1_MB * 1_MB;
@@ -91,6 +95,12 @@ struct Packet {
 /// Render thread: waits for a frame newer than seen, then takes the oldest kept frame, or else the
 /// newest, and frees the frames older than the one taken. False when none was left to take.
 bool Take(u64 seen, Packet& packet);
+
+#ifdef GR2_HORIZON_NATIVE
+/// Wakes the render thread for shutdown after the draw thread has stopped publishing.
+void Stop();
+bool Stopped();
+#endif
 
 /// Render thread: the GPU no longer reads slot.
 void Release(u32 slot);

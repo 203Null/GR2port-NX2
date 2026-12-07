@@ -131,4 +131,9 @@ Stats TakeStats();
 /// budget's sake.
 bool Squeezed();
 
+/// Returns the current texture streaming quality tier (0 = full, higher = more reduced).
+u32 CurrentQuality();
+u64 CurrentResidentBytes();
+u32 CurrentCount();
+
 } // namespace Gr2Port::Textures

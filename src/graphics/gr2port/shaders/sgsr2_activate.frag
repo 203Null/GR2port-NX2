@@ -33,24 +33,28 @@ void main() {
     ivec2 sampleOffset[4] = ivec2[4](ivec2(-1, -1), ivec2(-1, +0), ivec2(+0, -1), ivec2(+0, +0));
 
     uvec2 InputPos = uvec2(gl_FragCoord.xy);
+    ivec2 MaxPos = max(ivec2(params.renderSize) - ivec2(1), ivec2(0));
+    ivec2 ClampedPos = clamp(ivec2(InputPos), ivec2(0), MaxPos);
 
-    vec2 ViewportUV = (vec2(uvec2(gl_FragCoord.xy)) + vec2(0.5)) * params.renderSizeRcp;
-    vec2 gatherCoord = ViewportUV + 0.5f * params.renderSizeRcp;
-    uint luma_reference32 = textureGather(YCoCgColor, gatherCoord).w;
+    vec2 ViewportUV = (vec2(ClampedPos) + vec2(0.5)) * params.renderSizeRcp;
+    uint luma_reference32 = texelFetch(YCoCgColor, ClampedPos, 0).x;
     float luma_reference = DecodeColorY(luma_reference32);
 
-    vec4 mda = texelFetch(MotionDepthAlphaBuffer, ivec2(uvec2(gl_FragCoord.xy)), 0).xyzw;
+    vec4 mda = texelFetch(MotionDepthAlphaBuffer, ClampedPos, 0).xyzw;
     float depth = mda.z;
     float alphamask = mda.w;
     vec2 motion = mda.xy;
 
     // GR2port's clip space has y up.
     vec2 PrevUV = vec2(-0.5f * motion.x + ViewportUV.x, 0.5f * motion.y + ViewportUV.y);
-    float depthclip = 0.0;
+    bool prev_oob = any(lessThan(PrevUV, vec2(0.0))) || any(greaterThan(PrevUV, vec2(1.0)));
+    float depthclip = prev_oob ? 1.0 : 0.0;
 
-    if (depth < 1.0 - 1.0e-05f) {
+    if (!prev_oob && depth < 1.0 - 1.0e-05f) {
         vec2 Prevf_sample = PrevUV * vec2(params.renderSize) - 0.5f;
-        vec2 Prevfrac = Prevf_sample - floor(Prevf_sample);
+        vec2 Prevfloor = floor(Prevf_sample);
+        vec2 Prevfrac = Prevf_sample - Prevfloor;
+        ivec2 Prevbase = ivec2(Prevfloor);
         float OneMinusPrevfacx = 1.0 - Prevfrac.x;
 
         float Bilinweights[4] = float[4](OneMinusPrevfacx - OneMinusPrevfacx * Prevfrac.y,
@@ -62,30 +66,24 @@ void main() {
         float Ksep = 1.37e-05f;
         float Kfov = params.cameraFovAngleHor;
         float Ksep_Kfov_diagonal = Ksep * Kfov * diagonal_length;
-        for (int index = 0; index < 4; index += 2) {
-            vec4 gPrevdepth =
-                textureGatherOffset(MotionDepthAlphaBuffer, PrevUV, sampleOffset[index], 2);
-            float tdepth1 = min(gPrevdepth.x, gPrevdepth.y);
-            float tdepth2 = min(gPrevdepth.z, gPrevdepth.w);
-            float fPrevdepth = min(tdepth1, tdepth2);
+        for (int index = 0; index < 4; ++index) {
+            ivec2 o = sampleOffset[index];
+            float d00 = texelFetch(MotionDepthAlphaBuffer, clamp(Prevbase + o + ivec2(0, 0), ivec2(0), MaxPos), 0).z;
+            float d10 = texelFetch(MotionDepthAlphaBuffer, clamp(Prevbase + o + ivec2(1, 0), ivec2(0), MaxPos), 0).z;
+            float d01 = texelFetch(MotionDepthAlphaBuffer, clamp(Prevbase + o + ivec2(0, 1), ivec2(0), MaxPos), 0).z;
+            float d11 = texelFetch(MotionDepthAlphaBuffer, clamp(Prevbase + o + ivec2(1, 1), ivec2(0), MaxPos), 0).z;
+            float fPrevdepth = min(min(d00, d10), min(d01, d11));
 
             float Depthsep = Ksep_Kfov_diagonal * (1.0 - min(fPrevdepth, depth));
             float weight = Bilinweights[index];
-            Wdepth += clamp(Depthsep / (abs(fPrevdepth - depth) + EPSILON), 0.0, 1.0) * weight;
-
-            vec2 gPrevdepth2 =
-                textureGatherOffset(MotionDepthAlphaBuffer, PrevUV, sampleOffset[index + int(1)], 2)
-                    .zw;
-            fPrevdepth = min(min(gPrevdepth2.x, gPrevdepth2.y), tdepth2);
-            Depthsep = Ksep_Kfov_diagonal * (1.0 - min(fPrevdepth, depth));
-            weight = Bilinweights[index + int(1)];
             Wdepth += clamp(Depthsep / (abs(fPrevdepth - depth) + EPSILON), 0.0, 1.0) * weight;
         }
         depthclip = clamp(1.0f - Wdepth, 0.0, 1.0);
     }
 
     vec2 current_luma_diff;
-    uint prev_luma_diff_pack = textureGather(PrevLumaHistory, PrevUV, 0).w;
+    ivec2 PrevLumaPos = clamp(ivec2(PrevUV * vec2(params.renderSize)), ivec2(0), MaxPos);
+    uint prev_luma_diff_pack = texelFetch(PrevLumaHistory, PrevLumaPos, 0).x;
     vec2 prev_luma_diff;
     prev_luma_diff.x = unpackHalf2x16(prev_luma_diff_pack >> 16u).x;
     prev_luma_diff.y = unpackHalf2x16((prev_luma_diff_pack & uint(0xFFFF))).x;

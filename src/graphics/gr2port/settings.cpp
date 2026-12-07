@@ -75,8 +75,11 @@ constexpr std::pair<Outlines, std::string_view> OutlineNames[] = {
 };
 
 constexpr std::pair<Upscaler, std::string_view> UpscalerNames[] = {
-    {Upscaler::Off, "off"},   {Upscaler::Fsr3, "fsr3"}, {Upscaler::Fsr4, "fsr4"},
-    {Upscaler::Dlss, "dlss"}, {Upscaler::Xess, "xess"}, {Upscaler::Sgsr2, "sgsr2"},
+    {Upscaler::Off, "off"},          {Upscaler::Fsr3, "fsr3"},
+    {Upscaler::Fsr4, "fsr4"},        {Upscaler::Dlss, "dlss"},
+    {Upscaler::Xess, "xess"},        {Upscaler::Sgsr2, "sgsr2"},
+    {Upscaler::Bilinear, "bilinear"},{Upscaler::Fsr1, "fsr1"},
+    {Upscaler::Nis, "nis"},          {Upscaler::Sgsr2TwoPass, "sgsr2_2pass"},
 };
 
 constexpr std::pair<LowLatency, std::string_view> LowLatencyNames[] = {
@@ -97,6 +100,8 @@ constexpr std::pair<UpscaleQuality, std::string_view> UpscaleQualityNames[] = {
     {UpscaleQuality::Balanced, "balanced"},
     {UpscaleQuality::Performance, "performance"},
     {UpscaleQuality::UltraPerformance, "ultra_performance"},
+    {UpscaleQuality::Scale75, "scale_75"},
+    {UpscaleQuality::Scale83, "scale_83"},
 };
 
 constexpr std::pair<CrashCatcher, std::string_view> CrashCatcherNames[] = {
@@ -253,6 +258,11 @@ void ReadGame(const json& section, Game& game) {
 
 Values FromJson(const json& root) {
     Values values;
+#ifdef GR2_HORIZON_NATIVE
+    values.graphics.upscaler = Upscaler::Sgsr2;
+    values.graphics.upscale_quality = UpscaleQuality::Quality;
+    values.graphics.upscale_sharpening = 20;
+#endif
     if (const auto fork = root.find(ForkSection); fork != root.end() && fork->is_object()) {
         values.game.halloween_items = ReadBool(*fork, HalloweenKey, values.game.halloween_items);
     }
@@ -447,6 +457,14 @@ bool Write(const Values& values) {
     }
     std::error_code error;
     std::filesystem::rename(written, ConfigPath(), error);
+#ifdef GR2_HORIZON_NATIVE
+    if (error) {
+        std::error_code rm_err;
+        std::filesystem::remove(ConfigPath(), rm_err);
+        error.clear();
+        std::filesystem::rename(written, ConfigPath(), error);
+    }
+#endif
     if (error) {
         LOG_ERROR(Config, "GR2port: could not replace {}: {}",
                   Common::FS::PathToUTF8String(ConfigPath()), error.message());

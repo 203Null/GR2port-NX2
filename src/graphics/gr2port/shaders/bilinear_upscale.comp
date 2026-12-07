@@ -1,0 +1,41 @@
+// SPDX-FileCopyrightText: Copyright 2026 GR2port
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#version 460
+#extension GL_GOOGLE_include_directive : require
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform texture2D src_tex;
+layout(set = 0, binding = 1) uniform sampler src_sampler;
+#ifdef SRGB_OUT
+layout(set = 0, binding = 2, rgba8) uniform writeonly image2D dst_img;
+#else
+layout(set = 0, binding = 2, rgba16f) uniform writeonly image2D dst_img;
+#endif
+
+layout(push_constant) uniform Constants {
+    uvec2 src_size;
+    uvec2 dst_size;
+    float sharpness;
+    uint pad;
+};
+
+#ifdef SRGB_OUT
+#include "picture_encode.glsl"
+#endif
+
+void main() {
+    const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    if (pixel.x >= int(dst_size.x) || pixel.y >= int(dst_size.y)) {
+        return;
+    }
+    const vec2 uv = (vec2(pixel) + 0.5) / vec2(dst_size);
+    const vec3 color = max(textureLod(sampler2D(src_tex, src_sampler), uv, 0.0).rgb, vec3(0.0));
+#ifdef SRGB_OUT
+    const vec3 enc = clamp(vec3(Encode(color.r), Encode(color.g), Encode(color.b)), 0.0, 1.0);
+    imageStore(dst_img, pixel, vec4(enc, 1.0));
+#else
+    imageStore(dst_img, pixel, vec4(color, 1.0));
+#endif
+}

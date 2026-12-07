@@ -97,6 +97,32 @@
 #include "graphics/gr2port/water.h"
 #include "graphics/gr2port/window.h"
 #include "graphics/gr2port/world.h"
+#ifdef GR2_HORIZON_NATIVE
+#include "graphics/gr2port/switch2/horizon-thread.h"
+#include "graphics/gr2port/switch2/horizon-window.h"
+extern "C" {
+typedef struct Gr2PowerTelemetry {
+    uint32_t cpu_cur_mhz;
+    uint32_t cpu_cap_mhz;
+    uint32_t gpu_cur_mhz;
+    uint32_t gpu_cap_mhz;
+    uint32_t emc_cur_mhz;
+    uint32_t emc_cap_mhz;
+    float soc_temp_c;
+    uint32_t battery_pct;
+    uint8_t power_state;
+    uint8_t charger_type;
+    uint8_t thermal_throttled;
+    uint8_t _pad;
+} Gr2PowerTelemetry;
+void gr2_wifi_get_telemetry(uint32_t* cpu_mhz, uint32_t* gpu_mhz, uint32_t* emc_mhz,
+                            float* soc_temp_c, bool* docked) __attribute__((weak));
+void gr2_wifi_get_telemetry_ex(Gr2PowerTelemetry* out) __attribute__((weak));
+void gr2_app0_get_io_summary(double* sd_mbps, double* hit_pct, double* req_mb)
+    __attribute__((weak));
+void gr2_horizon_poll_power_profile_display(void) __attribute__((weak));
+}
+#endif
 
 namespace Gr2Port::Renderer {
 
@@ -128,7 +154,7 @@ bool WaitIdle(const Device& d) {
 // GPU timestamps per frame: the start, after the uploads, after the deformers, after each cascade,
 // after the fog's cells, the surfaces, the lines, the occlusion, the light, the forward draws, the
 // fog's apply, the meter and the bloom, and the end.
-constexpr u32 Timestamps = 13 + Scene::Cascades;
+constexpr u32 Timestamps = 15 + Scene::Cascades;
 constexpr u32 FogTimestamp = 3 + Scene::Cascades;
 constexpr u32 SurfacesTimestamp = FogTimestamp + 1;
 constexpr u32 LinesTimestamp = SurfacesTimestamp + 1;
@@ -138,10 +164,13 @@ constexpr u32 ForwardTimestamp = SurfacesTimestamp + 4;
 constexpr u32 FogApplyTimestamp = SurfacesTimestamp + 5;
 constexpr u32 MeterTimestamp = SurfacesTimestamp + 6;
 constexpr u32 BloomTimestamp = SurfacesTimestamp + 7;
+constexpr u32 UpscalerStartTimestamp = SurfacesTimestamp + 8;
+constexpr u32 UpscalerEndTimestamp = SurfacesTimestamp + 9;
+constexpr u32 EndTimestamp = SurfacesTimestamp + 10;
 // GPU intervals per frame: the whole frame, the deformers, each cascade, the fog's cells, the
 // surfaces, the lines, the occlusion, the light, the forward draws, the fog's apply, the meter, the
-// bloom and the picture.
-constexpr u32 Intervals = 12 + Scene::Cascades;
+// bloom, the picture (post-bloom to frame end), and the isolated upscaler interval.
+constexpr u32 Intervals = 13 + Scene::Cascades;
 constexpr u32 DeformerInterval = 1;
 constexpr u32 FirstCascadeInterval = 2;
 constexpr u32 FogInterval = FirstCascadeInterval + Scene::Cascades;
@@ -154,6 +183,7 @@ constexpr u32 FogApplyInterval = SurfacesInterval + 5;
 constexpr u32 MeterInterval = SurfacesInterval + 6;
 constexpr u32 BloomInterval = SurfacesInterval + 7;
 constexpr u32 PictureInterval = SurfacesInterval + 8;
+constexpr u32 UpscalerInterval = SurfacesInterval + 9;
 constexpr u32 ReportFrames = 600;
 constexpr vk::Format DepthFormat = vk::Format::eD32Sfloat;
 // The game's own picture: the scene's size when the chosen one finds no room.
@@ -237,6 +267,7 @@ struct CharacterPush {
 struct Slot {
     vk::CommandPool pool;
     vk::CommandBuffer commands;
+    vk::CommandBuffer real_commands;
     vk::Fence done;
     vk::Semaphore acquired;
     // The image of the frame's generated present.
@@ -256,7 +287,7 @@ struct Published {
     u32 timed = 0;
     double work_ms = 0.0;
     double wait_ms = 0.0;
-    double gpu_ms = 0.0;
+    std::array<double, Intervals> gpu_ms{};
     u64 capture_ns = 0;
 };
 constexpr auto PublishPeriod = std::chrono::milliseconds{500};
@@ -371,7 +402,8 @@ private:
     void RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Header& header,
                      const SceneRing::Packet& packet, u64 offset, u64 game_frames, float game_step);
     void Record(Slot& slot, u32 index, std::optional<u32> generated,
-                const SceneRing::Packet& packet, const Scene::Header& header);
+                const SceneRing::Packet& packet, const Scene::Header& header,
+                bool sequential_gen = false);
     void RecordWindow(vk::CommandBuffer cmd, const Scene::Header& header, u32 index,
                       bool generated);
     void ReadTimes(u32 slot_index);
@@ -382,11 +414,12 @@ private:
     void LogLight(const SceneRing::Packet& packet);
     void DrawCharacters(vk::CommandBuffer cmd, Scene::DrawList list, const Pipeline& pipeline,
                         std::span<const vk::DescriptorSet> sets, const Scene::Header& header,
-                        const SceneRing::Packet& packet, vk::Extent2D extent,
+                        const SceneRing::Packet& packet, vk::Extent2D extent, u32 merged_slot,
                         bool glow_pass = false);
     void MeasureMotion(const SceneRing::Packet& packet);
     void RecordCharacterMotion(vk::CommandBuffer cmd, const Scene::Header& header,
-                               const SceneRing::Packet& packet, vk::Extent2D extent);
+                               const SceneRing::Packet& packet, vk::Extent2D extent,
+                               u32 merged_slot);
     void RecordSnapshot(vk::CommandBuffer cmd, vk::Image image);
     void SaveSnapshot();
     void Report();
@@ -478,12 +511,26 @@ private:
 
 // Set when the stored settings changed; the render thread takes them before its next frame.
 std::atomic<bool> g_settings_changed{false};
+#ifdef GR2_HORIZON_NATIVE
+std::atomic<bool> g_horizon_ready{};
+std::atomic<bool> g_scene_drawing_enabled{true};
+pthread_t g_horizon_thread;
+bool g_horizon_joinable;
+#endif
 
 bool Thread::Init() {
+#ifndef GR2_HORIZON_NATIVE
     start_step = "showing the window";
     window = Window::Show();
+    if (window == nullptr) {
+        return false;
+    }
+#endif
     start_step = "starting Vulkan and picking the GPU";
-    if (window == nullptr || !CreateDevice(window, d)) {
+#ifdef GR2_HORIZON_NATIVE
+    LOG_INFO(Render_Vulkan, "GR2port Horizon renderer Init: {}", start_step);
+#endif
+    if (!CreateDevice(window, d)) {
         return false;
     }
     start_step = "setting up the renderer";
@@ -491,6 +538,9 @@ bool Thread::Init() {
 }
 
 bool Thread::Make(bool first) {
+#ifdef GR2_HORIZON_NATIVE
+    LOG_INFO(Render_Vulkan, "GR2port Horizon renderer Init: {}", start_step);
+#endif
     const auto& dl = d.dispatch;
     for (Slot& slot : slots) {
         slot.pool = d.device
@@ -501,9 +551,11 @@ bool Thread::Make(bool first) {
         const vk::CommandBufferAllocateInfo info{
             .commandPool = slot.pool,
             .level = vk::CommandBufferLevel::ePrimary,
-            .commandBufferCount = 1,
+            .commandBufferCount = 2,
         };
-        slot.commands = d.device.allocateCommandBuffers(info, dl).value.front();
+        const auto allocated = d.device.allocateCommandBuffers(info, dl).value;
+        slot.commands = allocated[0];
+        slot.real_commands = allocated[1];
         slot.done =
             d.device.createFence({.flags = vk::FenceCreateFlagBits::eSignaled}, nullptr, dl).value;
         slot.acquired = d.device.createSemaphore({}, nullptr, dl).value;
@@ -553,6 +605,10 @@ bool Thread::Make(bool first) {
         }
     }
     const GamePatches::Picture picture = GamePatches::ChosenPicture();
+#ifdef GR2_HORIZON_NATIVE
+    LOG_INFO(Render_Vulkan, "GR2port Horizon renderer Init: initial picture {}x{}", picture.width,
+             picture.height);
+#endif
     first_extent = vk::Extent2D{picture.width, picture.height};
     if (!Upscaler::Start(d, *memory, first_extent)) {
         return false;
@@ -561,8 +617,25 @@ bool Thread::Make(bool first) {
     swapchain->SetTwoAcquired(FrameGeneration::Made());
     LowLatency::Start(d);
     LowLatency::Choose(graphics.low_latency);
-    if (!Meshes::Start(d, *memory) || !Textures::Start(d, *memory) || !Ui::Start(d, *memory) ||
-        !ImGuiRelay::Start(d, *memory) || !Shadows::Start(d, *memory, FramesInFlight) ||
+    if (!Meshes::Start(d, *memory)) {
+        return false;
+    }
+#ifdef GR2_HORIZON_NATIVE
+    LOG_INFO(Render_Vulkan, "GR2port Horizon renderer Init: meshes ready, starting texture cache");
+#endif
+    if (!Textures::Start(d, *memory)) {
+        return false;
+    }
+#ifdef GR2_HORIZON_NATIVE
+    LOG_INFO(Render_Vulkan, "GR2port Horizon renderer Init: texture cache ready, starting UI");
+#endif
+    if (!Ui::Start(d, *memory)) {
+        return false;
+    }
+#ifdef GR2_HORIZON_NATIVE
+    LOG_INFO(Render_Vulkan, "GR2port Horizon renderer Init: UI ready, starting world passes");
+#endif
+    if (!ImGuiRelay::Start(d, *memory) || !Shadows::Start(d, *memory, FramesInFlight) ||
         !Deformers::Start(d, *memory) || !Velocity::Start(d, *memory) ||
         !Look::Start(d, *memory, DepthFormat) ||
         !World::Start(d, *memory, DepthFormat, Look::SceneFormat) ||
@@ -621,7 +694,11 @@ bool Thread::Make(bool first) {
                                                              .push_constant_bytes = character_push,
                                                              .set_layouts = depth_set_layouts,
                                                          });
+#ifdef GR2_HORIZON_NATIVE
+    if (d.vertex_stores) {
+#else
     if (Velocity::CharacterMotion()) {
+#endif
         character_motion_pipeline =
             CreateGraphicsPipeline(d, {
                                           .vertex = character_motion_vertex,
@@ -712,7 +789,12 @@ bool Thread::Make(bool first) {
         !interior_pipeline.pipeline || !interior_depth_pipeline.pipeline ||
         !lambert_pipeline.pipeline || !lambert_depth_pipeline.pipeline ||
         !vision_pipeline.pipeline || !character_glow_pipeline.pipeline ||
-        (Velocity::CharacterMotion() && !character_motion_pipeline.pipeline)) {
+#ifdef GR2_HORIZON_NATIVE
+        (d.vertex_stores && !character_motion_pipeline.pipeline)
+#else
+        (Velocity::CharacterMotion() && !character_motion_pipeline.pipeline)
+#endif
+    ) {
         return false;
     }
     std::array<SceneRing::Memory, SceneRing::Slots> slot_memory;
@@ -783,9 +865,9 @@ bool Thread::Rebuild() {
     character_depth = {};
     slots = {};
     timestamps = nullptr;
-    scene_extent = {};
-    render_extent = {};
-    refused_extent = {};
+    scene_extent = vk::Extent2D{};
+    render_extent = vk::Extent2D{};
+    refused_extent = vk::Extent2D{};
     next = 0;
     held_back = 0;
     camera_drawn = false;
@@ -822,12 +904,19 @@ bool Thread::Recreate() {
     if (Catcher::On) {
         Catcher::Note("the swapchain is made again", 0);
     }
-    const Window::Size size = Window::PixelSize();
-    swapchain_size = size;
     (void)FrameGeneration::WaitPresents(0);
     if (!WaitIdle(d)) {
         return false;
     }
+#ifdef GR2_HORIZON_NATIVE
+    if (gr2_horizon_output_resize_pending()) {
+        swapchain->Release();
+        gr2_horizon_apply_output_resize();
+        scene_stale = true;
+    }
+#endif
+    const Window::Size size = Window::PixelSize();
+    swapchain_size = size;
 #ifdef __ANDROID__
     // The app came back from the background to a new native window: the swapchain goes to a
     // surface made for it.
@@ -841,7 +930,27 @@ bool Thread::Recreate() {
     // The splash's swapchain stays SDR; the game's takes HDR10 where the settings ask for it.
     const Settings::Display display = Settings::Get().display;
     swapchain->SetHdr(display.hdr);
+#ifdef GR2_HORIZON_NATIVE
+    if (!swapchain->Create(size.width, size.height)) {
+        if (size.width > 1920u || size.height > 1080u) {
+            LOG_WARNING(Render_Vulkan,
+                        "GR2port Horizon: swapchain {}x{} failed; falling back to 1920x1080",
+                        size.width, size.height);
+            swapchain->Release();
+            gr2_horizon_set_output_size(1920u, 1080u);
+            gr2_horizon_apply_output_resize();
+            const Window::Size fb_size = Window::PixelSize();
+            swapchain_size = fb_size;
+            needs_swapchain = !swapchain->Create(fb_size.width, fb_size.height);
+        } else {
+            needs_swapchain = true;
+        }
+    } else {
+        needs_swapchain = false;
+    }
+#else
     needs_swapchain = !swapchain->Create(size.width, size.height);
+#endif
     const float paper_white = static_cast<float>(std::max(display.hdr_paper_white_nits, 1u));
     const float white = swapchain->Hdr() ? paper_white / 10000.0f : 0.0f;
     hdr_peak = swapchain->Hdr()
@@ -856,9 +965,17 @@ bool Thread::Recreate() {
     return !needs_swapchain;
 }
 
+#ifdef GR2_HORIZON_NATIVE
+static u32 g_horizon_resize_oom_streak = 0;
+#endif
+
 // Takes the stored settings where they change while the game runs. The GPU is idle meanwhile:
 // the frames in flight drew with the earlier ones.
 void Thread::TakeSettings() {
+#ifdef GR2_HORIZON_NATIVE
+    g_horizon_resize_oom_streak = 0;
+    refused_extent = vk::Extent2D{};
+#endif
     if (Catcher::On) {
         Catcher::Note("settings change while the game runs", 0);
     }
@@ -878,8 +995,40 @@ void Thread::TakeSettings() {
         now.anisotropic_filtering = graphics.anisotropic_filtering;
     }
     Look::Choose(now.bloom, now.antialiasing, now.upscale_sharpening);
+#ifdef GR2_HORIZON_NATIVE
+    const bool upscaler_changed =
+        (now.upscaler != graphics.upscaler || now.upscale_quality != graphics.upscale_quality);
+    if (upscaler_changed) {
+        Upscaler::Stop();
+        vk::Extent2D pic = scene_extent.width ? scene_extent : first_extent;
+        const vk::Extent2D out_win = swapchain ? swapchain->Extent() : vk::Extent2D{};
+        if (out_win.width > 0 && out_win.height > 0) {
+            const vk::Extent2D capped{
+                std::min<u32>(out_win.width, 1920u),
+                std::min<u32>(out_win.height, 1080u),
+            };
+            if (capped.width < pic.width || capped.height < pic.height ||
+                pic.width > 1920u || pic.height > 1080u) {
+                pic = capped;
+            }
+        }
+        if (!Upscaler::Start(d, *memory, pic)) {
+            Upscaler::Stop();
+        }
+        Velocity::Reconfigure();
+        Textures::SetAnisotropy(now.anisotropic_filtering);
+        scene_stale = true;
+        const vk::Extent2D r_ext = Upscaler::RenderExtent(pic);
+        LOG_INFO(Render_Vulkan, "GR2port: live upscaler switched -> {} ({}x{} -> {}x{})",
+                 static_cast<u32>(now.upscaler), r_ext.width, r_ext.height, pic.width, pic.height);
+    } else if (now.antialiasing != graphics.antialiasing) {
+        Velocity::Reconfigure();
+    }
+#endif
     scene_stale = Upscaler::SetSharpened(now.upscale_sharpening > 0) || scene_stale;
+#ifndef GR2_HORIZON_NATIVE
     HudParts::Choose(now);
+#endif
     World::Choose(now.decals);
     // The light reads the last lines and the last occlusion.
     constexpr auto Off = Settings::Quality::Off;
@@ -890,8 +1039,25 @@ void Thread::TakeSettings() {
     }
     Glass::Choose(now.glass_refraction);
     Particles::Choose(now.distortion);
-    Fog::Choose(now.fog_shadows);
-    MotionBlur::Choose(now.motion_blur == Settings::Quality::Low);
+    if (Fog::Choose(now.fog, now.fog_shadows)) {
+        scene_stale = true;
+    }
+#ifdef GR2_HORIZON_NATIVE
+    if (now.ambient_occlusion != Off &&
+        World::ChooseOcclusion(now.ambient_occlusion != Settings::Quality::Original)) {
+        scene_stale = true;
+    }
+#endif
+    const bool mb_was_on = graphics.motion_blur != Settings::Quality::Off;
+    const bool mb_now_on = now.motion_blur != Settings::Quality::Off;
+    MotionBlur::Choose(now.motion_blur == Settings::Quality::Low, mb_now_on);
+#ifdef GR2_HORIZON_NATIVE
+    if (mb_was_on != mb_now_on) {
+        scene_stale = true;
+    }
+#else
+    (void)mb_was_on;
+#endif
     memory->CapBudget(now.texture_streaming_mb);
     if (live.display.vsync != vsync) {
         vsync = live.display.vsync;
@@ -931,10 +1097,20 @@ bool Thread::ResizeScene(vk::Extent2D output) {
     Upscaler::SetInputs(depth.image, depth.view, Velocity::MotionImage(), Velocity::MotionView());
     FrameGeneration::Resize(extent, output, depth.view);
     if (!Look::Resize(extent, output, Ui::TargetFormat, depth.view) ||
-        !ShadowTrace::Resize(extent, depth.view) ||
-        !MotionBlur::Resize(extent, Velocity::View(), depth.view, character_depth.view,
-                            Look::SceneImage(), Look::SceneView()) ||
-        !World::Resize(extent, depth.view, character_depth.view) || !Glass::Resize(extent) ||
+        !ShadowTrace::Resize(extent, depth.view)) {
+        return false;
+    }
+#ifdef GR2_HORIZON_NATIVE
+    LOG_INFO(Render_Vulkan, "GR2port Horizon: shadow targets ready; resizing motion blur");
+#endif
+    if (!MotionBlur::Resize(extent, Velocity::View(), depth.view, character_depth.view,
+                            Look::SceneImage(), Look::SceneView())) {
+        return false;
+    }
+#ifdef GR2_HORIZON_NATIVE
+    LOG_INFO(Render_Vulkan, "GR2port Horizon: motion blur targets ready; resizing world");
+#endif
+    if (!World::Resize(extent, depth.view, character_depth.view) || !Glass::Resize(extent) ||
         !Water::Resize(extent, Glass::BehindView()) || !SelfTranslucent::Resize(extent)) {
         return false;
     }
@@ -947,7 +1123,7 @@ bool Thread::ResizeScene(vk::Extent2D output) {
     render_extent = extent;
     // The picture's pipeline is made with the first images.
     SavePipelineCache(d);
-    LOG_INFO(Render_Vulkan, "GR2port: the scene is drawn at {}x{} for a picture of {}x{}",
+    LOG_INFO(Render_Vulkan, "GR2port: scene targets ready at {}x{} for a picture of {}x{}",
              extent.width, extent.height, output.width, output.height);
     return true;
 }
@@ -965,9 +1141,60 @@ bool Thread::SizeScene(const Scene::Header& header, const u8* packet) {
             extent = world;
         }
     }
-    if ((extent == scene_extent && !scene_stale) || ResizeScene(extent)) {
+#ifdef GR2_HORIZON_NATIVE
+    if (swapchain) {
+        const vk::Extent2D out_win = swapchain->Extent();
+        if (out_win.width > 0 && out_win.height > 0) {
+            const vk::Extent2D capped{
+                std::min<u32>(out_win.width, 1920u),
+                std::min<u32>(out_win.height, 1080u),
+            };
+            if (capped.width < extent.width || capped.height < extent.height ||
+                extent.width > 1920u || extent.height > 1080u) {
+                extent = capped;
+            }
+        }
+    }
+#endif
+    if (extent == scene_extent && !scene_stale) {
         return true;
     }
+#ifdef GR2_HORIZON_NATIVE
+    if (g_horizon_resize_oom_streak >= 3) {
+        return false;
+    }
+    if (ResizeScene(extent)) {
+        g_horizon_resize_oom_streak = 0;
+        return true;
+    }
+    const vk::Extent2D tried_render = Upscaler::RenderExtent(extent);
+    if (tried_render.width > 1280 || tried_render.height > 720) {
+        LOG_ERROR(Render_Vulkan,
+                  "GR2port Horizon: OOM resizing scene at {}x{} (output {}x{}); falling back to "
+                  "720p Fast",
+                  tried_render.width, tried_render.height, extent.width, extent.height);
+        Settings::Update([](Settings::Values& v) {
+            v.graphics.upscaler = Settings::Upscaler::Bilinear;
+            v.graphics.upscale_quality = Settings::UpscaleQuality::Quality;
+        });
+        graphics.upscaler = Settings::Upscaler::Bilinear;
+        graphics.upscale_quality = Settings::UpscaleQuality::Quality;
+        Upscaler::Stop();
+        if (!Upscaler::Start(d, *memory, extent)) {
+            Upscaler::Stop();
+        }
+        Velocity::Reconfigure();
+        if (ResizeScene(extent)) {
+            g_horizon_resize_oom_streak = 0;
+            return true;
+        }
+    }
+    ++g_horizon_resize_oom_streak;
+#else
+    if (ResizeScene(extent)) {
+        return true;
+    }
+#endif
     LOG_ERROR(Render_Vulkan, "GR2port: no room for the scene's images at {}x{}", extent.width,
               extent.height);
     refused_extent = extent;
@@ -978,7 +1205,8 @@ bool Thread::SizeScene(const Scene::Header& header, const u8* packet) {
 // the bloom's glow draws when glow_pass is set.
 void Thread::DrawCharacters(vk::CommandBuffer cmd, Scene::DrawList list, const Pipeline& pipeline,
                             std::span<const vk::DescriptorSet> sets, const Scene::Header& header,
-                            const SceneRing::Packet& packet, vk::Extent2D extent, bool glow_pass) {
+                            const SceneRing::Packet& packet, vk::Extent2D extent, u32 merged_slot,
+                            bool glow_pass) {
     const auto& dl = d.dispatch;
     const u32 count = header.draw_commands[static_cast<u32>(list)];
     if (count == 0) {
@@ -1008,7 +1236,7 @@ void Thread::DrawCharacters(vk::CommandBuffer cmd, Scene::DrawList list, const P
     cmd.setScissor(0, scissor, dl);
     cmd.pushConstants(pipeline.layout, vk::ShaderStageFlagBits::eAllGraphics, 0, sizeof(push),
                       &push, dl);
-    MergedDraws::Draw(cmd, list, packet.slot);
+    MergedDraws::Draw(cmd, list, merged_slot);
 }
 
 void Thread::ReadTimes(u32 slot_index) {
@@ -1024,7 +1252,16 @@ void Thread::ReadTimes(u32 slot_index) {
     if (result == vk::Result::eSuccess && std::ranges::is_sorted(ticks)) {
         const double ms = d.timestamp_period * 1e-6;
         for (u32 i = 0; i < Intervals; i++) {
-            const u64 elapsed = i == 0 ? ticks[Timestamps - 1] - ticks[0] : ticks[i + 1] - ticks[i];
+            u64 elapsed = 0;
+            if (i == 0) {
+                elapsed = ticks[EndTimestamp] - ticks[0];
+            } else if (i == PictureInterval) {
+                elapsed = ticks[EndTimestamp] - ticks[BloomTimestamp];
+            } else if (i == UpscalerInterval) {
+                elapsed = ticks[UpscalerEndTimestamp] - ticks[UpscalerStartTimestamp];
+            } else {
+                elapsed = ticks[i + 1] - ticks[i];
+            }
             stats.gpu_ms[i] += static_cast<double>(elapsed) * ms;
             stats.gpu_min_ms[i] = std::min(stats.gpu_min_ms[i], static_cast<double>(elapsed) * ms);
         }
@@ -1312,7 +1549,8 @@ void Thread::MeasureMotion(const SceneRing::Packet& packet) {
 // upscaler and frame generation: the vertices keep their clip positions in the packet frame's half
 // of the clip history and read the last frame's from the other half.
 void Thread::RecordCharacterMotion(vk::CommandBuffer cmd, const Scene::Header& header,
-                                   const SceneRing::Packet& packet, vk::Extent2D extent) {
+                                   const SceneRing::Packet& packet, vk::Extent2D extent,
+                                   u32 merged_slot) {
     const auto& dl = d.dispatch;
     constexpr auto Compute = vk::PipelineStageFlagBits2::eComputeShader;
     constexpr auto Vertex = vk::PipelineStageFlagBits2::eVertexShader;
@@ -1351,7 +1589,7 @@ void Thread::RecordCharacterMotion(vk::CommandBuffer cmd, const Scene::Header& h
                        dl);
     const std::array depth_sets{Textures::Set()};
     DrawCharacters(cmd, Scene::DrawList::Character, character_motion_pipeline, depth_sets, header,
-                   packet, extent);
+                   packet, extent, merged_slot);
     cmd.endRendering(dl);
     ImageBarrier(d, cmd, Velocity::CharacterMotionImage(), vk::ImageLayout::eColorAttachmentOptimal,
                  vk::ImageLayout::eShaderReadOnlyOptimal, Output,
@@ -1367,6 +1605,11 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                          float game_step) {
     const auto& dl = d.dispatch;
     const vk::Extent2D extent = render_extent;
+#ifdef GR2_HORIZON_NATIVE
+    const u32 merged_slot = slot_index;
+#else
+    const u32 merged_slot = packet.slot;
+#endif
     const bool drawn = header.draws != 0 && header.indices <= frame_indices;
     if (header.indices > frame_indices) {
         stats.refused++;
@@ -1429,7 +1672,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     if (drawn) {
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Shadows);
         Shadows::Record(cmd, header, packet.data, packet.address, scene_slots[packet.slot].buffer,
-                        offset, timestamps, Timestamps * slot_index + 3, slot_index, packet.slot);
+                        offset, timestamps, Timestamps * slot_index + 3, slot_index, merged_slot);
     } else if (timestamps) {
         for (u32 c = 0; c < Scene::Cascades; c++) {
             cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, timestamps,
@@ -1472,7 +1715,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
                   vk::AccessFlagBits2::eNone, depth_tests, depth_writes);
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Surfaces);
     World::RecordSurfaces(cmd, header, packet.data, drawn, packet.address,
-                          scene_slots[packet.slot].buffer, offset, packet.slot, depth);
+                          scene_slots[packet.slot].buffer, offset, merged_slot, depth);
     if (timestamps) {
         cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, timestamps,
                             Timestamps * slot_index + SurfacesTimestamp, dl);
@@ -1510,26 +1753,26 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
             {.renderArea = {{0, 0}, extent}, .layerCount = 1, .pDepthAttachment = &characters}, dl);
         const std::array depth_sets{Textures::Set()};
         DrawCharacters(cmd, Scene::DrawList::Lambert, lambert_depth_pipeline, depth_sets, header,
-                       packet, extent);
+                       packet, extent, merged_slot);
         Enemies::RecordDepth(cmd, header, packet.address, scene_slots[packet.slot].buffer, offset,
                              extent);
         // The screens' depth takes the interiors' pipeline: the same vertex program and state.
         DrawCharacters(cmd, Scene::DrawList::Vision, interior_depth_pipeline, depth_sets, header,
-                       packet, extent);
+                       packet, extent, merged_slot);
         // With its motion measured, the Character list draws last, in a pass of its own.
         if (!Velocity::CharacterMotion()) {
             DrawCharacters(cmd, Scene::DrawList::Character, character_depth_pipeline, depth_sets,
-                           header, packet, extent);
+                           header, packet, extent, merged_slot);
         }
         DrawCharacters(cmd, Scene::DrawList::Interior, interior_depth_pipeline, depth_sets, header,
-                       packet, extent);
+                       packet, extent, merged_slot);
         cmd.endRendering(dl);
         if (Velocity::CharacterMotion()) {
             ImageBarrier(d, cmd, character_depth.image,
                          vk::ImageLayout::eDepthStencilAttachmentOptimal,
                          vk::ImageLayout::eDepthStencilAttachmentOptimal, depth_tests, depth_writes,
                          depth_tests, depth_writes, vk::ImageAspectFlagBits::eDepth);
-            RecordCharacterMotion(cmd, header, packet, extent);
+            RecordCharacterMotion(cmd, header, packet, extent, merged_slot);
         }
         ImageBarrier(d, cmd, character_depth.image, vk::ImageLayout::eDepthStencilAttachmentOptimal,
                      vk::ImageLayout::eDepthStencilReadOnlyOptimal, depth_tests, depth_writes,
@@ -1547,7 +1790,7 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     // The velocity's readers: the antialias program, the motion blur, the upscalers and frame
     // generation.
     if (graphics.antialiasing || graphics.motion_blur != Settings::Quality::Off ||
-        Upscaler::Active() || FrameGeneration::Made()) {
+        Upscaler::NeedsVelocity() || FrameGeneration::Made()) {
         Velocity::Record(cmd, drawn, packet.address);
     }
     const auto* light = reinterpret_cast<const Scene::Light*>(packet.data + Scene::LightOffset);
@@ -1635,16 +1878,17 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
         DeviceLost::Mark(d, cmd, DeviceLost::Pass::Characters, rendering);
         const std::array sets{Textures::Set(), Shadows::Set(), SelfTranslucent::Set()};
         DrawCharacters(cmd, Scene::DrawList::Lambert, lambert_pipeline, sets, header, packet,
-                       extent);
+                       extent, merged_slot);
         PassTimes::Mark(cmd, PassTimes::Pass::Lambert);
         Enemies::RecordForward(cmd, header, packet.address, scene_slots[packet.slot].buffer, offset,
                                extent);
         PassTimes::Mark(cmd, PassTimes::Pass::EnemiesForward);
-        DrawCharacters(cmd, Scene::DrawList::Vision, vision_pipeline, sets, header, packet, extent);
+        DrawCharacters(cmd, Scene::DrawList::Vision, vision_pipeline, sets, header, packet, extent,
+                       merged_slot);
         DrawCharacters(cmd, Scene::DrawList::Character, character_pipeline, sets, header, packet,
-                       extent);
+                       extent, merged_slot);
         DrawCharacters(cmd, Scene::DrawList::Interior, interior_pipeline, sets, header, packet,
-                       extent);
+                       extent, merged_slot);
         PassTimes::Mark(cmd, PassTimes::Pass::Characters);
     }
     if (header.sky != 0) {
@@ -1812,11 +2056,11 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     }
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Bloom);
     const std::array glow_sets{Textures::Set(), Shadows::Set(), SelfTranslucent::Set()};
-    Look::RecordBloom(cmd, header, packet.address, packet.slot,
+    Look::RecordBloom(cmd, header, packet.address, merged_slot,
                       [&](vk::CommandBuffer glow_cmd, vk::Extent2D glow_extent) {
                           DrawCharacters(glow_cmd, Scene::DrawList::CharacterGlow,
                                          character_glow_pipeline, glow_sets, header, packet,
-                                         glow_extent, true);
+                                         glow_extent, merged_slot, true);
                       });
     PassTimes::Mark(cmd, PassTimes::Pass::Bloom);
     if (timestamps) {
@@ -1830,7 +2074,9 @@ void Thread::RecordWorld(vk::CommandBuffer cmd, u32 slot_index, const Scene::Hea
     PassTimes::Mark(cmd, PassTimes::Pass::MotionBlur);
     DeviceLost::Mark(d, cmd, DeviceLost::Pass::Antialias);
     Look::RecordAntialias(cmd, packet.address, packet.data, hdr_peak > 0.0f,
-                          Ui::WorldExtent(header));
+                          Ui::TargetExtent(header.ui.world), timestamps,
+                          timestamps ? Timestamps * slot_index + UpscalerStartTimestamp : 0u,
+                          timestamps ? Timestamps * slot_index + UpscalerEndTimestamp : 0u);
     PassTimes::Mark(cmd, PassTimes::Pass::Antialias);
 }
 
@@ -1864,7 +2110,8 @@ void Thread::RecordWindow(vk::CommandBuffer cmd, const Scene::Header& header, u3
 }
 
 void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
-                    const SceneRing::Packet& packet, const Scene::Header& header) {
+                    const SceneRing::Packet& packet, const Scene::Header& header,
+                    bool sequential_gen) {
     const vk::CommandBuffer cmd = slot.commands;
     const auto& dl = d.dispatch;
     const u32 slot_index = static_cast<u32>(&slot - slots.data());
@@ -1882,7 +2129,12 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
     Textures::Update(cmd, frame, frame - FramesInFlight);
     Deformers::Update(cmd, frame, frame - FramesInFlight, header.frame);
     LogScene(header, packet);
-    MergedDraws::Record(cmd, header, SceneRing::SlotCommands(packet.slot), packet.slot);
+#ifdef GR2_HORIZON_NATIVE
+    const u32 merged_slot = slot_index;
+#else
+    const u32 merged_slot = packet.slot;
+#endif
+    MergedDraws::Record(cmd, header, SceneRing::SlotCommands(packet.slot), merged_slot);
     // Each slot is a buffer of its own, where its packet starts.
     const u64 offset = 0;
     Ui::Prepare(cmd, header, packet.data, frame);
@@ -1934,7 +2186,123 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
                    offset, hud, header.ui.runs, FrameGeneration::Hudless());
     }
     Photo::Record(*memory, cmd, header, slot_index);
-    Screenshot::Record(*memory, cmd, header, slot_index);
+    Screenshot::Record(*memory, cmd, header, slot_index, render_extent);
+#ifdef GR2_HORIZON_NATIVE
+    static u64 horizon_hud_tick = 0;
+    const int hud_mode = gr2_horizon_hud_mode();
+    const bool dlg_on = (gr2_savedialog_is_open != nullptr && gr2_savedialog_is_open());
+    const bool menu_on = (gr2_settings_menu_is_open != nullptr && gr2_settings_menu_is_open());
+    const bool modal_on = dlg_on || menu_on;
+    const FrameStats::Values fs = FrameStats::Get();
+    const double gap_ms =
+        header.frame_gap_ns > 0 ? static_cast<double>(header.frame_gap_ns) * 1e-6 : 33.33;
+    const double fps =
+        fs.present_fps > 0.05 ? fs.present_fps
+                              : (fs.game_fps > 0.05 ? fs.game_fps
+                                                    : (gap_ms > 0.1 ? 1000.0 / gap_ms : 0.0));
+    const double frame_ms = fps > 0.05 ? 1000.0 / fps : gap_ms;
+    ImGuiRelay::RecordHorizonFps(static_cast<float>(fps));
+    ImGuiRelay::RecordHorizonFrameMs(static_cast<float>(frame_ms));
+    if (hud_mode <= 0 && !modal_on) {
+        ImGuiRelay::ClearHorizonHud();
+    } else if (modal_on || (horizon_hud_tick++ % 3) == 0) {
+        const Memory::Budget mem = memory->DeviceBudget();
+        const vk::Extent2D win = swapchain->Extent();
+        const vk::Extent2D ren = Upscaler::RenderExtent(win);
+        uint32_t disp_hz = 60;
+        bool disp_vrr = false;
+        gr2_horizon_query_display(&disp_hz, &disp_vrr);
+        uint32_t cpu_mhz = 0, gpu_mhz = 0, emc_mhz = 0;
+        uint32_t cpu_cap_mhz = 0, gpu_cap_mhz = 0, battery_pct = 100;
+        int power_state = 0;
+        bool thermal_throttled = false;
+        float soc_temp_c = 0.0f;
+        bool docked = false;
+        if (gr2_wifi_get_telemetry_ex != nullptr) {
+            Gr2PowerTelemetry pt{};
+            gr2_wifi_get_telemetry_ex(&pt);
+            cpu_mhz = pt.cpu_cur_mhz;
+            cpu_cap_mhz = pt.cpu_cap_mhz;
+            gpu_mhz = pt.gpu_cur_mhz;
+            gpu_cap_mhz = pt.gpu_cap_mhz;
+            emc_mhz = pt.emc_cur_mhz;
+            soc_temp_c = pt.soc_temp_c;
+            battery_pct = pt.battery_pct;
+            power_state = static_cast<int>(pt.power_state);
+            docked = (pt.power_state == 2);
+            thermal_throttled = (pt.thermal_throttled != 0);
+        } else if (gr2_wifi_get_telemetry != nullptr) {
+            gr2_wifi_get_telemetry(&cpu_mhz, &gpu_mhz, &emc_mhz, &soc_temp_c, &docked);
+            power_state = docked ? 2 : 0;
+        }
+        double sd_mbps = 0.0, sd_hit = 0.0, sd_req_mb = 0.0;
+        if (gr2_app0_get_io_summary != nullptr) {
+            gr2_app0_get_io_summary(&sd_mbps, &sd_hit, &sd_req_mb);
+        }
+        const u32 active_render_w = render_extent.width ? render_extent.width : ren.width;
+        const u32 active_render_h = render_extent.height ? render_extent.height : ren.height;
+        ImGuiRelay::RenderHorizonHud({
+            .frame = packet.frame,
+            .swapchain_w = win.width,
+            .swapchain_h = win.height,
+            .scene_draws = header.draws,
+            .ui_draws = header.ui.draws,
+            .ui_targets = header.ui.targets,
+            .ui_only = header.ui.only != 0,
+            .frame_gen_active = FrameGeneration::Presents(swapchain->Hdr()),
+            .ab_swapped = (gr2_pad_ab_swapped != nullptr && gr2_pad_ab_swapped()),
+            .hud_mode = hud_mode,
+            .upscaler = static_cast<int>(Upscaler::ActiveUpscaler()),
+            .upscale_quality = static_cast<int>(graphics.upscale_quality),
+            .antialiasing = graphics.antialiasing,
+            .dialog_open = dlg_on,
+            .settings_menu_open = menu_on,
+            .confirm_cross = (gr2_confirm_is_cross == nullptr || gr2_confirm_is_cross()),
+            .display_hz = disp_hz,
+            .display_vrr = disp_vrr,
+            .fps_cap = gr2_get_fps_cap != nullptr ? gr2_get_fps_cap() : 60u,
+            .render_w = active_render_w,
+            .render_h = active_render_h,
+            .fps = fps,
+            .frame_ms = frame_ms,
+            .gpu_ms = fs.gpu_ms,
+            .render_ms = fs.render_ms,
+            .wait_ms = fs.wait_ms,
+            .capture_ms = fs.capture_ms,
+            .gpu_shadows_ms = fs.gpu_shadows_ms,
+            .gpu_world_ms = fs.gpu_world_ms,
+            .gpu_light_ms = fs.gpu_light_ms,
+            .gpu_post_ms = fs.gpu_post_ms,
+            .cpu_mhz = cpu_mhz,
+            .cpu_cap_mhz = cpu_cap_mhz,
+            .gpu_mhz = gpu_mhz,
+            .gpu_cap_mhz = gpu_cap_mhz,
+            .emc_mhz = emc_mhz,
+            .soc_temp_c = soc_temp_c,
+            .battery_pct = battery_pct,
+            .power_state = power_state,
+            .docked = docked,
+            .thermal_throttled = thermal_throttled,
+            .tex_quality = Textures::CurrentQuality(),
+            .tex_count = Textures::CurrentCount(),
+            .mesh_count = Meshes::CurrentCount(),
+            .vram_tex_mb = Textures::CurrentResidentBytes() >> 20,
+            .vram_mesh_mb = Meshes::CurrentResidentBytes() >> 20,
+            .vram_idx_mb = Meshes::CurrentIndexBytes() >> 20,
+            .vram_own_mb = mem.own >> 20,
+            .vram_proc_mb = mem.usage >> 20,
+            .vram_budget_mb = mem.budget >> 20,
+            .ram_used_mb = gr2_horizon_used_memory_bytes() >> 20,
+            .ram_total_mb = gr2_horizon_memory_bytes() >> 20,
+            .sd_mbps = sd_mbps,
+            .sd_hit_pct = sd_hit,
+            .sd_req_mb = sd_req_mb,
+            .pad_raw = gr2_pad_last_raw != nullptr ? gr2_pad_last_raw() : 0,
+            .pad_ps4 = gr2_pad_last_ps4 != nullptr ? gr2_pad_last_ps4() : 0,
+            .pad_reads = gr2_pad_read_count != nullptr ? gr2_pad_read_count() : 0,
+        });
+    }
+#endif
     ImGuiRelay::Update(cmd, frame, frame - FramesInFlight);
     PassTimes::Mark(cmd, PassTimes::Pass::Ui);
 
@@ -1953,18 +2321,19 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
                      vk::AccessFlagBits2::eColorAttachmentWrite, vk::PipelineStageFlagBits2::eNone,
                      vk::AccessFlagBits2::eNone);
     }
-    const vk::Image image = swapchain->Image(index);
-    RecordWindow(cmd, header, index, false);
-    if (snapshot_wanted) {
-        snapshot_wanted = false;
-        if (header.ui.only == 0) {
-            LogLight(packet);
-            Fog::Log(packet.data);
-            Look::LogAndReadMeter(cmd, packet.data);
-        }
-        if (Common::DebugFiles()) {
-            RecordSnapshot(cmd, swapchain->Image(index));
-            slot.snapshot = snapshot.mapped != nullptr;
+    if (!sequential_gen) {
+        RecordWindow(cmd, header, index, false);
+        if (snapshot_wanted) {
+            snapshot_wanted = false;
+            if (header.ui.only == 0) {
+                LogLight(packet);
+                Fog::Log(packet.data);
+                Look::LogAndReadMeter(cmd, packet.data);
+            }
+            if (Common::DebugFiles()) {
+                RecordSnapshot(cmd, swapchain->Image(index));
+                slot.snapshot = snapshot.mapped != nullptr;
+            }
         }
     }
     stats.draws += header.draws;
@@ -2049,11 +2418,13 @@ void Thread::Record(Slot& slot, u32 index, std::optional<u32> generated,
         stats.caster_indices[c] += header.caster_indices[c];
     }
 
-    ImageBarrier(d, cmd, image, vk::ImageLayout::eColorAttachmentOptimal,
-                 vk::ImageLayout::ePresentSrcKHR,
-                 vk::PipelineStageFlagBits2::eColorAttachmentOutput,
-                 vk::AccessFlagBits2::eColorAttachmentWrite, vk::PipelineStageFlagBits2::eNone,
-                 vk::AccessFlagBits2::eNone);
+    if (!sequential_gen) {
+        ImageBarrier(d, cmd, swapchain->Image(index), vk::ImageLayout::eColorAttachmentOptimal,
+                     vk::ImageLayout::ePresentSrcKHR,
+                     vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                     vk::AccessFlagBits2::eColorAttachmentWrite, vk::PipelineStageFlagBits2::eNone,
+                     vk::AccessFlagBits2::eNone);
+    }
     if (timestamps) {
         cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eBottomOfPipe, timestamps,
                             Timestamps * slot_index + Timestamps - 1, dl);
@@ -2100,6 +2471,11 @@ void Thread::Frame(const SceneRing::Packet& packet) {
         Catcher::BeginFrame(header);
         Catcher::Enter(Catcher::Call::Record);
     }
+#ifdef GR2_HORIZON_NATIVE
+    if ((frame % 30u) == 0u && gr2_horizon_poll_power_profile_display != nullptr) {
+        gr2_horizon_poll_power_profile_display();
+    }
+#endif
     if (g_settings_changed.exchange(false, std::memory_order_acquire)) {
         TakeSettings();
     }
@@ -2119,6 +2495,11 @@ void Thread::Frame(const SceneRing::Packet& packet) {
         SceneRing::Release(packet.slot);
         return;
     }
+#ifdef GR2_HORIZON_NATIVE
+    if (frame == FramesInFlight) {
+        LOG_INFO(Render_Vulkan, "GR2port Horizon first scene {}: render targets ready", packet.frame);
+    }
+#endif
     const u32 slot_index = next;
     Slot& slot = slots[slot_index];
     caught.slot = slot_index;
@@ -2154,8 +2535,177 @@ void Thread::Frame(const SceneRing::Packet& packet) {
     u32 index = 0;
     // A frame with a generated present acquires that image too, which the window shows first.
     std::optional<u32> generated;
-    const bool generating = FrameGeneration::Presents(swapchain->Hdr()) && swapchain->TakesTwo();
-    Vblank::SetTwoPresents(generating);
+    const bool fg_presents = FrameGeneration::Presents(swapchain->Hdr());
+    const bool generating = fg_presents && swapchain->TakesTwo();
+    const bool sequential_gen = fg_presents && !swapchain->TakesTwo();
+    Vblank::SetTwoPresents(generating || sequential_gen);
+    if (sequential_gen) {
+        u32 gen_index = 0;
+        if (Catcher::On) {
+            Catcher::Enter(Catcher::Call::Acquire);
+        }
+        const auto acquire_start = std::chrono::steady_clock::now();
+        const bool gen_acquired = swapchain->Acquire(slot.acquired_generated, gen_index);
+        auto acquire_end = std::chrono::steady_clock::now();
+        if (Catcher::On) {
+            Catcher::Enter(Catcher::Call::Record);
+        }
+        if (!gen_acquired) {
+            needs_swapchain = true;
+            SceneRing::Release(packet.slot);
+            return;
+        }
+        needs_swapchain = !FrameGeneration::WaitPresents(1) || needs_swapchain;
+        (void)d.device.resetFences(slot.done, dl);
+        (void)d.device.resetCommandPool(slot.pool, {}, dl);
+#ifdef GR2_HORIZON_NATIVE
+        if (frame == FramesInFlight) {
+            LOG_INFO(Render_Vulkan, "GR2port Horizon first scene {}: recording commands (seq FG)",
+                     packet.frame);
+        }
+#endif
+        Record(slot, gen_index, gen_index, packet, header, true);
+        const u64 low_latency = LowLatency::FrameOf(packet.frame);
+        const bool reflex = low_latency != 0 && LowLatency::Mode() == Settings::LowLatency::Reflex;
+        const vk::LatencySubmissionPresentIdNV latency{.presentID = low_latency};
+        const vk::SemaphoreSubmitInfo wait_gen{
+            .semaphore = slot.acquired_generated,
+            .stageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+        };
+        const vk::SemaphoreSubmitInfo signal_gen{
+            .semaphore = swapchain->Rendered(gen_index),
+            .stageMask = vk::PipelineStageFlagBits2::eAllCommands,
+        };
+        const vk::CommandBufferSubmitInfo cmd_gen{.commandBuffer = slot.commands};
+        const vk::SubmitInfo2 submit_gen{
+            .pNext = reflex ? &latency : nullptr,
+            .waitSemaphoreInfoCount = 1,
+            .pWaitSemaphoreInfos = &wait_gen,
+            .commandBufferInfoCount = 1,
+            .pCommandBufferInfos = &cmd_gen,
+            .signalSemaphoreInfoCount = 1,
+            .pSignalSemaphoreInfos = &signal_gen,
+        };
+        if (Catcher::On) {
+            Catcher::Enter(Catcher::Call::Submit);
+        }
+        const vk::Result submitted_gen = d.queue.submit2(submit_gen, nullptr, dl);
+        DeviceLost::Check(d, submitted_gen, "the generated frame's submit");
+        if (submitted_gen != vk::Result::eSuccess) {
+            LOG_ERROR(Render_Vulkan, "GR2port: the generated frame submit failed");
+            (void)d.queue.submit2(vk::SubmitInfo2{}, slot.done, dl);
+            SceneRing::Release(packet.slot);
+            return;
+        }
+        slot.scene = packet.slot;
+        LowLatency::Submitted(low_latency);
+        LowLatency::BeforePresent(low_latency);
+        if (!swapchain->Present(gen_index, reflex ? low_latency : 0)) {
+            needs_swapchain = true;
+        }
+        LowLatency::AfterPresent(low_latency);
+        if (Catcher::On) {
+            Catcher::Enter(Catcher::Call::Acquire);
+        }
+        const auto real_acquire_start = std::chrono::steady_clock::now();
+        const bool real_acquired = swapchain->Acquire(slot.acquired, index);
+        const auto real_acquire_end = std::chrono::steady_clock::now();
+        if (Catcher::On) {
+            Catcher::Enter(Catcher::Call::Record);
+        }
+        if (!real_acquired) {
+            LOG_WARNING(Render_Vulkan, "GR2port: second swapchain acquire failed in sequential FG");
+            (void)d.queue.submit2(vk::SubmitInfo2{}, slot.done, dl);
+            needs_swapchain = true;
+            next = (next + 1) % FramesInFlight;
+            frame++;
+            return;
+        }
+        const vk::CommandBuffer real_cmd = slot.real_commands;
+        (void)real_cmd.begin({.flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit}, dl);
+        RecordWindow(real_cmd, header, index, false);
+        if (snapshot_wanted) {
+            snapshot_wanted = false;
+            if (Common::DebugFiles()) {
+                RecordSnapshot(real_cmd, swapchain->Image(index));
+                slot.snapshot = snapshot.mapped != nullptr;
+            }
+        }
+        ImageBarrier(d, real_cmd, swapchain->Image(index), vk::ImageLayout::eColorAttachmentOptimal,
+                     vk::ImageLayout::ePresentSrcKHR,
+                     vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+                     vk::AccessFlagBits2::eColorAttachmentWrite, vk::PipelineStageFlagBits2::eNone,
+                     vk::AccessFlagBits2::eNone);
+        (void)real_cmd.end(dl);
+        const vk::SemaphoreSubmitInfo wait_real{
+            .semaphore = slot.acquired,
+            .stageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+        };
+        const vk::SemaphoreSubmitInfo signal_real{
+            .semaphore = swapchain->Rendered(index),
+            .stageMask = vk::PipelineStageFlagBits2::eAllCommands,
+        };
+        const vk::CommandBufferSubmitInfo cmd_real{.commandBuffer = real_cmd};
+        const vk::SubmitInfo2 submit_real{
+            .waitSemaphoreInfoCount = 1,
+            .pWaitSemaphoreInfos = &wait_real,
+            .commandBufferInfoCount = 1,
+            .pCommandBufferInfos = &cmd_real,
+            .signalSemaphoreInfoCount = 1,
+            .pSignalSemaphoreInfos = &signal_real,
+        };
+        if (Catcher::On) {
+            Catcher::Enter(Catcher::Call::Submit);
+        }
+        const vk::Result submitted_real = d.queue.submit2(submit_real, slot.done, dl);
+        DeviceLost::Check(d, submitted_real, "the real frame's submit");
+        if (submitted_real != vk::Result::eSuccess) {
+            LOG_ERROR(Render_Vulkan, "GR2port: the real frame submit failed");
+            (void)d.queue.submit2(vk::SubmitInfo2{}, slot.done, dl);
+            next = (next + 1) % FramesInFlight;
+            frame++;
+            return;
+        }
+        DeviceLost::Submitted();
+        caught.submitted = true;
+        if (Catcher::On) {
+            Catcher::Enter(Catcher::Call::Present);
+        }
+        next = (next + 1) % FramesInFlight;
+        frame++;
+        using Ms = std::chrono::duration<double, std::milli>;
+        const double waited = Ms(wait_end - wait_start).count() +
+                              Ms(acquire_end - acquire_start).count() +
+                              Ms(real_acquire_end - real_acquire_start).count();
+        stats.wait_ms += waited;
+        stats.work_ms += Ms(std::chrono::steady_clock::now() - start).count() - waited;
+        static auto last_present = std::chrono::steady_clock::now();
+        const auto presenting = std::chrono::steady_clock::now();
+        stats.present_gaps[stats.frames] = static_cast<u32>(
+            std::chrono::duration_cast<std::chrono::microseconds>(presenting - last_present).count());
+        last_present = presenting;
+        stats.frames++;
+        const bool presented = swapchain->Present(index, 0);
+        if (!presented) {
+            needs_swapchain = true;
+        }
+#ifdef GR2_HORIZON_NATIVE
+        if (presented) {
+            static bool reported = false;
+            if (!reported) {
+                reported = true;
+                const auto size = swapchain->Extent();
+                LOG_INFO(Render_Vulkan,
+                         "GR2port Horizon presented scene {} (seq FG) at {}x{} with {} draws, {} indices, "
+                         "{} screen draws ({} dropped, {} unported)",
+                         packet.frame, size.width, size.height, header.draws, header.indices,
+                         header.ui.draws, header.ui.dropped, header.ui.unported);
+                Common::Log::Flush();
+            }
+        }
+#endif
+        return;
+    }
     if (Catcher::On) {
         Catcher::Enter(Catcher::Call::Acquire);
     }
@@ -2193,6 +2743,11 @@ void Thread::Frame(const SceneRing::Packet& packet) {
     needs_swapchain = !FrameGeneration::WaitPresents(1) || needs_swapchain;
     (void)d.device.resetFences(slot.done, dl);
     (void)d.device.resetCommandPool(slot.pool, {}, dl);
+#ifdef GR2_HORIZON_NATIVE
+    if (frame == FramesInFlight) {
+        LOG_INFO(Render_Vulkan, "GR2port Horizon first scene {}: recording commands", packet.frame);
+    }
+#endif
     Record(slot, index, generated, packet, header);
     slot.scene = packet.slot;
 
@@ -2234,6 +2789,11 @@ void Thread::Frame(const SceneRing::Packet& packet) {
     if (Catcher::On) {
         Catcher::Enter(Catcher::Call::Submit);
     }
+#ifdef GR2_HORIZON_NATIVE
+    if (frame == FramesInFlight) {
+        LOG_INFO(Render_Vulkan, "GR2port Horizon first scene {}: submitting commands", packet.frame);
+    }
+#endif
     const vk::Result submitted = d.queue.submit2(submit, slot.done, dl);
     DeviceLost::Check(d, submitted, "the frame's submit");
     if (submitted != vk::Result::eSuccess) {
@@ -2291,9 +2851,25 @@ void Thread::Frame(const SceneRing::Packet& packet) {
     } else {
         LowLatency::BeforePresent(low_latency);
     }
-    if (!swapchain->Present(index, !generated && reflex ? low_latency : 0)) {
+    const bool presented = swapchain->Present(index, !generated && reflex ? low_latency : 0);
+    if (!presented) {
         needs_swapchain = true;
     }
+#ifdef GR2_HORIZON_NATIVE
+    if (presented) {
+        static bool reported = false;
+        if (!reported) {
+            reported = true;
+            const auto size = swapchain->Extent();
+            LOG_INFO(Render_Vulkan,
+                     "GR2port Horizon presented scene {} at {}x{} with {} draws, {} indices, "
+                     "{} screen draws ({} dropped, {} unported)",
+                     packet.frame, size.width, size.height, header.draws, header.indices,
+                     header.ui.draws, header.ui.dropped, header.ui.unported);
+            Common::Log::Flush();
+        }
+    }
+#endif
     if (!generated) {
         LowLatency::AfterPresent(low_latency);
     }
@@ -2324,9 +2900,10 @@ void Thread::Report() {
              "frame slot and a swapchain image, {:.3f} ms on the GPU (deformers {:.3f}, cascades "
              "{:.3f} {:.3f} {:.3f}, fog {:.3f}, surfaces {:.3f}, lines {:.3f}, occlusion {:.3f}, "
              "light {:.3f}, forward {:.3f}, fog apply {:.3f}, meter {:.3f}, bloom {:.3f}, picture "
-             "{:.3f}; shortest {:.3f}, deformers {:.3f}, cascades {:.3f} {:.3f} {:.3f}, fog "
-             "{:.3f}, surfaces {:.3f}, lines {:.3f}, occlusion {:.3f}, light {:.3f}, forward "
-             "{:.3f}, fog apply {:.3f}, meter {:.3f}, bloom {:.3f}, picture {:.3f})",
+             "{:.3f}, upscaler {:.3f}; shortest {:.3f}, deformers {:.3f}, cascades {:.3f} {:.3f} "
+             "{:.3f}, fog {:.3f}, surfaces {:.3f}, lines {:.3f}, occlusion {:.3f}, light {:.3f}, "
+             "forward {:.3f}, fog apply {:.3f}, meter {:.3f}, bloom {:.3f}, picture {:.3f}, "
+             "upscaler {:.3f})",
              game_fps, stats.frames, seconds, skipped - stats.skipped, stats.work_ms / frames,
              stats.wait_ms / frames, gpu_ms, stats.gpu_ms[DeformerInterval] / timed,
              stats.gpu_ms[FirstCascadeInterval] / timed,
@@ -2336,14 +2913,15 @@ void Thread::Report() {
              stats.gpu_ms[OcclusionInterval] / timed, stats.gpu_ms[LightInterval] / timed,
              stats.gpu_ms[ForwardInterval] / timed, stats.gpu_ms[FogApplyInterval] / timed,
              stats.gpu_ms[MeterInterval] / timed, stats.gpu_ms[BloomInterval] / timed,
-             stats.gpu_ms[PictureInterval] / timed, stats.gpu_min_ms[0],
-             stats.gpu_min_ms[DeformerInterval], stats.gpu_min_ms[FirstCascadeInterval],
-             stats.gpu_min_ms[FirstCascadeInterval + 1], stats.gpu_min_ms[FirstCascadeInterval + 2],
-             stats.gpu_min_ms[FogInterval], stats.gpu_min_ms[SurfacesInterval],
-             stats.gpu_min_ms[LinesInterval], stats.gpu_min_ms[OcclusionInterval],
-             stats.gpu_min_ms[LightInterval], stats.gpu_min_ms[ForwardInterval],
-             stats.gpu_min_ms[FogApplyInterval], stats.gpu_min_ms[MeterInterval],
-             stats.gpu_min_ms[BloomInterval], stats.gpu_min_ms[PictureInterval]);
+             stats.gpu_ms[PictureInterval] / timed, stats.gpu_ms[UpscalerInterval] / timed,
+             stats.gpu_min_ms[0], stats.gpu_min_ms[DeformerInterval],
+             stats.gpu_min_ms[FirstCascadeInterval], stats.gpu_min_ms[FirstCascadeInterval + 1],
+             stats.gpu_min_ms[FirstCascadeInterval + 2], stats.gpu_min_ms[FogInterval],
+             stats.gpu_min_ms[SurfacesInterval], stats.gpu_min_ms[LinesInterval],
+             stats.gpu_min_ms[OcclusionInterval], stats.gpu_min_ms[LightInterval],
+             stats.gpu_min_ms[ForwardInterval], stats.gpu_min_ms[FogApplyInterval],
+             stats.gpu_min_ms[MeterInterval], stats.gpu_min_ms[BloomInterval],
+             stats.gpu_min_ms[PictureInterval], stats.gpu_min_ms[UpscalerInterval]);
     LOG_INFO(
         Render_Vulkan,
         "GR2port scene: per frame {:.0f} draws ({:.0f} skinned, {:.0f} deformed, {:.1f} with "
@@ -2501,10 +3079,13 @@ void Thread::Report() {
              deformers.unsupported, deformers.retired, meshes.cloth, meshes.bad_cloth);
     LOG_INFO(Render_Vulkan,
              "GR2port memory: device-local {} MB of a {} MB budget used by the process, {} MB by "
-             "the renderer",
-             budget.usage >> 20, budget.budget >> 20, budget.own >> 20);
+             "the renderer ({} MB live, {} MB VMA free)",
+             budget.usage >> 20, budget.budget >> 20, budget.own >> 20,
+             budget.vma_used >> 20, budget.vma_free >> 20);
     // An overlay can enter the process after the renderer started.
+#ifndef GR2_HORIZON_NATIVE
     KeepOverlayOffOtherAdapters(gpu_vendor, gpu_device);
+#endif
     const auto log_gaps = [&](const char* what, std::array<u32, ReportFrames>& gaps) {
         const std::span sorted = std::span{gaps}.first(stats.frames);
         std::ranges::sort(sorted);
@@ -2540,40 +3121,93 @@ void Thread::PublishStats() {
         const double seconds = std::chrono::duration<double>(now - published.time).count();
         const double frames = stats.frames - published.frames;
         const u32 timed = stats.timed - published.timed;
+        auto interval_avg = [&](u32 idx) {
+            return timed > 0 ? (stats.gpu_ms[idx] - published.gpu_ms[idx]) / timed : 0.0;
+        };
+        const double shadows_ms = interval_avg(DeformerInterval) +
+                                  interval_avg(FirstCascadeInterval) +
+                                  interval_avg(FirstCascadeInterval + 1) +
+                                  interval_avg(FirstCascadeInterval + 2);
+        const double world_ms = interval_avg(FogInterval) + interval_avg(SurfacesInterval) +
+                                interval_avg(LinesInterval) + interval_avg(OcclusionInterval);
+        const double light_ms = interval_avg(LightInterval) + interval_avg(ForwardInterval) +
+                                interval_avg(FogApplyInterval);
+        const double post_ms = interval_avg(MeterInterval) + interval_avg(BloomInterval) +
+                               interval_avg(PictureInterval);
+        const double picture_ms = interval_avg(PictureInterval);
+        const double upscaler_ms = interval_avg(UpscalerInterval);
+        const double present_fps = frames / seconds;
+        const double present_interval_ms = present_fps > 0.05 ? 1000.0 / present_fps : 0.0;
         FrameStats::Publish({
             .drawing = true,
             .game_fps = static_cast<double>(game_frames - published.game_frames) / seconds,
-            .gpu_ms = timed > 0 ? (stats.gpu_ms[0] - published.gpu_ms) / timed : 0.0,
+            .present_fps = present_fps,
+            .gpu_ms = interval_avg(0),
             .render_ms = (stats.work_ms - published.work_ms) / frames,
             .wait_ms = (stats.wait_ms - published.wait_ms) / frames,
             .capture_ms = static_cast<double>(capture_ns - published.capture_ns) * 1e-6 / frames,
+            .gpu_shadows_ms = shadows_ms,
+            .gpu_world_ms = world_ms,
+            .gpu_light_ms = light_ms,
+            .gpu_post_ms = post_ms,
+            .gpu_picture_ms = picture_ms,
+            .gpu_upscaler_ms = upscaler_ms,
+            .present_interval_ms = present_interval_ms,
+            .drawn_frames = frame,
         });
     }
     published = {now,           game_frames,   stats.frames,    stats.timed,
-                 stats.work_ms, stats.wait_ms, stats.gpu_ms[0], capture_ns};
+                 stats.work_ms, stats.wait_ms, stats.gpu_ms,    capture_ns};
 }
 
 void Thread::Run() {
     Common::SetCurrentThreadName("GR2port Render");
+#ifdef GR2_HORIZON_NATIVE
+    LOG_INFO(Render_Vulkan, "GR2port Horizon renderer worker entered");
+#endif
     const auto started = std::chrono::steady_clock::now();
     const bool ready = StartError::Run([this] { return Init(); }, start_step);
+#ifdef GR2_HORIZON_NATIVE
+    g_horizon_ready.store(ready, std::memory_order_release);
+#endif
     PipelineBuildDone();
     if (!ready) {
         Splash::End();
         LOG_ERROR(Render_Vulkan, "GR2port: the renderer did not start");
         return;
     }
+#ifndef GR2_HORIZON_NATIVE
     LogOverlays();
     KeepOverlayOffOtherAdapters(gpu_vendor, gpu_device);
+#endif
     u64 seen = 0;
     stats.game_frames = Capture::Frames();
     bool drawn = false;
+#ifdef GR2_HORIZON_NATIVE
+    bool reported_held_scene = false;
+#endif
     for (;;) {
         SceneRing::Packet packet;
         if (!SceneRing::Take(seen, packet)) {
+#ifdef GR2_HORIZON_NATIVE
+            if (SceneRing::Stopped()) {
+                d.device.waitIdle(d.dispatch);
+                return;
+            }
+#endif
             continue;
         }
         seen = packet.frame;
+#ifdef GR2_HORIZON_NATIVE
+        if (!g_scene_drawing_enabled.load(std::memory_order_acquire)) {
+            SceneRing::Release(packet.slot);
+            if (!reported_held_scene) {
+                reported_held_scene = true;
+                LOG_INFO(Render_Vulkan, "GR2port Horizon: holding scene drawing during original startup");
+            }
+            continue;
+        }
+#endif
         GrowSlots();
         // The splash has the queue and the swapchain until the first frame.
         Splash::End();
@@ -2603,6 +3237,10 @@ Settings::Values Live(const Settings::Values& started, const Settings::Values& w
     const Settings::Graphics& from = wanted.graphics;
     to.shadows = from.shadows;
     to.fog_shadows = from.fog_shadows;
+#ifdef GR2_HORIZON_NATIVE
+    to.fog = from.fog;
+    to.ambient_occlusion = from.ambient_occlusion;
+#else
     // The occlusion's images and its pipeline keep the size the game started with: the scene's
     // for Original, half of it for the others.
     if (from.ambient_occlusion == Settings::Quality::Off) {
@@ -2612,6 +3250,7 @@ Settings::Values Live(const Settings::Values& started, const Settings::Values& w
                                    ? Settings::Quality::Original
                                    : Settings::Quality::Medium;
     }
+#endif
     to.motion_blur = from.motion_blur;
     to.antialiasing = from.antialiasing;
     to.bloom = from.bloom;
@@ -2624,6 +3263,10 @@ Settings::Values Live(const Settings::Values& started, const Settings::Values& w
     to.field_of_view = from.field_of_view;
     to.screen_shake = from.screen_shake;
     to.low_latency = from.low_latency;
+#ifdef GR2_HORIZON_NATIVE
+    to.upscaler = from.upscaler;
+    to.upscale_quality = from.upscale_quality;
+#endif
     to.upscale_sharpening = from.upscale_sharpening;
     to.hud_gravity_meter = from.hud_gravity_meter;
     to.hud_health_bar = from.hud_health_bar;
@@ -2644,10 +3287,44 @@ void SettingsChanged() {
 void Start() {
     // The game starts once Init has built its pipelines.
     PipelineBuildStarted();
+#ifdef GR2_HORIZON_NATIVE
+    g_horizon_ready.store(false, std::memory_order_release);
+    const int result = Horizon::StartThread(g_horizon_thread, [](void*) -> void* {
+        LOG_INFO(Render_Vulkan, "GR2port Horizon render thread starting its initial settings");
+        static Thread thread;
+        thread.Run();
+        return nullptr;
+    }, 8_MB, false);
+    g_horizon_joinable = result == 0;
+    if (result) {
+        LOG_ERROR(Render_Vulkan, "GR2port Horizon render thread creation failed ({})", result);
+        PipelineBuildDone();
+    }
+#else
     std::thread([] {
         static Thread thread;
         thread.Run();
     }).detach();
+#endif
 }
+
+#ifdef GR2_HORIZON_NATIVE
+bool WaitReady() {
+    WaitForPipelineBuilds();
+    return g_horizon_ready.load(std::memory_order_acquire);
+}
+
+void SetSceneDrawingEnabled(bool enabled) {
+    g_scene_drawing_enabled.store(enabled, std::memory_order_release);
+}
+
+void Stop() {
+    SceneRing::Stop();
+    if (g_horizon_joinable) {
+        pthread_join(g_horizon_thread, nullptr);
+        g_horizon_joinable = false;
+    }
+}
+#endif
 
 } // namespace Gr2Port::Renderer

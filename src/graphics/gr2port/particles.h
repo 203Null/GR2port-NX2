@@ -64,6 +64,9 @@ void RecordSelfTranslucent(vk::CommandBuffer cmd, const Scene::Header& header, c
 void RecordShadows(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
                    u64 address, vk::Buffer buffer, u64 offset, u32 cascade);
 
+/// Whether the frame has any mesh-particle surface runs to draw into the G-buffer.
+bool HasSurfaces(const Scene::Header& header);
+
 /// Inside the rendering of the world's surfaces, with its viewport set: draws the mesh particles.
 void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,
                     u64 address, vk::Buffer buffer, u64 offset);

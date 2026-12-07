@@ -83,6 +83,8 @@ constexpr std::array<const char*, Passes> Names{
     "meter",
     "bloom",
     "motion blur",
+    "tonemap",
+    "upscaler",
     "antialias",
     "composite",
     "ui",
@@ -105,7 +107,8 @@ const Device* g_device = nullptr;
 vk::QueryPool g_pool;
 u32 g_slot = 0;
 // Per slot, for Poll: a bit for each mark the frame's commands hold, and the game's frame.
-std::array<std::atomic<u64>, MaxSlots> g_written{};
+// Uses two 64-bit words so Marks > 64 never overflows a u64 shift.
+std::array<std::array<std::atomic<u64>, 2>, MaxSlots> g_written{};
 std::array<std::atomic<u64>, MaxSlots> g_game_frame{};
 // Per slot, the marks' values of the frame before the one its commands hold. The GPU clears a
 // slot's marks only when it begins the new frame, so until then they read as that frame's: a
@@ -139,9 +142,11 @@ Progress Poll(u32 slot) {
     if (!g_pool || slot >= std::min<size_t>(g_counts.size(), MaxSlots)) {
         return progress;
     }
-    const u64 written = g_written[slot].load(std::memory_order_relaxed);
-    // The slot's marks are reset when its first frame begins.
-    if (written == 0) {
+    const std::array<u64, 2> written{
+        g_written[slot][0].load(std::memory_order_relaxed),
+        g_written[slot][1].load(std::memory_order_relaxed),
+    };
+    if ((written[0] | written[1]) == 0) {
         return progress;
     }
     progress.game_frame = g_game_frame[slot].load(std::memory_order_relaxed);
@@ -155,12 +160,15 @@ Progress Poll(u32 slot) {
     }
     progress.known = true;
     u32 passed = Marks;
+    const auto was_written = [&](u32 mark) {
+        return (written[mark >> 6] >> (mark & 63u) & 1u) != 0;
+    };
     const auto fresh = [&](u32 mark) {
         return marks[mark][1] != 0 &&
                marks[mark][0] != g_before[slot][mark].load(std::memory_order_relaxed);
     };
     for (u32 mark = 0; mark < Marks; mark++) {
-        if ((written >> mark & 1) == 0) {
+        if (!was_written(mark)) {
             continue;
         }
         progress.written++;
@@ -174,7 +182,7 @@ Progress Poll(u32 slot) {
     if (passed != Marks && passed != 0) {
         progress.last = passed - 1;
     }
-    progress.done = (written >> (Marks - 1) & 1) != 0 && fresh(Marks - 1);
+    progress.done = was_written(Marks - 1) && fresh(Marks - 1);
     return progress;
 }
 
@@ -213,8 +221,9 @@ void Start(const Device& device, u32 slots) {
 void DeviceGone() {
     g_pool = nullptr;
     g_pending.clear();
-    for (std::atomic<u64>& written : g_written) {
-        written.store(0, std::memory_order_relaxed);
+    for (auto& slot_written : g_written) {
+        slot_written[0].store(0, std::memory_order_relaxed);
+        slot_written[1].store(0, std::memory_order_relaxed);
     }
 }
 
@@ -233,7 +242,8 @@ void Begin(vk::CommandBuffer cmd, u32 slot, const Scene::Header& header) {
     };
     g_pending[slot] = true;
     if (slot < MaxSlots) {
-        g_written[slot].store(1, std::memory_order_relaxed);
+        g_written[slot][0].store(1, std::memory_order_relaxed);
+        g_written[slot][1].store(0, std::memory_order_relaxed);
         g_game_frame[slot].store(header.frame, std::memory_order_relaxed);
     }
     cmd.resetQueryPool(g_pool, Marks * slot, Marks, g_device->dispatch);
@@ -245,11 +255,12 @@ void Mark(vk::CommandBuffer cmd, Pass pass) {
     if (!g_pool) {
         return;
     }
-    if (g_slot < MaxSlots) {
-        g_written[g_slot].fetch_or(u64{2} << static_cast<u32>(pass), std::memory_order_relaxed);
+    const u32 mark = 1u + static_cast<u32>(pass);
+    if (g_slot < MaxSlots && mark < 128u) {
+        g_written[g_slot][mark >> 6].fetch_or(u64{1} << (mark & 63u), std::memory_order_relaxed);
     }
-    cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, g_pool,
-                        Marks * g_slot + 1 + static_cast<u32>(pass), g_device->dispatch);
+    cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, g_pool, Marks * g_slot + mark,
+                        g_device->dispatch);
 }
 
 void Collect(u32 slot) {

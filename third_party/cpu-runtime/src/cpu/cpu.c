@@ -238,6 +238,8 @@ void guest_cpu_context_destroy(GuestContext *context) {
 
 uint64_t guest_cpu_guest_rip(void) { return tls_cpu ? tls_cpu->rip : 0; }
 
+uint64_t guest_cpu_import_stack(void) { return tls_cpu && tls_cpu->depth ? tls_cpu->r[RSP] : 0; }
+
 uint64_t guest_cpu_import_return(void) {
     return tls_cpu && tls_cpu->r[RSP] ? guest_cpu_guest_return(guest_load(tls_cpu->r[RSP], 8)) : 0;
 }

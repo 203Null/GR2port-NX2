@@ -8,7 +8,9 @@
 #include <mutex>
 #include <vector>
 
+#ifndef GR2_HORIZON_NATIVE
 #include <xbyak/xbyak.h>
+#endif
 
 #include "common/logging/log.h"
 #include "core/recompiled/recompiled.h"
@@ -21,7 +23,9 @@ namespace Gr2Port::PhotoUi {
 
 namespace {
 
+#ifndef GR2_HORIZON_NATIVE
 using namespace Xbyak::util;
+#endif
 
 // A byte that is set while the camera is out, from the press that takes it out to the press that
 // puts it away (HUD.isPhotoMode, FUN_011b0f90, reads it).
@@ -207,7 +211,15 @@ void PS4_SYSV_ABI RunItem(VAddr item) {
 // Any thread: whether the pause menu shows. While it shows, Hide UI's screen drawing shows and its
 // filter is off.
 bool PauseMenuOpen() {
+#ifdef GR2_HORIZON_NATIVE
+    const VAddr base = g_base.load(std::memory_order_relaxed);
+    if (base == 0) {
+        return false;
+    }
+    const VAddr menu = MenuKit::Read<VAddr>(base + MenuKit::PauseMenu - Hooks::CodeBase);
+#else
     const VAddr menu = MenuKit::Read<VAddr>(MenuKit::Game(MenuKit::PauseMenu));
+#endif
     const u32 state = menu != 0 ? MenuKit::Read<u32>(menu + PauseMenuState) : 0;
     return state >= 2 && state <= 7;
 }
@@ -223,6 +235,7 @@ bool CameraOut() {
     return base != 0 && *Hooks::Code(base, CameraOutByte) != 0;
 }
 
+#ifndef GR2_HORIZON_NATIVE
 bool WatchCamera(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     if (!Hooks::Hooked(
             Hooks::ObserveEntry(module_base, CameraFrame, c, capacity, &OnCameraFrame, 0))) {
@@ -231,6 +244,8 @@ bool WatchCamera(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     }
     return true;
 }
+
+#endif
 
 u32 Filter() {
     const VAddr camera = g_camera.load(std::memory_order_relaxed);
@@ -253,6 +268,7 @@ void OnPadRead() {
     }
 }
 
+#ifndef GR2_HORIZON_NATIVE
 bool AddRow(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     if (!Hooks::Hooked(Hooks::ObserveEntry(module_base, ListFrame, c, capacity, &OnListFrame, 0)) ||
         !Hooks::Hooked(Hooks::ObserveEntry(module_base, ListTick, c, capacity, &OnListTick, 0))) {
@@ -282,6 +298,8 @@ bool RouteItems(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     }
     return true;
 }
+
+#endif
 
 u64 FindText(u64 texts, const char* key, GraphicsMenu::FindTextFunction find) {
     const auto row = std::ranges::find_if(

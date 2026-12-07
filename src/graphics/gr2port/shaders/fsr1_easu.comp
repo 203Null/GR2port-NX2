@@ -1,0 +1,176 @@
+// SPDX-FileCopyrightText: Copyright (c) 2021 Advanced Micro Devices, Inc. All rights reserved.
+// SPDX-FileCopyrightText: Copyright 2026 GR2port
+// SPDX-License-Identifier: MIT
+
+// AMD FidelityFX FSR 1.0 EASU (Edge-Adaptive Spatial Upsampling), pure FP32 GLSL 460.
+// Built linear (rgba16f) when followed by RCAS sharpening, or with SRGB_OUT=1 (rgba8) for
+// single-pass output without sharpening.
+
+#version 460
+#extension GL_GOOGLE_include_directive : require
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform texture2D src_tex;
+layout(set = 0, binding = 1) uniform sampler src_sampler;
+#ifdef SRGB_OUT
+layout(set = 0, binding = 2, rgba8) uniform writeonly image2D dst_img;
+#else
+layout(set = 0, binding = 2, rgba16f) uniform writeonly image2D dst_img;
+#endif
+
+layout(push_constant) uniform Constants {
+    uvec2 src_size;
+    uvec2 dst_size;
+    float sharpness;
+    uint pad;
+};
+
+#ifdef SRGB_OUT
+#include "picture_encode.glsl"
+#endif
+
+vec3 Fetch(ivec2 pos, ivec2 last) {
+    return max(texelFetch(sampler2D(src_tex, src_sampler), clamp(pos, ivec2(0), last), 0).rgb,
+               vec3(0.0));
+}
+
+float Luma(vec3 c) {
+    return c.b * 0.5 + (c.r * 0.5 + c.g);
+}
+
+void FsrEasuSet(inout vec2 dir, inout float len, vec2 pp, bool biS, bool biT, bool biU, bool biV,
+                float lA, float lB, float lC, float lD, float lE) {
+    float w = 0.0;
+    if (biS) w = (1.0 - pp.x) * (1.0 - pp.y);
+    if (biT) w = pp.x * (1.0 - pp.y);
+    if (biU) w = (1.0 - pp.x) * pp.y;
+    if (biV) w = pp.x * pp.y;
+
+    float dc = lD - lC;
+    float cb = lC - lB;
+    float lenX = max(abs(dc), abs(cb));
+    lenX = (lenX > 1e-5) ? (1.0 / lenX) : 0.0;
+    float dirX = lD - lB;
+    dir.x += dirX * w;
+    lenX = clamp(abs(dirX) * lenX, 0.0, 1.0);
+    lenX *= lenX;
+    len += lenX * w;
+
+    float ec = lE - lC;
+    float ca = lC - lA;
+    float lenY = max(abs(ec), abs(ca));
+    lenY = (lenY > 1e-5) ? (1.0 / lenY) : 0.0;
+    float dirY = lE - lA;
+    dir.y += dirY * w;
+    lenY = clamp(abs(dirY) * lenY, 0.0, 1.0);
+    lenY *= lenY;
+    len += lenY * w;
+}
+
+void FsrEasuTap(inout vec3 aC, inout float aW, vec2 off, vec2 dir, vec2 len, float lob, float clp,
+                vec3 c) {
+    vec2 v;
+    v.x = (off.x * dir.x) + (off.y * dir.y);
+    v.y = (off.x * (-dir.y)) + (off.y * dir.x);
+    v *= len;
+    float d2 = min(dot(v, v), clp);
+    float wB = (2.0 / 5.0) * d2 - 1.0;
+    float wA = lob * d2 - 1.0;
+    wB *= wB;
+    wA *= wA;
+    wB = (25.0 / 16.0) * wB - (25.0 / 16.0 - 1.0);
+    float w = wB * wA;
+    aC += c * w;
+    aW += w;
+}
+
+void main() {
+    const ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+    if (pixel.x >= int(dst_size.x) || pixel.y >= int(dst_size.y)) {
+        return;
+    }
+    const ivec2 last = max(ivec2(src_size) - 1, ivec2(0));
+    const vec2 scale = vec2(src_size) / vec2(max(dst_size, uvec2(1)));
+    const vec2 pp_full = (vec2(pixel) + 0.5) * scale - 0.5;
+    const vec2 fp = floor(pp_full);
+    const vec2 pp = pp_full - fp;
+    const ivec2 p = ivec2(fp);
+
+    // 12-tap cross + corners pattern:
+    //     b c
+    //   e f g h
+    //   i j k l
+    //     n o
+    const vec3 b = Fetch(p + ivec2(0, -1), last);
+    const vec3 c = Fetch(p + ivec2(1, -1), last);
+    const vec3 e = Fetch(p + ivec2(-1, 0), last);
+    const vec3 f = Fetch(p + ivec2(0, 0), last);
+    const vec3 g = Fetch(p + ivec2(1, 0), last);
+    const vec3 h = Fetch(p + ivec2(2, 0), last);
+    const vec3 i = Fetch(p + ivec2(-1, 1), last);
+    const vec3 j = Fetch(p + ivec2(0, 1), last);
+    const vec3 k = Fetch(p + ivec2(1, 1), last);
+    const vec3 l = Fetch(p + ivec2(2, 1), last);
+    const vec3 n = Fetch(p + ivec2(0, 2), last);
+    const vec3 o = Fetch(p + ivec2(1, 2), last);
+
+    const float bL = Luma(b);
+    const float cL = Luma(c);
+    const float eL = Luma(e);
+    const float fL = Luma(f);
+    const float gL = Luma(g);
+    const float hL = Luma(h);
+    const float iL = Luma(i);
+    const float jL = Luma(j);
+    const float kL = Luma(k);
+    const float lL = Luma(l);
+    const float nL = Luma(n);
+    const float oL = Luma(o);
+
+    vec2 dir = vec2(0.0);
+    float len = 0.0;
+    FsrEasuSet(dir, len, pp, true, false, false, false, bL, eL, fL, gL, jL);
+    FsrEasuSet(dir, len, pp, false, true, false, false, cL, fL, gL, hL, kL);
+    FsrEasuSet(dir, len, pp, false, false, true, false, fL, iL, jL, kL, nL);
+    FsrEasuSet(dir, len, pp, false, false, false, true, gL, jL, kL, lL, oL);
+
+    vec2 dir2 = dir * dir;
+    float dirR = dir2.x + dir2.y;
+    bool zro = dirR < (1.0 / 32768.0);
+    dirR = inversesqrt(max(dirR, 1e-8));
+    dir = zro ? vec2(1.0, 0.0) : dir * dirR;
+
+    len = len * 0.5;
+    len *= len;
+    float stretch = (dir.x * dir.x + dir.y * dir.y) / max(abs(dir.x), abs(dir.y));
+    vec2 len2 = vec2(1.0 + (stretch - 1.0) * len, 1.0 - 0.5 * len);
+    float lob = 0.5 - ((0.5 - 0.29) * len);
+    float clp = 1.0 / max(lob, 1e-5);
+
+    vec3 aC = vec3(0.0);
+    float aW = 0.0;
+    FsrEasuTap(aC, aW, vec2(0.0, -1.0) - pp, dir, len2, lob, clp, b);
+    FsrEasuTap(aC, aW, vec2(1.0, -1.0) - pp, dir, len2, lob, clp, c);
+    FsrEasuTap(aC, aW, vec2(-1.0, 0.0) - pp, dir, len2, lob, clp, e);
+    FsrEasuTap(aC, aW, vec2(0.0, 0.0) - pp, dir, len2, lob, clp, f);
+    FsrEasuTap(aC, aW, vec2(1.0, 0.0) - pp, dir, len2, lob, clp, g);
+    FsrEasuTap(aC, aW, vec2(2.0, 0.0) - pp, dir, len2, lob, clp, h);
+    FsrEasuTap(aC, aW, vec2(-1.0, 1.0) - pp, dir, len2, lob, clp, i);
+    FsrEasuTap(aC, aW, vec2(0.0, 1.0) - pp, dir, len2, lob, clp, j);
+    FsrEasuTap(aC, aW, vec2(1.0, 1.0) - pp, dir, len2, lob, clp, k);
+    FsrEasuTap(aC, aW, vec2(2.0, 1.0) - pp, dir, len2, lob, clp, l);
+    FsrEasuTap(aC, aW, vec2(0.0, 2.0) - pp, dir, len2, lob, clp, n);
+    FsrEasuTap(aC, aW, vec2(1.0, 2.0) - pp, dir, len2, lob, clp, o);
+
+    const vec3 min4 = min(min(f, g), min(j, k));
+    const vec3 max4 = max(max(f, g), max(j, k));
+    const vec3 color = clamp(aC / max(aW, 1e-5), min4, max4);
+
+#ifdef SRGB_OUT
+    const vec3 enc = clamp(vec3(Encode(color.r), Encode(color.g), Encode(color.b)), 0.0, 1.0);
+    imageStore(dst_img, pixel, vec4(enc, 1.0));
+#else
+    imageStore(dst_img, pixel, vec4(color, 1.0));
+#endif
+}

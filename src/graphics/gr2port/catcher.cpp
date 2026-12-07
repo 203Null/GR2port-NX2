@@ -15,7 +15,11 @@
 #include <thread>
 #include <vector>
 
+#ifdef GR2_HORIZON_NATIVE
+#include "graphics/gr2port/switch2/horizon-window.h"
+#else
 #include <SDL3/SDL.h>
+#endif
 #include <fmt/format.h>
 
 #ifdef _WIN32
@@ -362,6 +366,12 @@ VKAPI_ATTR VkBool32 VKAPI_CALL OnMessage(VkDebugUtilsMessageSeverityFlagBitsEXT 
 }
 
 void LogSystem() {
+#ifdef GR2_HORIZON_NATIVE
+    uint32_t width = 0, height = 0;
+    gr2_horizon_size(&width, &height);
+    LOG_INFO(Render_Vulkan, "GR2port catcher: Horizon VI {}x{}, {} MB available to the application",
+             width, height, gr2_horizon_memory_bytes() >> 20);
+#else
     const char* const video = SDL_GetCurrentVideoDriver();
     int seconds = 0;
     int percent = 0;
@@ -388,6 +398,7 @@ void LogSystem() {
                  SDL_GetDisplayContentScale(displays[i]));
     }
     SDL_free(displays);
+#endif
     std::vector<std::string> environment;
     for (const char* name : EnvironmentNames) {
         if (const char* const value = std::getenv(name); value != nullptr) {

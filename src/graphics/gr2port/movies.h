@@ -27,6 +27,9 @@ inline constexpr u32 Surfaces = 32;
 
 /// Installs the hooks on the returns of the game's movie update and of its frame keeping.
 bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
+#ifdef GR2_HORIZON_NATIVE
+bool InstallSwitch2(VAddr module_base);
+#endif
 
 /// The game's last copy into a surface: the copy of its frame in AvPlayer's layout and the job's
 /// constants, the destination's pitch, the width and height copied, the source's pitch and height,

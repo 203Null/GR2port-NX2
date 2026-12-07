@@ -18,7 +18,11 @@
 #include <vector>
 
 #include <fmt/format.h>
+#ifdef GR2_HORIZON_NATIVE
+#include "graphics/gr2port/switch2/horizon-window.h"
+#else
 #include <openssl/evp.h>
+#endif
 
 #include "common/logging/log.h"
 #include "common/path_util.h"
@@ -44,10 +48,18 @@
 #include "graphics/gr2port/scene.h"
 #include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/sgsr2.h"
+#include "graphics/gr2port/sgsr2_2pass.h"
+#include "graphics/gr2port/shaders/bilinear_upscale_comp.h"
+#include "graphics/gr2port/shaders/bilinear_upscale_srgb_comp.h"
+#include "graphics/gr2port/shaders/fsr1_easu_comp.h"
+#include "graphics/gr2port/shaders/fsr1_easu_srgb_comp.h"
+#include "graphics/gr2port/shaders/nis_upscale_comp.h"
 #include "graphics/gr2port/upscaler.h"
 
+#if !defined(GR2_HORIZON_NATIVE) || defined(GR2_SWITCH2_HAVE_FSR3)
 // <vulkan/vulkan.h> must first be included through vk_common.h, which configures it.
 #include <ffx_vk_portable.h>
+#endif
 
 namespace Gr2Port::Upscaler {
 
@@ -139,6 +151,8 @@ const Device* g_device = nullptr;
 Memory* g_memory = nullptr;
 // The running upscaler: the chosen one, or Off when it cannot run.
 Settings::Upscaler g_upscaler = Settings::Upscaler::Off;
+Settings::Upscaler g_requested_upscaler = Settings::Upscaler::Off;
+std::string g_fallback_reason;
 Settings::UpscaleQuality g_quality = Settings::UpscaleQuality::Quality;
 // The output's size over the scene's. The capture reads it on the game's thread.
 std::atomic<float> g_ratio{1.0f};
@@ -159,6 +173,8 @@ s32 g_phase_count = 1;
 Offset g_jitter;
 Camera g_camera;
 bool g_camera_seen = false;
+bool g_same_camera = false;
+u32 g_same_camera_frames = 0;
 float g_frame_ms = FirstFrameMs;
 Clock::time_point g_last_frame{};
 bool g_reset = true;
@@ -169,6 +185,7 @@ u64 g_renderer_frame = 0;
 u32 g_frames_in_flight = 1;
 bool g_failed_logged = false;
 
+#if !defined(GR2_HORIZON_NATIVE) || defined(GR2_SWITCH2_HAVE_FSR3)
 // FSR 3.1.
 FfxVkPortableUpscaleContext* g_fsr3 = nullptr;
 // Whether FSR 3.1's accumulate pass is GR2port's, which can write the picture's sRGB, and whether
@@ -178,6 +195,11 @@ bool g_fsr3_encodes = false;
 // What the context was made with, which each dispatch is checked against.
 FfxVkPortableUpscaleCreateInfo g_fsr3_create{};
 u64 g_fsr3_logged_issues = 0;
+#else
+void* g_fsr3 = nullptr;
+bool g_fsr3_can_encode = false;
+bool g_fsr3_encodes = false;
+#endif
 
 // FSR 4, DLSS and XeSS: the inputs pass and its copies of the inputs.
 vk::DescriptorSetLayout g_inputs_layout;
@@ -224,6 +246,120 @@ bool g_xess_ready = false;
 // A device was lost in this run. DLSS and XeSS start once per run, on the first device only.
 bool g_device_gone = false;
 
+// Spatial upscalers (Bilinear / FSR 1 / NIS).
+struct SpatialPush {
+    std::array<u32, 2> src_size;
+    std::array<u32, 2> dst_size;
+    float sharpness;
+    u32 pad;
+};
+constexpr u32 SpatialGroupPixels = 8;
+float g_sharpening_strength = 0.0f;
+vk::Sampler g_spatial_sampler;
+vk::DescriptorSetLayout g_spatial_layout;
+vk::DescriptorPool g_spatial_pool;
+std::array<vk::DescriptorSet, 2> g_spatial_sets{};
+u32 g_spatial_slot = 0;
+Pipeline g_bilinear_linear;
+Pipeline g_bilinear_srgb;
+Pipeline g_fsr1_linear;
+Pipeline g_fsr1_srgb;
+Pipeline g_nis_srgb;
+
+bool IsSpatialUpscaler(Settings::Upscaler u) {
+    return u == Settings::Upscaler::Bilinear || u == Settings::Upscaler::Fsr1 ||
+           u == Settings::Upscaler::Nis;
+}
+
+bool CreateSpatialResources(const Device& device) {
+    if (g_spatial_layout) {
+        return true;
+    }
+    const auto& dl = device.dispatch;
+    g_spatial_sampler = device.device
+                            .createSampler(
+                                {
+                                    .magFilter = vk::Filter::eLinear,
+                                    .minFilter = vk::Filter::eLinear,
+                                    .mipmapMode = vk::SamplerMipmapMode::eNearest,
+                                    .addressModeU = vk::SamplerAddressMode::eClampToEdge,
+                                    .addressModeV = vk::SamplerAddressMode::eClampToEdge,
+                                    .addressModeW = vk::SamplerAddressMode::eClampToEdge,
+                                },
+                                nullptr, dl)
+                            .value;
+    const std::array<vk::DescriptorSetLayoutBinding, 3> bindings{{
+        {0, vk::DescriptorType::eSampledImage, 1, vk::ShaderStageFlagBits::eCompute},
+        {1, vk::DescriptorType::eSampler, 1, vk::ShaderStageFlagBits::eCompute,
+         &g_spatial_sampler},
+        {2, vk::DescriptorType::eStorageImage, 1, vk::ShaderStageFlagBits::eCompute},
+    }};
+    g_spatial_layout = CreateSetLayout(device, bindings);
+    const std::array<vk::DescriptorPoolSize, 3> pool_sizes{{
+        {vk::DescriptorType::eSampledImage, 2},
+        {vk::DescriptorType::eSampler, 2},
+        {vk::DescriptorType::eStorageImage, 2},
+    }};
+    g_spatial_pool =
+        device.device
+            .createDescriptorPool({.maxSets = 2,
+                                   .poolSizeCount = static_cast<u32>(pool_sizes.size()),
+                                   .pPoolSizes = pool_sizes.data()},
+                                  nullptr, dl)
+            .value;
+    if (!g_spatial_sampler || !g_spatial_layout || !g_spatial_pool) {
+        return false;
+    }
+    const std::array layouts{g_spatial_layout, g_spatial_layout};
+    const auto [res, sets] =
+        device.device.allocateDescriptorSets({.descriptorPool = g_spatial_pool,
+                                              .descriptorSetCount = 2,
+                                              .pSetLayouts = layouts.data()},
+                                             dl);
+    if (res != vk::Result::eSuccess || sets.size() < 2) {
+        return false;
+    }
+    g_spatial_sets = {sets[0], sets[1]};
+    const std::array set_layouts{g_spatial_layout};
+    g_bilinear_linear =
+        CreateComputePipeline(device, BILINEAR_UPSCALE_COMP, sizeof(SpatialPush), set_layouts);
+    g_bilinear_srgb =
+        CreateComputePipeline(device, BILINEAR_UPSCALE_SRGB_COMP, sizeof(SpatialPush), set_layouts);
+    g_fsr1_linear =
+        CreateComputePipeline(device, FSR1_EASU_COMP, sizeof(SpatialPush), set_layouts);
+    g_fsr1_srgb =
+        CreateComputePipeline(device, FSR1_EASU_SRGB_COMP, sizeof(SpatialPush), set_layouts);
+    g_nis_srgb =
+        CreateComputePipeline(device, NIS_UPSCALE_COMP, sizeof(SpatialPush), set_layouts);
+    return g_bilinear_linear.pipeline && g_bilinear_srgb.pipeline && g_fsr1_linear.pipeline &&
+           g_fsr1_srgb.pipeline && g_nis_srgb.pipeline;
+}
+
+void DestroySpatialResources() {
+    if (g_device == nullptr) {
+        return;
+    }
+    const auto& dl = g_device->dispatch;
+    DestroyPipeline(*g_device, g_bilinear_linear);
+    DestroyPipeline(*g_device, g_bilinear_srgb);
+    DestroyPipeline(*g_device, g_fsr1_linear);
+    DestroyPipeline(*g_device, g_fsr1_srgb);
+    DestroyPipeline(*g_device, g_nis_srgb);
+    if (g_spatial_pool) {
+        g_device->device.destroyDescriptorPool(g_spatial_pool, nullptr, dl);
+        g_spatial_pool = nullptr;
+    }
+    g_spatial_sets = {};
+    if (g_spatial_layout) {
+        g_device->device.destroyDescriptorSetLayout(g_spatial_layout, nullptr, dl);
+        g_spatial_layout = nullptr;
+    }
+    if (g_spatial_sampler) {
+        g_device->device.destroySampler(g_spatial_sampler, nullptr, dl);
+        g_spatial_sampler = nullptr;
+    }
+}
+
 const char* Name(Settings::Upscaler upscaler) {
     switch (upscaler) {
     case Settings::Upscaler::Fsr3:
@@ -235,7 +371,41 @@ const char* Name(Settings::Upscaler upscaler) {
     case Settings::Upscaler::Xess:
         return "XeSS";
     case Settings::Upscaler::Sgsr2:
-        return "SGSR 2";
+        return "SGSR 2 (3-Pass)";
+    case Settings::Upscaler::Sgsr2TwoPass:
+        return "SGSR 2 (2-Pass)";
+    case Settings::Upscaler::Bilinear:
+        return "Bilinear";
+    case Settings::Upscaler::Fsr1:
+        return "FSR 1 (EASU)";
+    case Settings::Upscaler::Nis:
+        return "NIS";
+    default:
+        return "off";
+    }
+}
+
+const char* KeyName(Settings::Upscaler upscaler) {
+    switch (upscaler) {
+    case Settings::Upscaler::Fsr3:
+        return "fsr3";
+    case Settings::Upscaler::Fsr4:
+        return "fsr4";
+    case Settings::Upscaler::Dlss:
+        return "dlss";
+    case Settings::Upscaler::Xess:
+        return "xess";
+    case Settings::Upscaler::Sgsr2:
+        return "sgsr2";
+    case Settings::Upscaler::Sgsr2TwoPass:
+        return "sgsr2_2pass";
+    case Settings::Upscaler::Bilinear:
+        return "bilinear";
+    case Settings::Upscaler::Fsr1:
+        return "fsr1";
+    case Settings::Upscaler::Nis:
+        return "nis";
+    case Settings::Upscaler::Off:
     default:
         return "off";
     }
@@ -311,6 +481,7 @@ Gr2Fsr3::XessQuality XessQualityOf(Settings::UpscaleQuality quality) {
     }
 }
 
+#if !defined(GR2_HORIZON_NATIVE) || defined(GR2_SWITCH2_HAVE_FSR3)
 FfxVkPortableImage PortableImage(vk::Image image, vk::Format format, vk::Extent2D extent,
                                  vk::ImageUsageFlags usage, vk::ImageAspectFlags aspect,
                                  FfxVkPortableResourceState state) {
@@ -326,6 +497,7 @@ FfxVkPortableImage PortableImage(vk::Image image, vk::Format format, vk::Extent2
         .state = state,
     };
 }
+#endif
 
 void WriteInput(u32 binding, vk::DescriptorType type, vk::ImageView view, vk::ImageLayout layout) {
     if (!g_inputs_set || !view) {
@@ -344,10 +516,12 @@ void WriteInput(u32 binding, vk::DescriptorType type, vk::ImageView view, vk::Im
 
 // With the GPU idle: frees the running upscaler's context and the images.
 void FreeContexts() {
+#if !defined(GR2_HORIZON_NATIVE) || defined(GR2_SWITCH2_HAVE_FSR3)
     if (g_fsr3 != nullptr) {
         ffxVkPortableUpscaleContextDestroy(g_fsr3);
         g_fsr3 = nullptr;
     }
+#endif
     g_fsr3_can_encode = false;
     g_fsr3_encodes = false;
     if (g_fsr4 != nullptr) {
@@ -366,6 +540,7 @@ void FreeContexts() {
     g_start_pending = false;
     g_xess_ready = false;
     Sgsr2::Free();
+    Sgsr2TwoPass::Free();
     for (Image* image : {&g_output, &g_input_color, &g_input_motion, &g_input_depth}) {
         g_memory->Destroy(*image);
     }
@@ -374,18 +549,24 @@ void FreeContexts() {
 // The game's antialiasing runs from now on.
 void TurnOff(std::string_view why) {
     LOG_ERROR(Render_Vulkan, "GR2port upscaler: {}; the game's antialiasing runs", why);
+    g_fallback_reason = std::string(why);
     FreeContexts();
     g_upscaler = Settings::Upscaler::Off;
     g_ratio = 1.0f;
 }
 
+#if !defined(GR2_HORIZON_NATIVE) || defined(GR2_SWITCH2_HAVE_FSR3)
 bool CreateFsr3(vk::Extent2D render, vk::Extent2D output) {
     const FfxVkPortableDeviceInfo device_info{
         .structSize = sizeof(FfxVkPortableDeviceInfo),
         .instance = static_cast<VkInstance>(g_device->instance),
         .physicalDevice = static_cast<VkPhysicalDevice>(g_device->gpu),
         .device = static_cast<VkDevice>(g_device->device),
+#ifdef GR2_HORIZON_NATIVE
+        .getDeviceProcAddr = g_device->dispatch.vkGetDeviceProcAddr,
+#else
         .getDeviceProcAddr = Gr2Fsr3::DeviceProcAddr(),
+#endif
         .queue = static_cast<VkQueue>(g_device->queue),
         .queueFamilyIndex = g_device->queue_family,
         .synchronization2Enabled = VK_TRUE,
@@ -420,6 +601,11 @@ bool CreateFsr3(vk::Extent2D render, vk::Extent2D output) {
     g_fsr3_logged_issues = 0;
     return true;
 }
+#else
+bool CreateFsr3(vk::Extent2D, vk::Extent2D) {
+    return false;
+}
+#endif
 
 bool CreateInputs(vk::Extent2D render) {
     // DLSS clears one of the images it is given, which takes the transfer usage.
@@ -442,9 +628,15 @@ bool CreateInputs(vk::Extent2D render) {
 }
 
 bool HasSha256(const void* data, std::size_t size, const std::array<u8, 32>& expected) {
+#ifdef GR2_HORIZON_NATIVE
+    std::array<u8, 32> digest{};
+    gr2_horizon_sha256(digest.data(), data, size);
+    return digest == expected;
+#else
     std::array<u8, EVP_MAX_MD_SIZE> digest{};
     return EVP_Digest(data, size, digest.data(), nullptr, EVP_sha256(), nullptr) == 1 &&
            std::equal(expected.begin(), expected.end(), digest.begin());
+#endif
 }
 
 // Row-major copies of the weights that the cooperative vector modules read after AMD's model data,
@@ -783,7 +975,10 @@ bool CreateXess(vk::Extent2D render, vk::Extent2D output) {
 }
 
 bool Holds() {
-    return g_fsr3 != nullptr || g_fsr4 != nullptr || g_dlss_ready || g_xess_ready;
+    return g_fsr3 != nullptr || g_fsr4 != nullptr || g_dlss_ready || g_xess_ready ||
+           (g_upscaler == Settings::Upscaler::Sgsr2 && Sgsr2::Ready()) ||
+           (g_upscaler == Settings::Upscaler::Sgsr2TwoPass && Sgsr2TwoPass::Ready()) ||
+           (IsSpatialUpscaler(g_upscaler) && g_output.image);
 }
 
 // With the GPU idle: makes the context and the images for the sizes, freeing the old ones. False
@@ -793,11 +988,12 @@ bool Make(vk::Extent2D render, vk::Extent2D output) {
     if (!Active()) {
         return true;
     }
-    // The transfer usage is for the clear of DLSS, as on its inputs.
+    // The transfer usage is for the clear of DLSS, as on its inputs; color attachment for SGSR 2.
     g_output =
         g_memory->CreateImage(OutputFormat, output,
                               vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eSampled |
-                                  vk::ImageUsageFlagBits::eTransferDst,
+                                  vk::ImageUsageFlagBits::eTransferDst |
+                                  vk::ImageUsageFlagBits::eColorAttachment,
                               vk::ImageAspectFlagBits::eColor);
     if (!g_output.image) {
         return false;
@@ -819,8 +1015,21 @@ bool Make(vk::Extent2D render, vk::Extent2D output) {
         break;
     case Settings::Upscaler::Sgsr2:
         if (!Sgsr2::Make(render, output)) {
+            g_fallback_reason = "SGSR 2 (3-Pass) buffer allocation failed";
             return false;
         }
+        created = true;
+        break;
+    case Settings::Upscaler::Sgsr2TwoPass:
+        if (!Sgsr2TwoPass::Make(render, output)) {
+            g_fallback_reason = "SGSR 2 (2-Pass) buffer allocation failed";
+            return false;
+        }
+        created = true;
+        break;
+    case Settings::Upscaler::Bilinear:
+    case Settings::Upscaler::Fsr1:
+    case Settings::Upscaler::Nis:
         created = true;
         break;
     default:
@@ -958,10 +1167,15 @@ void ReadCamera(const u8* packet) {
         g_reset = true;
         g_cut = true;
     }
+    const bool stationary = translation < 1e-4f && degrees < 1e-3f &&
+                            std::abs(fov - g_camera.fov) < 1e-5f;
+    g_same_camera = g_camera_seen && !g_reset && stationary;
+    g_same_camera_frames = g_same_camera ? std::min(g_same_camera_frames + 1u, 1000u) : 0u;
     g_camera = {.near_plane = near_plane, .far_plane = far_plane, .fov = fov};
     g_camera_seen = true;
 }
 
+#if !defined(GR2_HORIZON_NATIVE) || defined(GR2_SWITCH2_HAVE_FSR3)
 void RecordFsr3(vk::CommandBuffer cmd, vk::Image picture) {
     constexpr auto Depth = vk::ImageAspectFlagBits::eDepth;
     const FfxVkPortableUpscaleDispatchInfo info{
@@ -1017,6 +1231,9 @@ void RecordFsr3(vk::CommandBuffer cmd, vk::Image picture) {
         LogFailureOnce(fmt::format("FSR 3.1 dispatch failed ({})", static_cast<s32>(result)));
     }
 }
+#else
+void RecordFsr3(vk::CommandBuffer, vk::Image) {}
+#endif
 
 void RecordFsr4(vk::CommandBuffer cmd, vk::Image picture, vk::ImageView picture_view) {
     // The dispatches of frames the GPU has finished go back to the provider.
@@ -1158,9 +1375,11 @@ void ExtendDevice(vk::Instance instance, vk::PhysicalDevice gpu,
                   vk::PhysicalDeviceVulkan13Features& vk13) {
     const Settings::Graphics graphics = Settings::Get().graphics;
     const Settings::Upscaler chosen = graphics.upscaler;
+#ifndef GR2_HORIZON_NATIVE
     if (chosen == Settings::Upscaler::Off && !graphics.frame_generation) {
         return;
     }
+#endif
     const auto supported =
         gpu.getFeatures2<vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceVulkan11Features,
                          vk::PhysicalDeviceVulkan12Features, vk::PhysicalDeviceVulkan13Features>(
@@ -1216,27 +1435,29 @@ void ExtendDevice(vk::Instance instance, vk::PhysicalDevice gpu,
         Gr2Fsr3::ExtendDeviceForXess(instance, gpu, info);
         return;
     }
+    const auto& supported11 = supported.get<vk::PhysicalDeviceVulkan11Features>();
+    const auto& supported12 = supported.get<vk::PhysicalDeviceVulkan12Features>();
+    const auto& supported13 = supported.get<vk::PhysicalDeviceVulkan13Features>();
+    if (chosen == Settings::Upscaler::Fsr4) {
+        features.features.shaderStorageImageExtendedFormats = core.shaderStorageImageExtendedFormats;
+        features.features.shaderStorageImageReadWithoutFormat =
+            core.shaderStorageImageReadWithoutFormat;
+        features.features.shaderImageGatherExtended = core.shaderImageGatherExtended;
+        features.features.shaderInt16 = core.shaderInt16;
+        vk11.storageBuffer16BitAccess = supported11.storageBuffer16BitAccess;
+        vk11.uniformAndStorageBuffer16BitAccess = supported11.uniformAndStorageBuffer16BitAccess;
+        vk12.shaderFloat16 = supported12.shaderFloat16;
+        vk12.shaderInt8 = supported12.shaderInt8;
+        vk12.storageBuffer8BitAccess = supported12.storageBuffer8BitAccess;
+        vk12.uniformAndStorageBuffer8BitAccess = supported12.uniformAndStorageBuffer8BitAccess;
+        vk13.subgroupSizeControl = supported13.subgroupSizeControl;
+    }
     if (chosen != Settings::Upscaler::Fsr4) {
         return;
     }
     // What the FSR 4 Lite shaders can declare, as far as the GPU has it; every pass runs 32 wide.
-    const auto& supported11 = supported.get<vk::PhysicalDeviceVulkan11Features>();
-    const auto& supported12 = supported.get<vk::PhysicalDeviceVulkan12Features>();
-    features.features.shaderStorageImageReadWithoutFormat =
-        core.shaderStorageImageReadWithoutFormat;
-    features.features.shaderImageGatherExtended = core.shaderImageGatherExtended;
-    features.features.shaderInt16 = core.shaderInt16;
     features.features.shaderFloat64 = core.shaderFloat64;
-    vk11.storageBuffer16BitAccess = supported11.storageBuffer16BitAccess;
-    vk11.uniformAndStorageBuffer16BitAccess = supported11.uniformAndStorageBuffer16BitAccess;
-    vk12.shaderFloat16 = supported12.shaderFloat16;
-    vk12.shaderInt8 = supported12.shaderInt8;
-    vk12.storageBuffer8BitAccess = supported12.storageBuffer8BitAccess;
-    vk12.uniformAndStorageBuffer8BitAccess = supported12.uniformAndStorageBuffer8BitAccess;
-    vk13.shaderIntegerDotProduct =
-        supported.get<vk::PhysicalDeviceVulkan13Features>().shaderIntegerDotProduct;
-    vk13.subgroupSizeControl =
-        supported.get<vk::PhysicalDeviceVulkan13Features>().subgroupSizeControl;
+    vk13.shaderIntegerDotProduct = supported13.shaderIntegerDotProduct;
     const bool has_cooperative_vectors =
         result == vk::Result::eSuccess &&
         std::ranges::any_of(extensions, [](const vk::ExtensionProperties& extension) {
@@ -1313,8 +1534,11 @@ bool Start(const Device& device, Memory& memory, vk::Extent2D picture) {
     g_memory = &memory;
     const Settings::Graphics graphics = Settings::Get().graphics;
     g_upscaler = Settings::Upscaler::Off;
+    g_requested_upscaler = graphics.upscaler;
+    g_fallback_reason.clear();
     g_quality = graphics.upscale_quality;
     g_sharpened = graphics.upscale_sharpening > 0;
+    g_sharpening_strength = static_cast<float>(graphics.upscale_sharpening) / 100.0f;
     g_ratio = 1.0f;
     if (graphics.upscaler == Settings::Upscaler::Off) {
         return true;
@@ -1327,26 +1551,37 @@ bool Start(const Device& device, Memory& memory, vk::Extent2D picture) {
                     Name(graphics.upscaler));
         return true;
     }
+#ifndef GR2_HORIZON_NATIVE
     Gr2Fsr3::SetDispatcher(device.dispatch);
     Gr2Fsr3::SetPipelineCache(static_cast<VkPipelineCache>(device.pipeline_cache));
+#endif
     const vk::PhysicalDeviceFeatures features = device.gpu.getFeatures(device.dispatch);
     switch (graphics.upscaler) {
     case Settings::Upscaler::Fsr3: {
+#if defined(GR2_HORIZON_NATIVE) && !defined(GR2_SWITCH2_HAVE_FSR3)
+        g_fallback_reason = "FSR 3 is disabled on Switch 2";
+        LOG_INFO(Render_Vulkan, "GR2port upscaler: FSR 3 is disabled on Switch 2; running native");
+        return true;
+#else
         FfxVkPortableDeviceCapabilities caps{.structSize = sizeof(caps)};
         if (ffxVkPortableQueryDeviceCapabilities(static_cast<VkPhysicalDevice>(device.gpu),
                                                  &caps) != FFX_VK_PORTABLE_OK ||
             caps.fsr3ComputePrerequisites != VK_TRUE ||
             features.shaderStorageImageWriteWithoutFormat == VK_FALSE) {
+            g_fallback_reason = "GPU lacks FSR 3.1 compute prerequisites";
             LOG_WARNING(Render_Vulkan, "GR2port upscaler: the GPU cannot run FSR 3.1; the game's "
                                        "antialiasing runs");
             return true;
         }
         break;
+#endif
     }
     case Settings::Upscaler::Fsr4:
         if (!g_fsr4_features.shader_integer_dot_product ||
             !g_fsr4_features.storage_image_extended_formats ||
             !g_fsr4_features.subgroup_size_control) {
+            g_fallback_reason = "GPU lacks integer dot products, extended storage formats or "
+                                "subgroup size control for FSR 4";
             LOG_WARNING(Render_Vulkan, "GR2port upscaler: the GPU lacks integer dot products, "
                                        "extended storage formats or subgroup size control for "
                                        "FSR 4; the game's antialiasing runs");
@@ -1355,6 +1590,7 @@ bool Start(const Device& device, Memory& memory, vk::Extent2D picture) {
         break;
     case Settings::Upscaler::Dlss:
         if (!Gr2Fsr3::DlssRunning()) {
+            g_fallback_reason = Gr2Fsr3::DlssBootNotice();
             LOG_WARNING(Render_Vulkan,
                         "GR2port upscaler: DLSS is off: {}; the game's "
                         "antialiasing runs",
@@ -1362,6 +1598,7 @@ bool Start(const Device& device, Memory& memory, vk::Extent2D picture) {
             return true;
         }
         if (!CreateStartCommands(device)) {
+            g_fallback_reason = "DLSS failed to create start-up command buffer";
             LOG_WARNING(Render_Vulkan, "GR2port upscaler: DLSS is off: no command buffer for its "
                                        "start-up commands; the game's antialiasing runs");
             return true;
@@ -1371,6 +1608,7 @@ bool Start(const Device& device, Memory& memory, vk::Extent2D picture) {
         if (const std::string notice = Gr2Fsr3::XessCreate(device.instance, device.gpu,
                                                            device.device, device.pipeline_cache);
             !notice.empty()) {
+            g_fallback_reason = notice;
             LOG_WARNING(Render_Vulkan,
                         "GR2port upscaler: XeSS is off: {}; the game's antialiasing runs", notice);
             return true;
@@ -1378,9 +1616,30 @@ bool Start(const Device& device, Memory& memory, vk::Extent2D picture) {
         break;
     case Settings::Upscaler::Sgsr2:
         if (!Sgsr2::Start(device, memory)) {
+            g_fallback_reason = "SGSR 2 (3-Pass) pipelines failed to build";
             LOG_WARNING(Render_Vulkan, "GR2port upscaler: SGSR 2's pipelines were not made; the "
                                        "game's antialiasing runs");
             Sgsr2::Stop();
+            return true;
+        }
+        break;
+    case Settings::Upscaler::Sgsr2TwoPass:
+        if (!Sgsr2TwoPass::Start(device, memory)) {
+            g_fallback_reason = "SGSR 2 (2-Pass) pipelines failed to build";
+            LOG_WARNING(Render_Vulkan, "GR2port upscaler: SGSR 2 (2-Pass) pipelines were not made; "
+                                       "the game's antialiasing runs");
+            Sgsr2TwoPass::Stop();
+            return true;
+        }
+        break;
+    case Settings::Upscaler::Bilinear:
+    case Settings::Upscaler::Fsr1:
+    case Settings::Upscaler::Nis:
+        if (!CreateSpatialResources(device)) {
+            g_fallback_reason = "Spatial upscaler compute pipelines failed";
+            LOG_WARNING(Render_Vulkan, "GR2port upscaler: spatial compute pipelines failed; "
+                                       "falling back to off");
+            DestroySpatialResources();
             return true;
         }
         break;
@@ -1388,7 +1647,9 @@ bool Start(const Device& device, Memory& memory, vk::Extent2D picture) {
         return true;
     }
     if (graphics.upscaler != Settings::Upscaler::Fsr3 &&
-        graphics.upscaler != Settings::Upscaler::Sgsr2) {
+        graphics.upscaler != Settings::Upscaler::Sgsr2 &&
+        graphics.upscaler != Settings::Upscaler::Sgsr2TwoPass &&
+        !IsSpatialUpscaler(graphics.upscaler)) {
         // The inputs pass: the toned colour, the velocity and the depth in; their copies out.
         const auto& dl = device.dispatch;
         const std::array<vk::DescriptorSetLayoutBinding, 6> bindings{{
@@ -1442,6 +1703,14 @@ void Stop() {
     if (g_memory != nullptr) {
         FreeContexts();
     }
+    if (g_inputs.pipeline) {
+        DestroyPipeline(*g_device, g_inputs);
+        g_device->device.destroyDescriptorPool(g_inputs_pool, nullptr, g_device->dispatch);
+        g_device->device.destroyDescriptorSetLayout(g_inputs_layout, nullptr, g_device->dispatch);
+        g_inputs_pool = nullptr;
+        g_inputs_layout = nullptr;
+        g_inputs_set = nullptr;
+    }
     if (g_start_pool) {
         g_device->device.destroyCommandPool(g_start_pool, nullptr, g_device->dispatch);
         g_device->device.destroyFence(g_start_fence, nullptr, g_device->dispatch);
@@ -1450,6 +1719,21 @@ void Stop() {
     }
     Gr2Fsr3::XessDestroy();
     Sgsr2::Stop();
+    Sgsr2TwoPass::Stop();
+    DestroySpatialResources();
+    g_upscaler = Settings::Upscaler::Off;
+    g_requested_upscaler = Settings::Upscaler::Off;
+    g_fallback_reason.clear();
+    g_ratio = 1.0f;
+    g_round_up = false;
+    g_render = vk::Extent2D{};
+    g_output_extent = vk::Extent2D{};
+    g_reset = true;
+    g_camera_seen = false;
+    g_same_camera = false;
+    g_same_camera_frames = 0;
+    g_failed_logged = false;
+    g_remake = false;
 }
 
 void DeviceGone() {
@@ -1459,6 +1743,18 @@ void DeviceGone() {
 
 bool Active() {
     return g_upscaler != Settings::Upscaler::Off;
+}
+
+bool IsSpatial() {
+    return IsSpatialUpscaler(g_upscaler);
+}
+
+bool IsTemporal() {
+    return Active() && !IsSpatialUpscaler(g_upscaler);
+}
+
+bool NeedsVelocity() {
+    return IsTemporal();
 }
 
 vk::Extent2D RenderExtent(vk::Extent2D output) {
@@ -1475,8 +1771,15 @@ vk::Extent2D RenderExtent(vk::Extent2D output) {
 }
 
 float LodBias() {
-    // AMD's and GR2fork's bias: the size ratio's, and one level more.
-    return Active() ? std::log2(1.0f / g_ratio.load()) - 1.0f : 0.0f;
+    // Temporal upscalers use negative -1 mip bias; spatial upscalers use a gentler -0.5 bias.
+    const float ratio = g_ratio.load();
+    if (IsTemporal()) {
+        return std::log2(1.0f / ratio) - 1.0f;
+    }
+    if (IsSpatial() && ratio > 1.0f) {
+        return std::log2(1.0f / ratio) * 0.5f;
+    }
+    return 0.0f;
 }
 
 bool Resize(vk::Extent2D render, vk::Extent2D output) {
@@ -1533,12 +1836,19 @@ void BeginFrame(const u8* packet) {
     }
     g_last_frame = now;
     ReadCamera(packet);
-    if (!Active()) {
+    if (!IsTemporal()) {
         g_jitter = {};
         return;
     }
     g_phase = (g_phase + 1) % g_phase_count;
+#ifdef GR2_HORIZON_NATIVE
+    // Keep jitter non-negative on Switch 2 NVK: negative SceneViewport jitter causes
+    // viewport.y < extent.height (or x + width < extent.width), culling the bottom/right
+    // row in hardware integer viewport clip and exposing the clear color in temporal passes.
+    g_jitter = {0.48f * Halton(g_phase + 1, 2), 0.48f * Halton(g_phase + 1, 3)};
+#else
     g_jitter = {Halton(g_phase + 1, 2) - 0.5f, Halton(g_phase + 1, 3) - 0.5f};
+#endif
 }
 
 Offset Jitter() {
@@ -1567,42 +1877,63 @@ vk::Viewport SceneViewport(vk::Extent2D extent, bool jittered) {
     };
 }
 
-bool Record(vk::CommandBuffer cmd, vk::Image picture, vk::ImageView picture_view) {
+bool Record(vk::CommandBuffer cmd, vk::Image picture, vk::ImageView picture_view,
+            vk::ImageView color_override) {
     const bool ready = (g_upscaler == Settings::Upscaler::Fsr3 && g_fsr3 != nullptr) ||
                        (g_upscaler == Settings::Upscaler::Fsr4 && g_fsr4 != nullptr) ||
                        (g_upscaler == Settings::Upscaler::Dlss && g_dlss_ready) ||
                        (g_upscaler == Settings::Upscaler::Xess && g_xess_ready) ||
-                       (g_upscaler == Settings::Upscaler::Sgsr2 && Sgsr2::Ready());
+                       (g_upscaler == Settings::Upscaler::Sgsr2 && Sgsr2::Ready()) ||
+                       (g_upscaler == Settings::Upscaler::Sgsr2TwoPass && Sgsr2TwoPass::Ready()) ||
+                       (IsSpatialUpscaler(g_upscaler) && g_spatial_layout);
     if (!ready || !g_output.image) {
         return false;
     }
     constexpr auto Compute = vk::PipelineStageFlagBits2::eComputeShader;
+    constexpr auto Fragment = vk::PipelineStageFlagBits2::eFragmentShader;
+    constexpr auto ColorOut = vk::PipelineStageFlagBits2::eColorAttachmentOutput;
     constexpr auto Depth = vk::ImageAspectFlagBits::eDepth;
-    // The upscaler reads the depth as a compute shader's sampled image.
-    ImageBarrier(*g_device, cmd, g_depth, vk::ImageLayout::eDepthStencilReadOnlyOptimal,
-                 vk::ImageLayout::eShaderReadOnlyOptimal,
-                 vk::PipelineStageFlagBits2::eEarlyFragmentTests |
-                     vk::PipelineStageFlagBits2::eLateFragmentTests |
-                     vk::PipelineStageFlagBits2::eFragmentShader,
-                 vk::AccessFlagBits2::eNone, Compute, vk::AccessFlagBits2::eShaderSampledRead,
-                 Depth);
+    const bool temporal = IsTemporal();
+    const bool flip_depth_layout = temporal;
+    if (flip_depth_layout) {
+        // The upscaler reads the depth as a compute or fragment shader's sampled image.
+        ImageBarrier(*g_device, cmd, g_depth, vk::ImageLayout::eDepthStencilReadOnlyOptimal,
+                     vk::ImageLayout::eShaderReadOnlyOptimal,
+                     vk::PipelineStageFlagBits2::eEarlyFragmentTests |
+                         vk::PipelineStageFlagBits2::eLateFragmentTests |
+                         vk::PipelineStageFlagBits2::eFragmentShader,
+                     vk::AccessFlagBits2::eNone, Compute | Fragment,
+                     vk::AccessFlagBits2::eShaderSampledRead, Depth);
+    } else if (temporal) {
+        ImageBarrier(*g_device, cmd, g_depth, vk::ImageLayout::eDepthStencilReadOnlyOptimal,
+                     vk::ImageLayout::eDepthStencilReadOnlyOptimal,
+                     vk::PipelineStageFlagBits2::eEarlyFragmentTests |
+                         vk::PipelineStageFlagBits2::eLateFragmentTests |
+                         vk::PipelineStageFlagBits2::eFragmentShader,
+                     vk::AccessFlagBits2::eNone, Compute | Fragment,
+                     vk::AccessFlagBits2::eShaderSampledRead, Depth);
+    }
     // The last frame's picture read the output, which DLSS may have cleared, and clears again on a
     // reset.
     constexpr auto Clear = vk::PipelineStageFlagBits2::eClear;
     constexpr auto Cleared = vk::AccessFlagBits2::eTransferWrite;
     ImageBarrier(*g_device, cmd, g_output.image, vk::ImageLayout::eUndefined,
                  vk::ImageLayout::eGeneral, Compute | Clear,
-                 vk::AccessFlagBits2::eShaderSampledRead | Cleared, Compute | Clear,
-                 vk::AccessFlagBits2::eShaderStorageWrite | Cleared);
+                 vk::AccessFlagBits2::eShaderSampledRead | Cleared, Compute | Clear | ColorOut,
+                 vk::AccessFlagBits2::eShaderStorageWrite |
+                     vk::AccessFlagBits2::eColorAttachmentWrite | Cleared);
+    bool encoded_picture = false;
     switch (g_upscaler) {
     case Settings::Upscaler::Fsr3:
         RecordFsr3(cmd, picture);
+        encoded_picture = g_fsr3_encodes;
         break;
     case Settings::Upscaler::Fsr4:
         if (!g_fsr4_reads_scene) {
             RecordInputs(cmd);
         }
         RecordFsr4(cmd, picture, picture_view);
+        encoded_picture = g_fsr4_encodes;
         break;
     case Settings::Upscaler::Dlss:
         RecordInputs(cmd);
@@ -1626,24 +1957,109 @@ bool Record(vk::CommandBuffer cmd, vk::Image picture, vk::ImageView picture_view
                                .vertical_fov = g_camera.fov,
                                .reset = g_reset,
                            });
+        encoded_picture = !g_sharpened;
         break;
+    case Settings::Upscaler::Sgsr2TwoPass:
+        Sgsr2TwoPass::Record(cmd, {
+                                      .depth = g_depth_view,
+                                      .velocity = g_velocity_view,
+                                      .color = g_toned_view,
+                                      .output = g_sharpened ? g_output.view : picture_view,
+                                      .srgb = !g_sharpened,
+                                      .render = g_render,
+                                      .output_extent = g_output_extent,
+                                      .jitter = g_jitter,
+                                      .vertical_fov = g_camera.fov,
+                                      .same_camera = g_same_camera,
+                                      .same_camera_frames = g_same_camera_frames,
+                                      .reset = g_reset,
+                                  });
+        encoded_picture = !g_sharpened;
+        break;
+    case Settings::Upscaler::Bilinear:
+    case Settings::Upscaler::Fsr1:
+    case Settings::Upscaler::Nis: {
+        const auto& dl = g_device->dispatch;
+        const bool direct_srgb = (g_upscaler == Settings::Upscaler::Nis) || !g_sharpened;
+        const Pipeline* pipe = nullptr;
+        if (g_upscaler == Settings::Upscaler::Nis) {
+            pipe = &g_nis_srgb;
+        } else if (g_upscaler == Settings::Upscaler::Fsr1) {
+            pipe = direct_srgb ? &g_fsr1_srgb : &g_fsr1_linear;
+        } else {
+            pipe = direct_srgb ? &g_bilinear_srgb : &g_bilinear_linear;
+        }
+        const vk::ImageView src_view = color_override ? color_override : g_toned_view;
+        const vk::ImageView dst_view = direct_srgb ? picture_view : g_output.view;
+        g_spatial_slot = (g_spatial_slot + 1u) % 2u;
+        const vk::DescriptorSet set = g_spatial_sets[g_spatial_slot];
+        const vk::DescriptorImageInfo src_info{
+            .imageView = src_view,
+            .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal,
+        };
+        const vk::DescriptorImageInfo dst_info{
+            .imageView = dst_view,
+            .imageLayout = vk::ImageLayout::eGeneral,
+        };
+        const std::array<vk::WriteDescriptorSet, 2> writes{{
+            {
+                .dstSet = set,
+                .dstBinding = 0,
+                .descriptorCount = 1,
+                .descriptorType = vk::DescriptorType::eSampledImage,
+                .pImageInfo = &src_info,
+            },
+            {
+                .dstSet = set,
+                .dstBinding = 2,
+                .descriptorCount = 1,
+                .descriptorType = vk::DescriptorType::eStorageImage,
+                .pImageInfo = &dst_info,
+            },
+        }};
+        g_device->device.updateDescriptorSets(writes, {}, dl);
+        const SpatialPush push{
+            .src_size = {g_render.width, g_render.height},
+            .dst_size = {g_output_extent.width, g_output_extent.height},
+            .sharpness = g_sharpening_strength,
+            .pad = 0,
+        };
+        cmd.bindPipeline(vk::PipelineBindPoint::eCompute, pipe->pipeline, dl);
+        cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, pipe->layout, 0, set, {}, dl);
+        cmd.pushConstants(pipe->layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push), &push,
+                          dl);
+        cmd.dispatch((g_output_extent.width + SpatialGroupPixels - 1u) / SpatialGroupPixels,
+                     (g_output_extent.height + SpatialGroupPixels - 1u) / SpatialGroupPixels, 1u,
+                     dl);
+        encoded_picture = direct_srgb;
+        break;
+    }
     default:
         break;
     }
     g_reset = false;
-    ImageBarrier(*g_device, cmd, g_depth, vk::ImageLayout::eShaderReadOnlyOptimal,
-                 vk::ImageLayout::eDepthStencilReadOnlyOptimal, Compute, vk::AccessFlagBits2::eNone,
-                 vk::PipelineStageFlagBits2::eEarlyFragmentTests |
-                     vk::PipelineStageFlagBits2::eFragmentShader,
-                 vk::AccessFlagBits2::eDepthStencilAttachmentRead |
-                     vk::AccessFlagBits2::eShaderSampledRead,
-                 Depth);
-    ImageBarrier(*g_device, cmd, g_output.image, vk::ImageLayout::eGeneral,
-                 vk::ImageLayout::eGeneral, Compute, vk::AccessFlagBits2::eShaderStorageWrite,
-                 Compute, vk::AccessFlagBits2::eShaderSampledRead);
-    return (g_upscaler == Settings::Upscaler::Fsr4 && g_fsr4_encodes) ||
-           (g_upscaler == Settings::Upscaler::Fsr3 && g_fsr3_encodes) ||
-           (g_upscaler == Settings::Upscaler::Sgsr2 && !g_sharpened);
+    if (flip_depth_layout) {
+        ImageBarrier(*g_device, cmd, g_depth, vk::ImageLayout::eShaderReadOnlyOptimal,
+                     vk::ImageLayout::eDepthStencilReadOnlyOptimal, Compute | Fragment,
+                     vk::AccessFlagBits2::eNone,
+                     vk::PipelineStageFlagBits2::eEarlyFragmentTests |
+                         vk::PipelineStageFlagBits2::eFragmentShader,
+                     vk::AccessFlagBits2::eDepthStencilAttachmentRead |
+                         vk::AccessFlagBits2::eShaderSampledRead,
+                     Depth);
+    }
+    if (!encoded_picture) {
+        ImageBarrier(*g_device, cmd, g_output.image, vk::ImageLayout::eGeneral,
+                     vk::ImageLayout::eGeneral, Compute | ColorOut,
+                     vk::AccessFlagBits2::eShaderStorageWrite |
+                         vk::AccessFlagBits2::eColorAttachmentWrite,
+                     Compute, vk::AccessFlagBits2::eShaderSampledRead);
+    }
+    return encoded_picture;
+}
+
+void SetSharpening(float strength) {
+    g_sharpening_strength = std::clamp(strength, 0.0f, 1.0f);
 }
 
 bool SetSharpened(bool sharpened) {
@@ -1656,6 +2072,26 @@ bool SetSharpened(bool sharpened) {
 
 vk::ImageView OutputView() {
     return g_output.view;
+}
+
+Settings::Upscaler ActiveUpscaler() {
+    return g_upscaler;
+}
+
+Settings::Upscaler RequestedUpscaler() {
+    return g_requested_upscaler;
+}
+
+const char* ActiveKey() {
+    return KeyName(g_upscaler);
+}
+
+const char* RequestedKey() {
+    return KeyName(g_requested_upscaler);
+}
+
+const std::string& FallbackReason() {
+    return g_fallback_reason;
 }
 
 } // namespace Gr2Port::Upscaler

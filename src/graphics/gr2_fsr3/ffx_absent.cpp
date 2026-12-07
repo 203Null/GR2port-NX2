@@ -9,8 +9,10 @@
 
 #include "graphics/gr2_fsr3/fsr4_lite_bridge.h"
 
+#if !defined(GR2_HORIZON_NATIVE) || defined(GR2_SWITCH2_HAVE_FSR3)
 #include <ffx_vk_fsr3_3_1_5_bridge.h>
 #include <ffx_vk_portable.h>
+#endif
 
 namespace {
 
@@ -20,6 +22,8 @@ constexpr Gr2Fsr4Status Fsr4Unsupported{GR2_FSR4_STAGE_BACKEND, VK_ERROR_FEATURE
 
 extern "C" {
 
+#if !defined(GR2_HORIZON_NATIVE) || defined(GR2_SWITCH2_HAVE_FSR3)
+#ifndef GR2_SWITCH2_HAVE_FSR3
 FfxVkPortableResult ffxVkPortableQueryDeviceCapabilities(VkPhysicalDevice,
                                                          FfxVkPortableDeviceCapabilities*) {
     return FFX_VK_PORTABLE_ERROR_UNSUPPORTED;
@@ -85,6 +89,7 @@ uint64_t ffxVkPortableValidateFrameGenerationDispatchInfo(
     const FfxVkPortableFrameGenerationDispatchInfo*) {
     return 0;
 }
+#endif
 
 FfxVkFsr3_3_1_6FrameGenerationResult ffxVkFsr3_3_1_6FrameGenerationContextCreate(
     const FfxVkFsr3_3_1_6FrameGenerationCreateInfo*,
@@ -109,6 +114,7 @@ FfxVkFsr3_3_1_6FrameGenerationResult ffxVkFsr3_3_1_6FrameGenerationContextRetire
 }
 
 void ffxVkFsr3_3_1_6FrameGenerationContextDestroy(FfxVkFsr3_3_1_6FrameGenerationContext*) {}
+#endif
 
 bool Gr2Fsr4GetAssetNames(uint32_t, uint32_t, uint32_t, Gr2Fsr4AssetNames*) {
     return false;

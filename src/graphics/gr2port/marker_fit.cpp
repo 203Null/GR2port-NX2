@@ -5,7 +5,9 @@
 #include <array>
 #include <bit>
 #include <cstring>
+#ifndef GR2_HORIZON_NATIVE
 #include <xbyak/xbyak.h>
+#endif
 
 #include "common/logging/log.h"
 #include "graphics/gr2port/hooks.h"
@@ -74,6 +76,7 @@ VAddr g_module_base = 0;
 float* g_plate_gain = nullptr;
 std::array<float, 2> g_fit_scale{1.0f, 1.0f};
 
+#ifndef GR2_HORIZON_NATIVE
 void WriteTag(Xbyak::CodeGenerator& c, const Xbyak::Reg64& matrix) {
     using namespace Xbyak::util;
     c.mov(dword[matrix + 2 * sizeof(float)], 0);
@@ -87,9 +90,11 @@ void WriteVector(Xbyak::CodeGenerator& c, const std::array<float, 4>& vector) {
         c.dd(std::bit_cast<u32>(value));
     }
 }
+#endif
 
 } // namespace
 
+#ifndef GR2_HORIZON_NATIVE
 bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     using namespace Xbyak::util;
     const auto holds = [module_base](const Hooks::Entry& entry) {
@@ -162,6 +167,7 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     g_module_base = module_base;
     return true;
 }
+#endif
 
 void SetFitScale(std::array<float, 2> fit_scale) {
     if (g_module_base == 0 || fit_scale == g_fit_scale) {

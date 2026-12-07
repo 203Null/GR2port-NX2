@@ -410,11 +410,11 @@ static inline size_t _ftoa(out_fct_type out, char* buffer, size_t idx, size_t ma
 #endif // PRINTF_SUPPORT_FLOAT
 
 // internal vsnprintf
+template <class VaList>
 static inline int _vsnprintf(out_fct_type out, char* buffer, const char* format,
-                             Common::VaList* va_list) {
+                             VaList* va_list, size_t maxlen = static_cast<size_t>(-1)) {
     unsigned int flags, width, precision, n;
     size_t idx = 0U;
-    auto maxlen = static_cast<size_t>(-1);
 
     if (!buffer) {
         // use null output function
@@ -658,20 +658,30 @@ static inline int _vsnprintf(out_fct_type out, char* buffer, const char* format,
         case 's': {
             const char* p = vaArgPtr<const char>(
                 va_list); // const char *p = va.next<Ptr<char>>(cpu, mem).get(mem);
-            p = p != nullptr ? p : "(null)";
-            unsigned int l = _strlen(p);
-            // pre padding
-            if (flags & FLAGS_PRECISION) {
-                l = (l < precision ? l : precision);
+            unsigned int length = 0;
+            if constexpr (requires { va_list->StringLength(p, size_t{}); }) {
+                if (p) {
+                    length = va_list->StringLength(p, (flags & FLAGS_PRECISION) ?
+                                                          precision : static_cast<size_t>(-1));
+                }
+            } else if (p) {
+                length = _strlen(p);
             }
+            if (!p) {
+                p = "(null)";
+                length = 6;
+            }
+            if (flags & FLAGS_PRECISION)
+                length = length < precision ? length : precision;
+            unsigned int l = length;
             if (!(flags & FLAGS_LEFT)) {
                 while (l++ < width) {
                     out(' ', buffer, idx++, maxlen);
                 }
             }
             // string output
-            while ((*p != 0) && (!(flags & FLAGS_PRECISION) || precision--)) {
-                out(*(p++), buffer, idx++, maxlen);
+            for (unsigned int n = 0; n < length; ++n) {
+                out(p[n], buffer, idx++, maxlen);
             }
             // post padding
             if (flags & FLAGS_LEFT) {
@@ -716,7 +726,11 @@ static inline int _vsnprintf(out_fct_type out, char* buffer, const char* format,
             format++;
             break;
 
+        case '\0':
+            return -1;
         default:
+            if constexpr (requires { va_list->Unsupported(); })
+                va_list->Unsupported();
             out(*format, buffer, idx++, maxlen);
             format++;
             break;
@@ -730,7 +744,7 @@ static inline int _vsnprintf(out_fct_type out, char* buffer, const char* format,
     return (int)idx;
 }
 
-static int snprintf_ctx(char* s, size_t n, Common::VaCtx* ctx) {
+static inline int snprintf_ctx(char* s, size_t n, Common::VaCtx* ctx) {
     const char* format = vaArgPtr<const char>(&ctx->va_list);
     std::vector<char> buffer(n);
     int result = _vsnprintf(_out_buffer, buffer.data(), format, &ctx->va_list);

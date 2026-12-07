@@ -5,8 +5,10 @@
 #include <atomic>
 #include <chrono>
 #include <cstring>
+#include <exception>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <vector>
 
 #include <fmt/ranges.h>
@@ -17,6 +19,15 @@
 #include "graphics/gr2port/capture_math.h"
 #include "graphics/gr2port/hooks.h"
 #include "graphics/gr2port/movies.h"
+#ifdef GR2_HORIZON_NATIVE
+#ifndef HAVE_GUEST_CPU
+#define HAVE_GUEST_CPU 1
+#endif
+#include "cpu/guest_cpu.h"
+#include <cstddef>
+
+extern "C" bool gr2_avplayer_last_video_data(void* handle, void* out_info) __attribute__((weak));
+#endif
 
 namespace Gr2Port::Movies {
 
@@ -142,7 +153,10 @@ bool CopyFrame(Slot& slot, const void* data, u64 bytes) {
     slot.written.store(Seconds(), std::memory_order_relaxed);
     auto& buffer = slot.pixels[slot.published.load(std::memory_order_relaxed) ^ 1];
     if (!buffer) {
-        buffer = std::make_unique<u8[]>(FrameBytes);
+        buffer.reset(new (std::nothrow) u8[FrameBytes]);
+        if (!buffer) {
+            return false;
+        }
     }
     const auto start = std::chrono::steady_clock::now();
     std::memcpy(buffer.get(), data, bytes);
@@ -213,23 +227,42 @@ void Drop(Slots& slots, VAddr surface) {
     }
 }
 
+#ifdef GR2_HORIZON_NATIVE
+static_assert(sizeof(Libraries::AvPlayer::AvPlayerFrameInfoEx) == 0x68);
+static_assert(offsetof(Libraries::AvPlayer::AvPlayerFrameInfoEx, p_data) == 0x00);
+static_assert(offsetof(Libraries::AvPlayer::AvPlayerFrameInfoEx, timestamp) == 0x10);
+static_assert(offsetof(Libraries::AvPlayer::AvPlayerFrameInfoEx, details) +
+                  offsetof(Libraries::AvPlayer::AvPlayerVideoEx, width) ==
+              0x18);
+static_assert(offsetof(Libraries::AvPlayer::AvPlayerFrameInfoEx, details) +
+                  offsetof(Libraries::AvPlayer::AvPlayerVideoEx, pitch) ==
+              0x3c);
+#endif
+
 // The job of the frame FUN_01519400 just took: its destination is the surface of the player's
 // record, its source the frame the game's last sceAvPlayerGetVideoDataEx gave it (FUN_01519400 is
 // the game's only caller), and its constants come from that frame's pitch, height and crop.
-void PS4_SYSV_ABI OnUpdate(u32, const Hooks::Arguments* arguments, u64 result) {
+void HandleUpdate(VAddr player, u64 result) {
     if ((result & 0xff) == 0) {
         return;
     }
-    const VAddr player = arguments->rdi;
     const VAddr record = Load<VAddr>(player + PlayerRecord);
     const VAddr texture = record != 0 ? Load<VAddr>(record + RecordTexture) : 0;
     const VAddr surface = texture != 0 ? Load<VAddr>(texture) : 0;
     Libraries::AvPlayer::AvPlayerFrameInfoEx info{};
+#ifdef GR2_HORIZON_NATIVE
+    if (surface == 0 || gr2_avplayer_last_video_data == nullptr ||
+        !gr2_avplayer_last_video_data(
+            reinterpret_cast<void*>(Load<VAddr>(player + PlayerAvPlayer)), &info)) {
+        return;
+    }
+#else
     if (surface == 0 ||
         !Libraries::AvPlayer::LastVideoData(
             Load<Libraries::AvPlayer::AvPlayerHandle>(player + PlayerAvPlayer), info)) {
         return;
     }
+#endif
     const auto& video = info.details.video;
     const std::array<u32, 7> values{
         Load<u16>(record + RecordPitch),
@@ -262,13 +295,12 @@ void PS4_SYSV_ABI OnUpdate(u32, const Hooks::Arguments* arguments, u64 result) {
 // The keep FUN_01519d40 just made: its DMA copies from the surface of the player's record, except
 // before the first frame, when the record is the placeholder and the keep is a 1x1 texture of its
 // colour.
-void PS4_SYSV_ABI OnKeep(u32, const Hooks::Arguments* arguments, u64 result) {
+void HandleKeep(VAddr player, u64 result) {
     const VAddr memory = result != 0 ? Load<VAddr>(result + KeptMemory) : 0;
     const VAddr surface = memory != 0 ? Load<VAddr>(memory) : 0;
     if (surface == 0) {
         return;
     }
-    const VAddr player = arguments->rdi;
     const VAddr record = Load<VAddr>(player + PlayerRecord);
     const VAddr record_memory = record != 0 && record != Load<VAddr>(player + PlayerPlaceholder)
                                     ? Load<VAddr>(record + RecordTexture)
@@ -301,13 +333,70 @@ void PS4_SYSV_ABI OnKeep(u32, const Hooks::Arguments* arguments, u64 result) {
     Publish(slot, surface, source, copied, values);
 }
 
+#ifndef GR2_HORIZON_NATIVE
+void PS4_SYSV_ABI OnUpdate(u32, const Hooks::Arguments* arguments, u64 result) {
+    HandleUpdate(arguments->rdi, result);
+}
+
+void PS4_SYSV_ABI OnKeep(u32, const Hooks::Arguments* arguments, u64 result) {
+    HandleKeep(arguments->rdi, result);
+}
+#else
+void Switch2OnUpdate(GuestHookCpu* cpu, void*, void (*original)(GuestHookCpu*)) {
+    const VAddr player = cpu->r[7];
+    original(cpu);
+    try {
+        HandleUpdate(player, cpu->r[0]);
+    } catch (const std::exception& e) {
+        LOG_ERROR(Render_Vulkan, "GR2port movies hook exception: {}", e.what());
+    } catch (...) {
+        LOG_ERROR(Render_Vulkan, "GR2port movies hook unknown exception");
+    }
+}
+
+void Switch2OnKeep(GuestHookCpu* cpu, void*, void (*original)(GuestHookCpu*)) {
+    const VAddr player = cpu->r[7];
+    original(cpu);
+    try {
+        HandleKeep(player, cpu->r[0]);
+    } catch (const std::exception& e) {
+        LOG_ERROR(Render_Vulkan, "GR2port movies hook exception: {}", e.what());
+    } catch (...) {
+        LOG_ERROR(Render_Vulkan, "GR2port movies hook unknown exception");
+    }
+}
+#endif
+
 } // namespace
 
 bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+#ifdef GR2_HORIZON_NATIVE
+    (void)module_base;
+    (void)c;
+    (void)capacity;
+    return false;
+#else
     g_base = module_base;
     return Hooks::Hooked(Hooks::ObserveReturn(module_base, Update, c, capacity, &OnUpdate, 0)) &&
            Hooks::Hooked(Hooks::ObserveReturn(module_base, Keep, c, capacity, &OnKeep, 0));
+#endif
 }
+
+#ifdef GR2_HORIZON_NATIVE
+bool InstallSwitch2(VAddr module_base) {
+    g_base = module_base;
+    if (!module_base) {
+        return false;
+    }
+    const VAddr update_addr = module_base + (Update.address - Hooks::CodeBase);
+    const VAddr keep_addr = module_base + (Keep.address - Hooks::CodeBase);
+    const int ok_upd = guest_cpu_recomp_hook_entry(update_addr, &Switch2OnUpdate, nullptr, 0);
+    const int ok_keep = guest_cpu_recomp_hook_entry(keep_addr, &Switch2OnKeep, nullptr, 0);
+    LOG_INFO(Render_Vulkan, "GR2port movies Switch2 hook: update={:#x}({}) keep={:#x}({})",
+             update_addr, ok_upd, keep_addr, ok_keep);
+    return ok_upd != 0 && ok_keep != 0;
+}
+#endif
 
 Job Peek(u32 slot) {
     const Slot& s = g_slots[slot];

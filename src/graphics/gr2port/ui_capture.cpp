@@ -24,6 +24,9 @@
 #include "graphics/gr2port/ui.h"
 #include "graphics/gr2port/ui_capture.h"
 #include "graphics/gr2port/ui_items.h"
+#ifdef GR2_HORIZON_NATIVE
+#include "graphics/gr2port/switch2/aot-observer.h"
+#endif
 
 namespace Gr2Port::UiCapture {
 
@@ -772,8 +775,24 @@ void Writer::Draw(const UiItems::Draw& item) {
                  item.ps_bytes, draw.ps_constants, ui.world);
     }
     // A texture the renderer does not have yet reads white, which a movie's colour conversion
-    // turns pink, so the draw is left out until the renderer has it.
-    if (draw.textures[0] == NotReady || draw.textures[1] == NotReady) {
+    // turns pink, so the draw is left out until the renderer has it. For a Photo draw on the
+    // shutter frame, never drop the whole shot just because the film-frame overlay wasn't uploaded
+    // yet: fall back to Preview mode (no overlay) or the world/picture target.
+    if (item.pixel == Scene::UiPixelProgram::Photo) {
+        if (draw.textures[1] == NotReady) {
+            draw.textures[1] = 0;
+            draw.flags |= Scene::UiDrawPreview;
+        }
+        if (draw.textures[0] == NotReady) {
+            const u32 fallback_target =
+                ui.world < Scene::MaxUiTargets ? ui.world : ui.picture;
+            if (fallback_target < Scene::MaxUiTargets) {
+                draw.textures[0] = Scene::UiTargetHandles + fallback_target;
+            } else {
+                return;
+            }
+        }
+    } else if (draw.textures[0] == NotReady || draw.textures[1] == NotReady) {
         return;
     }
     // The filtered view goes under the viewfinder's first piece.
@@ -952,6 +971,21 @@ void Install(VAddr module_base) {
     }
 }
 
+#ifdef GR2_HORIZON_NATIVE
+bool InstallSwitch2(VAddr base, Gr2GuestReadable readable, void* context) {
+    std::array<VAddr, Writers.size()> entries{};
+    for (size_t i = 0; i < Writers.size(); ++i) {
+        entries[i] = Switch2::CheckedEntry(base, Writers[i], readable, context);
+        if (!entries[i]) return false;
+    }
+    for (const auto address : entries) {
+        if (!Switch2::ReturnVoid(address)) return false;
+    }
+    g_base = base;
+    return true;
+}
+#endif
+
 void SetScrollBar(const ScrollBar& bar) {
     const std::scoped_lock lock{g_bar_mutex};
     g_bar = bar;
@@ -1068,6 +1102,13 @@ void Write(u8* packet, u64 address, Scene::Header& header, VAddr world) {
     g_finder_last = g_finder_frame;
     g_finder_frame = false;
     g_back_buffers |= picture != Scene::MaxUiTargets ? 1u << picture : 0;
+    if (PhotoUi::CameraOut() || g_finder_last) {
+        const VAddr film = Load<VAddr>(g_base + FilmFrame - Hooks::CodeBase);
+        if (film != 0 && Load<u64>(film + FilmMemory) != 0 && Load<s32>(film + FilmState) < 0) {
+            bool film_dyn = false;
+            Textures::GetBySharp(Load<std::array<u32, 8>>(film + FilmSharp).data(), film_dyn);
+        }
+    }
     Writer writer{packet, address, ui, header.room};
     for (const UiItems::Draw& item : UiItems::Draws()) {
         writer.Draw(item);

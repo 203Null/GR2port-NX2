@@ -5,7 +5,9 @@
 #include <atomic>
 #include <cstring>
 
+#ifndef GR2_HORIZON_NATIVE
 #include <xbyak/xbyak.h>
+#endif
 
 #include "common/logging/log.h"
 #include "core/recompiled/recompiled.h"
@@ -16,7 +18,9 @@ namespace Gr2Port::HudItems {
 
 namespace {
 
+#ifndef GR2_HORIZON_NATIVE
 using namespace Xbyak::util;
+#endif
 
 // The pools the game takes each frame's draw items from: the pool in use, each pool's memory, and
 // how many of its bytes are taken.
@@ -103,6 +107,7 @@ void PS4_SYSV_ABI DrawWidget(VAddr widget, u64 index_bytes) {
 
 } // namespace
 
+#ifndef GR2_HORIZON_NATIVE
 void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     g_base = module_base;
     const void* const loop_start = c.getCurr();
@@ -125,6 +130,8 @@ void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
         LOG_ERROR(Render_Vulkan, "GR2port: the HUD widgets' drawing is not the expected code");
     }
 }
+
+#endif
 
 bool Holds(VAddr item) {
     for (const PoolSpans& pool_spans : g_pools) {

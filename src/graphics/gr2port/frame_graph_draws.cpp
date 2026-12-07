@@ -9,9 +9,14 @@
 #include <vector>
 
 #include "common/logging/log.h"
+#ifndef GR2_HORIZON_NATIVE
 #include "core/recompiled/recompiled.h"
+#endif
 #include "graphics/gr2port/frame_graph_draws.h"
 #include "graphics/gr2port/hooks.h"
+#ifdef GR2_HORIZON_NATIVE
+#include "graphics/gr2port/switch2/aot-observer.h"
+#endif
 
 namespace Gr2Port::FrameGraphDraws {
 
@@ -200,6 +205,7 @@ constexpr Hooks::Entry SortWords{0x17b9330, 6, Hooks::FramePrologue};
 // Below this many words the standard library's sort is the quicker.
 constexpr size_t RadixSortWords = 256;
 
+#ifndef GR2_HORIZON_NATIVE
 // In place of FUN_00414c00: the room from the buffer's next free word, or null if the buffer has
 // none.
 u32* PS4_SYSV_ABI OnAllocate(CommandBuffer* commands, u32 bytes, u32 alignment) {
@@ -220,6 +226,7 @@ u32* PS4_SYSV_ABI OnAllocate(CommandBuffer* commands, u32 bytes, u32 alignment) 
     commands->next = reinterpret_cast<u32*>(data) + words;
     return reinterpret_cast<u32*>(data);
 }
+#endif
 
 // In place of FUN_017b9330: sorts the words from first to last a byte at a time, from the lowest,
 // passing over a byte that all of them share.
@@ -266,6 +273,7 @@ void PS4_SYSV_ABI OnSortWords(u32* first, u32* last, s64) {
 
 } // namespace
 
+#ifndef GR2_HORIZON_NATIVE
 void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     if (Hooks::SetReturning(module_base, DrawLoop, true) != Hooks::Result::Hooked) {
         LOG_ERROR(Render_Vulkan, "GR2port: the draw loop is not the expected code");
@@ -291,5 +299,81 @@ void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
                   SortWords.address);
     }
 }
+#endif
+
+#ifdef GR2_HORIZON_NATIVE
+bool InstallSwitch2(VAddr base, bool (*readable)(uintptr_t, size_t, void*), void* context) {
+    const VAddr draw_loop = Switch2::CheckedEntry(base, DrawLoop, readable, context);
+    const bool draw_loop_ok = draw_loop && Switch2::ReturnVoid(draw_loop);
+    if (!draw_loop_ok) {
+        LOG_ERROR(Render_Vulkan, "GR2port FrameGraphDraws Switch2: draw loop hook failed");
+    }
+
+    u32 hooked = 0;
+    u32 missed = 0;
+    for (const std::span<const Hooks::Entry> entries :
+         {std::span<const Hooks::Entry>{Drawing}, std::span<const Hooks::Entry>{Binders},
+          std::span<const Hooks::Entry>{Returning}}) {
+        for (const Hooks::Entry& entry : entries) {
+            const VAddr addr = Switch2::CheckedEntry(base, entry, readable, context);
+            if (addr && Switch2::ReturnVoid(addr)) {
+                hooked++;
+            } else {
+                missed++;
+                LOG_WARNING(Render_Vulkan,
+                            "GR2port FrameGraphDraws Switch2: missed RVA {:#x} (checked={})",
+                            entry.address, addr != 0);
+            }
+        }
+    }
+
+    const VAddr sort_addr = Switch2::CheckedEntry(base, SortWords, readable, context);
+    const bool sort_ok = sort_addr && guest_cpu_recomp_hook_entry(
+        sort_addr,
+        [](GuestHookCpu* cpu, void*, void (*original)(GuestHookCpu*)) {
+            auto* first = reinterpret_cast<u32*>(cpu->r[Switch2::Rdi]);
+            auto* last = reinterpret_cast<u32*>(cpu->r[Switch2::Rsi]);
+            if (first != nullptr && last >= first) {
+                OnSortWords(first, last, static_cast<s64>(cpu->r[Switch2::Rdx]));
+                const uint64_t sp = cpu->r[Switch2::Rsp];
+                std::memcpy(&cpu->rip, reinterpret_cast<const void*>(sp), sizeof(cpu->rip));
+                cpu->r[Switch2::Rsp] = sp + 8;
+                return;
+            }
+            original(cpu);
+        },
+        nullptr, 0);
+
+    const VAddr alloc_addr = Switch2::CheckedEntry(base, Allocator, readable, context);
+    const bool alloc_ok = alloc_addr && guest_cpu_recomp_hook_entry(
+        alloc_addr,
+        [](GuestHookCpu* cpu, void*, void (*original)(GuestHookCpu*)) {
+            auto* commands = reinterpret_cast<CommandBuffer*>(cpu->r[Switch2::Rdi]);
+            if (commands != nullptr) {
+                const u32 bytes = static_cast<u32>(cpu->r[Switch2::Rsi]);
+                const u32 alignment = static_cast<u32>(cpu->r[Switch2::Rdx]);
+                const u64 words = (u64{bytes} + 3) / sizeof(u32);
+                const u64 align = u64{1} << (alignment & 31);
+                const VAddr data =
+                    (reinterpret_cast<VAddr>(commands->next) + align - 1) & ~(align - 1);
+                if (data + words * sizeof(u32) <= reinterpret_cast<VAddr>(commands->end)) {
+                    commands->next = reinterpret_cast<u32*>(data) + words;
+                    cpu->r[Switch2::Rax] = data;
+                    const uint64_t sp = cpu->r[Switch2::Rsp];
+                    std::memcpy(&cpu->rip, reinterpret_cast<const void*>(sp), sizeof(cpu->rip));
+                    cpu->r[Switch2::Rsp] = sp + 8;
+                    return;
+                }
+            }
+            original(cpu);
+        },
+        nullptr, 0);
+
+    LOG_INFO(Render_Vulkan,
+             "GR2port FrameGraphDraws Switch2: draw_loop={} hooked={} missed={} sort={} alloc={}",
+             draw_loop_ok, hooked, missed, sort_ok, alloc_ok);
+    return true;
+}
+#endif
 
 } // namespace Gr2Port::FrameGraphDraws

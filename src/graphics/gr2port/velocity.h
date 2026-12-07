@@ -21,6 +21,9 @@ bool Start(const Device& device, Memory& memory);
 /// first room again.
 void DeviceGone();
 
+/// With the GPU idle: recreates the pipeline if upscaler/FG motion flags changed at runtime.
+bool Reconfigure();
+
 /// With the GPU idle: creates the image at extent, to fill from the scene's and the characters'
 /// depth.
 bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_depth);

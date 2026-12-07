@@ -15,6 +15,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+extern volatile int gr2_flight_active __attribute__((weak));
+extern void gr2_flight_note_guest(uint64_t target, uint64_t next) __attribute__((weak));
+extern void gr2_flight_note_host(uint64_t host, uint64_t back, uint64_t rdi, uint64_t rsi) __attribute__((weak));
+
 /* The recompiled functions by address: open addressing with linear probing, at most half full
  * (every indirect call looks one up; chained buckets of 241,000 functions cost a cache miss per
  * link). Filled by guest_cpu_recomp_load before guest code runs, with room for the game's modules,
@@ -502,6 +506,10 @@ static int call_import(GuestCpu *cpu, uint64_t target) {
     }
     count_batched(&host_calls, &pending_host_calls);
     note_host_target(host);
+    if (__builtin_expect(&gr2_flight_active && gr2_flight_active && gr2_flight_note_host, 0)) {
+        const uint64_t back = guest_load(cpu->r[RSP], 8);
+        gr2_flight_note_host(host, back, cpu->r[RDI], cpu->r[RSI]);
+    }
     cpu->rip = host;
     guest_cpu_call_host_at_rip(cpu); /* pops the return address into rip */
     return 1;
@@ -530,6 +538,10 @@ static int call_host_function(GuestCpu *cpu, uint64_t target) {
     if (guest_cpu_is_guest_code(target)) return 0;
     count_batched(&host_calls, &pending_host_calls);
     note_host_target(target);
+    if (__builtin_expect(&gr2_flight_active && gr2_flight_active && gr2_flight_note_host, 0)) {
+        const uint64_t back = guest_load(cpu->r[RSP], 8);
+        gr2_flight_note_host(target, back, cpu->r[RDI], cpu->r[RSI]);
+    }
     cpu->rip = target;
     guest_cpu_call_host_at_rip(cpu); /* pops the return address into rip */
     return 1;
@@ -537,6 +549,8 @@ static int call_host_function(GuestCpu *cpu, uint64_t target) {
 
 /* The rest of rc_call and rc_tail, out of line: their recompiled path then needs no stack frame. */
 static __attribute__((noinline)) void call_other(GuestCpu *cpu, uint64_t target, uint64_t next) {
+    if (__builtin_expect(&gr2_flight_active && gr2_flight_active && gr2_flight_note_guest, 0))
+        gr2_flight_note_guest(target, next);
     if (call_host_function(cpu, target) || call_import(cpu, target) || call_native(cpu, target)) {
         if (cpu->rip != next) landed(cpu); /* a longjmp */
         return;
@@ -630,6 +644,8 @@ static void rc_import(GuestCpu *cpu, uint64_t *host, uint64_t stub, uint64_t slo
     } else {
         count_batched(&host_calls, &pending_host_calls);
         note_host_target(target);
+        if (__builtin_expect(&gr2_flight_active && gr2_flight_active && gr2_flight_note_host, 0))
+            gr2_flight_note_host(target, back, cpu->r[RDI], cpu->r[RSI]);
         guest_cpu_call_host_at_rip(cpu); /* pops the return address into rip */
     }
     if (cpu->rip != back) landed(cpu); /* a longjmp */
@@ -888,6 +904,21 @@ int guest_cpu_recomp_hook_entry(uint64_t address, GuestEntryHook hook, void *dat
     Loaded *l = loaded_starting(address);
     if (l && l->direct && slot_runs(l) == fn) *l->direct = entry_hook_fns[i];
     if (unhooked) add(unhooked, fn);
+    return 1;
+}
+
+static void rc_return_void(GuestCpu *cpu) {
+    const uint64_t sp = cpu->r[RSP];
+    cpu->rip = guest_load(sp, 8);
+    cpu->r[RSP] = sp + 8;
+}
+
+int guest_cpu_recomp_return_void(uint64_t address) {
+    const RcFn fn = guest_cpu_recomp_at(address);
+    if (!fn) return 0;
+    add(address, rc_return_void);
+    Loaded *l = loaded_starting(address);
+    if (l && l->direct && slot_runs(l) == fn) *l->direct = rc_return_void;
     return 1;
 }
 

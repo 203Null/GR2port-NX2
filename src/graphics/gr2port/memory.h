@@ -64,6 +64,8 @@ public:
         u64 usage;
         u64 budget;
         u64 own;
+        u64 vma_used = 0;
+        u64 vma_free = 0;
     };
     /// Render thread: caps the budget as the Texture Streaming setting of megabytes does, from
     /// the next Refresh on.
@@ -83,6 +85,7 @@ public:
     Buffer CreateBuffer(u64 size, vk::BufferUsageFlags usage, Placement placement,
                         std::source_location where = std::source_location::current());
     void Destroy(Buffer& buffer);
+    void Invalidate(const Buffer& buffer) const;
 
     /// A 2D image with layers layers of levels mip levels, and a view of all of it (an array view
     /// when there are several layers). A mutable-format image names the formats of its views in

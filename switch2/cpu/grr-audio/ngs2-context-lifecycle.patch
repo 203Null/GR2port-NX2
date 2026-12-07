@@ -1,0 +1,269 @@
+--- ps4_ngs2.cpp
++++ ps4_ngs2.cpp
+@@ -42,6 +42,7 @@
+ #include <algorithm>
+ #include <cstdarg>
+ #include <cmath>
++#include <cstdio>
+ #include <cstring>
+ #include <ctime>
+ #include <mutex>
+@@ -176,14 +177,18 @@
+     float limiter_gain = 1.0f;
+ };
+ 
++struct ContextBuffer {
++    OrbisNgs2ContextBufferInfo info{};
++    uint64_t free_handler = 0;
++};
++
+ struct Rack {
+     OrbisNgs2Handle handle = 0;
+     OrbisNgs2Handle system_handle = 0;
+     uint32_t rack_id = 0;
+     RackKind kind = RackKind::Unknown;
+     OrbisNgs2RackOption option{};
+-    uint64_t buffer_addr = 0;
+-    uint64_t buffer_size = 0;
++    ContextBuffer buffer;
+     uint64_t user_data = 0;
+     std::vector<Voice> voices;
+     std::vector<float> storage; // sampler FIFOs or mixer inputs of the voices
+@@ -192,8 +197,7 @@
+ struct System {
+     OrbisNgs2Handle handle = 0;
+     OrbisNgs2SystemOption option{};
+-    uint64_t buffer_addr = 0;
+-    uint64_t buffer_size = 0;
++    ContextBuffer buffer;
+     uint64_t user_data = 0;
+     uint32_t uid = 0;
+     int64_t render_count = 0;
+@@ -1077,11 +1081,19 @@
+     return norm;
+ }
+ 
+-// Context buffer of a system or rack in guest memory.
+-struct ContextBuffer {
+-    uint64_t addr = 0;
+-    uint64_t size = 0;
+-};
++static void ReleaseContext(GuestContext* ctx, ContextBuffer buf, uint64_t out = 0) {
++    if (buf.free_handler) {
++        // GR2's nested guest call starts below this temporary allocator argument.
++        const uint64_t scratch = ctx->rsp - 128;
++        if (gr_guest_range(scratch, sizeof(buf.info), 3)) {
++            auto* info = reinterpret_cast<OrbisNgs2ContextBufferInfo*>(ctx->mem_base + scratch);
++            std::memcpy(info, &buf.info, sizeof(buf.info));
++            CallGuestAlloc(ctx, buf.free_handler, scratch);
++            std::memcpy(&buf.info, info, sizeof(buf.info));
++        }
++    }
++    if (out) std::memcpy(ctx->mem_base + out, &buf.info, sizeof(buf.info));
++}
+ 
+ // Asks the guest OrbisNgs2BufferAllocator for a context buffer of req_sz bytes (the
+ // *WithAllocator entry points). Returns an empty buffer when the handler is null or fails.
+@@ -1097,23 +1109,30 @@
+     memset(info, 0, sizeof(*info));
+     info->hostBufferSize = req_sz;
+     info->userData = alloc->userData;
++    const uint64_t free_handler = alloc->freeHandler;
+ 
+     int32_t alloc_res = CallGuestAlloc(ctx, alloc->allocHandler, info_guest_addr);
+     if (alloc_res != 0 || !info->hostBuffer) return {};
++    const ContextBuffer buffer{*info, free_handler};
+ #ifdef GR_NGS2_RUNTIME
+-    if (!gr_guest_range(info->hostBuffer, req_sz, 3)) return {};
++    if (info->hostBufferSize < req_sz || !gr_guest_range(info->hostBuffer, req_sz, 3)) {
++        ReleaseContext(ctx, buffer);
++        return {};
++    }
+ #endif
+-    return {info->hostBuffer, req_sz};
++    return buffer;
+ }
+ 
+ // Takes the caller-supplied context buffer of sceNgs2SystemCreate and sceNgs2RackCreate.
+ // Returns 0, or the ORBIS_NGS2_ERROR code for an invalid OrbisNgs2ContextBufferInfo.
+ static uint32_t TakeCallerBuffer(GuestContext* ctx, uint64_t info_addr, size_t req_sz, ContextBuffer* out) {
+-    if (!info_addr) return ORBIS_NGS2_ERROR_INVALID_BUFFER_INFO;
++    if (!info_addr || !gr_guest_range(info_addr, sizeof(OrbisNgs2ContextBufferInfo), 1))
++        return ORBIS_NGS2_ERROR_INVALID_BUFFER_INFO;
+     const auto* info = (const OrbisNgs2ContextBufferInfo*)(ctx->mem_base + info_addr);
+     if (!info->hostBuffer) return ORBIS_NGS2_ERROR_INVALID_BUFFER_ADDRESS;
+     if (info->hostBufferSize < req_sz) return ORBIS_NGS2_ERROR_INVALID_BUFFER_SIZE;
+-    *out = {info->hostBuffer, info->hostBufferSize};
++    if (!gr_guest_range(info->hostBuffer, req_sz, 3)) return ORBIS_NGS2_ERROR_INVALID_BUFFER_ADDRESS;
++    *out = {*info, 0};
+     return 0;
+ }
+ 
+@@ -1123,8 +1142,7 @@
+     System& sys = g_ngs2.systems[h];
+     sys.handle = h;
+     sys.option = norm;
+-    sys.buffer_addr = buf.addr;
+-    sys.buffer_size = buf.size;
++    sys.buffer = buf;
+     sys.uid = g_ngs2.next_uid++;
+     sys.render_count = 0;
+     return h;
+@@ -1140,8 +1158,7 @@
+     rack.rack_id = rack_id;
+     rack.kind = KindOfRack(rack_id);
+     rack.option = norm;
+-    rack.buffer_addr = buf.addr;
+-    rack.buffer_size = buf.size;
++    rack.buffer = buf;
+ 
+     size_t per_voice = 0;
+     switch (rack.kind) {
+@@ -1194,12 +1211,12 @@
+ extern "C" {
+ 
+ void shim_sceNgs2SystemCreateWithAllocator(GuestContext *ctx) {
+-    if (!ctx->rdi || !ctx->rsi || !ctx->rdx) {
++    if (!ctx->rsi || !ctx->rdx) {
+         ctx->rax = (uint64_t)ORBIS_NGS2_ERROR_INVALID_OUT_ADDRESS;
+         SHIM_RETURN();
+     }
+ #ifdef GR_NGS2_RUNTIME
+-    if (!gr_guest_range(ctx->rdi, sizeof(OrbisNgs2SystemOption), 1) ||
++    if ((ctx->rdi && !gr_guest_range(ctx->rdi, sizeof(OrbisNgs2SystemOption), 1)) ||
+         !gr_guest_range(ctx->rsi, sizeof(OrbisNgs2BufferAllocator), 1) ||
+         !gr_guest_range(ctx->rdx, sizeof(OrbisNgs2Handle), 2)) {
+         ctx->rax = (uint64_t)ORBIS_NGS2_ERROR_INVALID_OUT_ADDRESS;
+@@ -1207,7 +1224,7 @@
+     }
+ #endif
+ 
+-    const auto* opt = (const OrbisNgs2SystemOption*)(ctx->mem_base + ctx->rdi);
++    const auto* opt = ctx->rdi ? (const OrbisNgs2SystemOption*)(ctx->mem_base + ctx->rdi) : nullptr;
+     const auto* alloc = (const OrbisNgs2BufferAllocator*)(ctx->mem_base + ctx->rsi);
+     auto* out_handle = (OrbisNgs2Handle*)(ctx->mem_base + ctx->rdx);
+ 
+@@ -1215,12 +1232,12 @@
+     size_t req_sz = SystemBufferSize(norm);
+ 
+     ContextBuffer buf = AllocWithGuestAllocator(ctx, alloc, req_sz);
+-    if (!buf.addr) {
++    if (!buf.info.hostBuffer) {
+ #ifdef GR_NGS2_RUNTIME
+         ctx->rax = (uint64_t)ORBIS_NGS2_ERROR_INVALID_BUFFER_ADDRESS;
+         SHIM_RETURN();
+ #else
+-        buf = {recomp_vm_alloc_named_aligned(ctx, req_sz, 4096, 0x3, 0, "Ngs2System"), req_sz};
++        buf = {{recomp_vm_alloc_named_aligned(ctx, req_sz, 4096, 0x3, 0, "Ngs2System"), req_sz}, 0};
+ #endif
+     }
+ 
+@@ -1228,8 +1245,8 @@
+     OrbisNgs2Handle h = RegisterSystem(norm, buf);
+     *out_handle = h;
+     fprintf(stderr, "[ngs2] SystemCreateWithAllocator: handle=0x%llx, grain=%u, rate=%u, buf=0x%llx (%llu bytes)\n",
+-            (unsigned long long)h, norm.numGrainSamples, norm.sampleRate, (unsigned long long)buf.addr,
+-            (unsigned long long)buf.size);
++            (unsigned long long)h, norm.numGrainSamples, norm.sampleRate,
++            (unsigned long long)buf.info.hostBuffer, (unsigned long long)buf.info.hostBufferSize);
+ 
+     ctx->rax = 0;
+     SHIM_RETURN();
+@@ -1258,8 +1275,8 @@
+     OrbisNgs2Handle h = RegisterSystem(norm, buf);
+     *(OrbisNgs2Handle*)(ctx->mem_base + out_h_addr) = h;
+     fprintf(stderr, "[ngs2] SystemCreate: handle=0x%llx, grain=%u, rate=%u, buf=0x%llx (%llu bytes)\n",
+-            (unsigned long long)h, norm.numGrainSamples, norm.sampleRate, (unsigned long long)buf.addr,
+-            (unsigned long long)buf.size);
++            (unsigned long long)h, norm.numGrainSamples, norm.sampleRate,
++            (unsigned long long)buf.info.hostBuffer, (unsigned long long)buf.info.hostBufferSize);
+ 
+     ctx->rax = 0;
+     SHIM_RETURN();
+@@ -1267,19 +1284,26 @@
+ 
+ void shim_sceNgs2SystemDestroy(GuestContext *ctx) {
+     OrbisNgs2Handle h = (OrbisNgs2Handle)ctx->rdi;
+-    std::lock_guard<std::mutex> lock(g_ngs2.mtx);
++    std::unique_lock<std::mutex> lock(g_ngs2.mtx);
+     auto it = g_ngs2.systems.find(h);
+     if (it == g_ngs2.systems.end()) {
+         ctx->rax = (uint64_t)ORBIS_NGS2_ERROR_INVALID_SYSTEM_HANDLE;
+         SHIM_RETURN();
+     }
+ 
++    const ContextBuffer system = it->second.buffer;
++    std::vector<ContextBuffer> allocated_racks;
++    allocated_racks.reserve(it->second.racks.size());
+     for (Rack* rack : it->second.racks) {
+         OrbisNgs2Handle rh = rack->handle;
++        if (rack->buffer.free_handler) allocated_racks.push_back(rack->buffer);
+         ReleaseRack(*rack);
+         g_ngs2.racks.erase(rh);
+     }
+     g_ngs2.systems.erase(it);
++    lock.unlock();
++    for (const auto& rack : allocated_racks) ReleaseContext(ctx, rack);
++    ReleaseContext(ctx, system, ctx->rsi);
+ 
+     ctx->rax = 0;
+     SHIM_RETURN();
+@@ -1415,12 +1439,12 @@
+     if (alloc_addr) {
+         buf = AllocWithGuestAllocator(ctx, (const OrbisNgs2BufferAllocator*)(ctx->mem_base + alloc_addr), req_sz);
+     }
+-    if (!buf.addr) {
++    if (!buf.info.hostBuffer) {
+ #ifdef GR_NGS2_RUNTIME
+         ctx->rax = (uint64_t)ORBIS_NGS2_ERROR_INVALID_BUFFER_ADDRESS;
+         SHIM_RETURN();
+ #else
+-        buf = {recomp_vm_alloc_named_aligned(ctx, req_sz, 4096, 0x3, 0, "Ngs2Rack"), req_sz};
++        buf = {{recomp_vm_alloc_named_aligned(ctx, req_sz, 4096, 0x3, 0, "Ngs2Rack"), req_sz}, 0};
+ #endif
+     }
+ 
+@@ -1428,6 +1452,8 @@
+     lock.lock();
+     sys_it = g_ngs2.systems.find(sys_h);
+     if (sys_it == g_ngs2.systems.end()) {
++        lock.unlock();
++        ReleaseContext(ctx, buf);
+         ctx->rax = (uint64_t)ORBIS_NGS2_ERROR_INVALID_SYSTEM_HANDLE;
+         SHIM_RETURN();
+     }
+@@ -1444,7 +1470,7 @@
+ 
+ void shim_sceNgs2RackDestroy(GuestContext *ctx) {
+     OrbisNgs2Handle h = (OrbisNgs2Handle)ctx->rdi;
+-    std::lock_guard<std::mutex> lock(g_ngs2.mtx);
++    std::unique_lock<std::mutex> lock(g_ngs2.mtx);
+     auto it = g_ngs2.racks.find(h);
+     if (it == g_ngs2.racks.end()) {
+         ctx->rax = (uint64_t)ORBIS_NGS2_ERROR_INVALID_RACK_HANDLE;
+@@ -1452,6 +1478,7 @@
+     }
+ 
+     Rack* rack = &it->second;
++    const ContextBuffer buffer = rack->buffer;
+     ReleaseRack(*rack);
+     auto sys_it = g_ngs2.systems.find(rack->system_handle);
+     if (sys_it != g_ngs2.systems.end()) {
+@@ -1460,6 +1487,8 @@
+     }
+ 
+     g_ngs2.racks.erase(it);
++    lock.unlock();
++    ReleaseContext(ctx, buffer, ctx->rsi);
+     ctx->rax = 0;
+     SHIM_RETURN();
+ }
+@@ -1673,7 +1702,7 @@
+     *(OrbisNgs2Handle*)(ctx->mem_base + out_h_addr) = rack_h;
+     fprintf(stderr, "[ngs2] RackCreate: sys=0x%llx, rack_id=0x%x, handle=0x%llx, voices=%u, buf=0x%llx (%llu bytes)\n",
+             (unsigned long long)sys_h, rack_id, (unsigned long long)rack_h, norm.maxVoices,
+-            (unsigned long long)buf.addr, (unsigned long long)buf.size);
++            (unsigned long long)buf.info.hostBuffer, (unsigned long long)buf.info.hostBufferSize);
+ 
+     ctx->rax = 0;
+     SHIM_RETURN();

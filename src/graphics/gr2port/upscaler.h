@@ -3,9 +3,11 @@
 
 #pragma once
 
+#include <string>
 #include <vector>
 
 #include "graphics/gr2port/device.h"
+#include "graphics/gr2port/settings.h"
 
 namespace Gr2Port {
 class Memory;
@@ -56,8 +58,30 @@ void Stop();
 /// lost device's context and images as Stop does. DLSS and XeSS stay off from here on.
 void DeviceGone();
 
-/// Whether an upscaler replaces the game's antialiasing.
+/// Whether an upscaler runs on the frame.
 bool Active();
+
+/// Currently active upscaler (matches RequestedUpscaler unless fallback occurred).
+Settings::Upscaler ActiveUpscaler();
+
+/// Upscaler requested by Settings / debug commands.
+Settings::Upscaler RequestedUpscaler();
+
+/// Canonical key strings (matching settings/wifi-debug names) for active and requested upscalers.
+const char* ActiveKey();
+const char* RequestedKey();
+
+/// Non-empty diagnostic reason when the requested upscaler could not run and fell back.
+const std::string& FallbackReason();
+
+/// Whether the active upscaler is spatial (allows game Native TAA before upscaling).
+bool IsSpatial();
+
+/// Whether the active upscaler is temporal (replaces game Native TAA).
+bool IsTemporal();
+
+/// Whether the active upscaler consumes temporal velocity buffers.
+bool NeedsVelocity();
 
 /// Any thread: the scene's size for a picture of output.
 vk::Extent2D RenderExtent(vk::Extent2D output);
@@ -109,8 +133,13 @@ vk::Viewport SceneViewport(vk::Extent2D extent, bool jittered = true);
 /// into the output image, which compute shaders then read in the general layout. The depth is in
 /// the depth read layout and the velocity in the general layout. picture is an R8G8B8A8_UNORM
 /// image at the output size in the general layout, made writable by a compute barrier; true when
-/// the upscaler wrote the picture's sRGB there instead.
-bool Record(vk::CommandBuffer cmd, vk::Image picture, vk::ImageView picture_view);
+/// the upscaler wrote the picture's sRGB there instead. color_override substitutes a pre-AA
+/// image view (at render extent, in ShaderReadOnlyOptimal) for spatial upscalers.
+bool Record(vk::CommandBuffer cmd, vk::Image picture, vk::ImageView picture_view,
+            vk::ImageView color_override = {});
+
+/// Updates the spatial sharpening strength in [0.0, 1.0].
+void SetSharpening(float strength);
 
 /// With the GPU idle, as the settings change: whether the picture is sharpened after the upscale.
 /// True when the scene's images must be made again for it.

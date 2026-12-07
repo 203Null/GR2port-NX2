@@ -66,6 +66,7 @@ vk::ImageView g_scene_view;
 // Motion blur Low: one reconstruction, its taps twice as far apart, over the tiles that move
 // only, into the second image; those tiles then go back into the scene. An upscaler picks it too.
 bool g_low = false;
+bool g_enabled = true;
 
 // The SPIR-V code with its boolean specialization constant id made true by default, or none when
 // the code has no such constant.
@@ -215,6 +216,7 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format) {
     g_tile = CreateComputePipeline(device, MOTION_BLUR_TILE_COMP, sizeof(u64), max_sets);
     g_neighbor = CreateComputePipeline(device, MOTION_BLUR_NEIGHBOR_COMP, 0, max_sets);
     g_low = Settings::Get().graphics.motion_blur == Settings::Quality::Low;
+    g_enabled = Settings::Get().graphics.motion_blur != Settings::Quality::Off;
     // The reconstruction's constant id 0, Low.
     const std::vector<u32> low_code = WithConstantTrue(MOTION_BLUR_FRAG, 0);
     if (low_code.empty()) {
@@ -244,8 +246,9 @@ void DeviceGone() {
     g_second = {};
 }
 
-void Choose(bool low) {
+void Choose(bool low, bool enabled) {
     g_low = low;
+    g_enabled = enabled;
 }
 
 bool Resize(vk::Extent2D extent, vk::ImageView velocity, vk::ImageView depth,
@@ -253,6 +256,13 @@ bool Resize(vk::Extent2D extent, vk::ImageView velocity, vk::ImageView depth,
     for (Image* image : {&g_compressed, &g_tile_max, &g_neighbor_max, &g_second}) {
         g_memory->Destroy(*image);
     }
+#ifdef GR2_HORIZON_NATIVE
+    if (!g_enabled) {
+        g_scene = scene;
+        g_scene_view = scene_view;
+        return true;
+    }
+#endif
     constexpr auto Work = vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eSampled;
     constexpr auto Color = vk::ImageAspectFlagBits::eColor;
     g_compressed = g_memory->CreateImage(WorkFormat, extent, Work, Color);
@@ -317,6 +327,9 @@ bool Resize(vk::Extent2D extent, vk::ImageView velocity, vk::ImageView depth,
 }
 
 void Record(vk::CommandBuffer cmd, u64 address) {
+    if (!g_enabled || !g_second.image || !g_compressed.image) {
+        return;
+    }
     const auto& dl = g_device->dispatch;
     constexpr auto Compute = vk::PipelineStageFlagBits2::eComputeShader;
     constexpr auto Fragment = vk::PipelineStageFlagBits2::eFragmentShader;

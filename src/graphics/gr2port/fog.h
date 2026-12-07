@@ -5,6 +5,7 @@
 
 #include "graphics/gr2port/device.h"
 #include "graphics/gr2port/scene.h"
+#include "graphics/gr2port/settings.h"
 
 namespace Gr2Port {
 class Memory;
@@ -24,8 +25,9 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format);
 /// frame clear the volumes Start makes and copy the game's noise into them again.
 void DeviceGone();
 
-/// Render thread, between frames: whether the sun's shadow pass runs.
-void Choose(bool sun_shadow);
+/// Render thread, between frames (GPU idle): updates fog grid quality and sun's shadow pass.
+/// Returns true if volumes/views were recreated and downstream descriptors must rebind.
+bool Choose(Settings::Quality quality, bool sun_shadow);
 
 /// With the GPU idle: points the apply passes at the scene's depth and colour, and BehindSet at
 /// behind in the colour's place.

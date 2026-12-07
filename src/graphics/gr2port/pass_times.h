@@ -69,6 +69,8 @@ enum class Pass : u32 {
     Meter,
     Bloom,
     MotionBlur,
+    Tonemap,
+    Upscaler,
     Antialias,
     Composite,
     Ui,

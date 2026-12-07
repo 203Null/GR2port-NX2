@@ -24,6 +24,9 @@
 #include "graphics/amdgpu/tiling.h"
 #include "graphics/gr2port/capture_math.h"
 #include "graphics/gr2port/hooks.h"
+#ifdef GR2_HORIZON_NATIVE
+#include "graphics/gr2port/switch2/aot-observer.h"
+#endif
 #include "graphics/gr2port/memory.h"
 #include "graphics/gr2port/movies.h"
 #include "graphics/gr2port/pipeline.h"
@@ -31,6 +34,9 @@
 #include "graphics/gr2port/scene_ring.h"
 #include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/textures.h"
+#ifdef GR2_HORIZON_NATIVE
+#include "graphics/gr2port/switch2/horizon-thread.h"
+#endif
 #include "graphics/gr2port/upscaler.h"
 #include "graphics/host_shaders/tiling_macro_128_comp.h"
 #include "graphics/host_shaders/tiling_macro_16_comp.h"
@@ -100,12 +106,20 @@ constexpr u64 ParamsBytes = 256;
 constexpr auto TickPeriod = std::chrono::milliseconds{125};
 constexpr u32 UsedTicks = 16;
 constexpr u32 ShownTicks = 2;
-// A texture no draw reads for this long, a minute, is parked even when the budget has room.
+// A texture no draw reads for this long is parked even when the budget has room.
+#ifdef GR2_HORIZON_NATIVE
 constexpr u32 ParkTicks = 480;
+#else
+constexpr u32 ParkTicks = 480;
+#endif
 // The largest levels a texture may keep. Out of use, a texture keeps at most Caps[Parked] while
 // the budget asks for it, and once no draw has read it for ParkTicks.
 constexpr std::array<u32, 8> Caps{LargeExtent, 4096, 2048, 1024, 512, 256, 128, 64};
+#ifdef GR2_HORIZON_NATIVE
 constexpr u8 Parked = 6;
+#else
+constexpr u8 Parked = 6;
+#endif
 // The qualities, best first: the caps of the textures in use and of the others.
 struct Quality {
     u8 used;
@@ -131,15 +145,28 @@ constexpr std::array<Quality, 9> Qualities{{
 }};
 // Device memory the textures leave free beside the headroom, for meshes and targets to grow into;
 // the room a better quality must leave besides; the least budget the textures get.
+#ifdef GR2_HORIZON_NATIVE
+constexpr u64 SpareBytes = 96_MB;
+constexpr u64 RaiseMargin = 48_MB;
+constexpr u32 MinQuality = 2;
+#else
 constexpr u64 SpareBytes = 128_MB;
 constexpr u64 RaiseMargin = 64_MB;
+constexpr u32 MinQuality = 0;
+#endif
 constexpr u64 LeastBudget = 64_MB;
 // Per frame at most: shrinks recorded, new textures looked at, grows started and bytes of copied
 // uploads recorded. The data the worker holds for uploads not yet recorded stays within
 // InFlightBytes.
+#ifdef GR2_HORIZON_NATIVE
+constexpr u32 ShrinksPerFrame = 16;
+constexpr u32 FreshPerFrame = 512;
+constexpr u32 GrowsPerFrame = 32;
+#else
 constexpr u32 ShrinksPerFrame = 64;
 constexpr u32 FreshPerFrame = 512;
 constexpr u32 GrowsPerFrame = 64;
+#endif
 constexpr u64 FinishBytes = 64_MB;
 constexpr u64 InFlightBytes = 64_MB;
 // The worker copies a texture's data in chunks, each under the lock the texture destroy takes.
@@ -370,7 +397,8 @@ Stats g_stats{};
 // ratio of the images' bytes to their estimates.
 bool g_streaming = false;
 u32 g_high = 1;
-u32 g_quality = 0;
+u32 g_quality = MinQuality;
+std::atomic<u32> g_reported_quality{MinQuality};
 u64 g_limit = ~u64{0};
 u64 g_allocated = 0;
 u64 g_in_flight = 0;
@@ -450,7 +478,7 @@ Layout ReadLayout(const AmdGpu::Image& sharp, u32 first) {
     Layout layout{};
     layout.format = SurfaceFormat(sharp);
     layout.mapping = LiverpoolToVK::ComponentMapping(sharp.DstSelect());
-    layout.extent = {static_cast<u32>(sharp.width) + 1, static_cast<u32>(sharp.height) + 1};
+    layout.extent = vk::Extent2D{static_cast<u32>(sharp.width) + 1, static_cast<u32>(sharp.height) + 1};
     layout.data_levels = std::max(sharp.NumLevels(), 1u);
     layout.first = std::min(first, layout.data_levels - 1);
     layout.image_extent = ExtentFrom(layout.extent, layout.first);
@@ -585,7 +613,9 @@ void PS4_SYSV_ABI OnInit(u32, const Hooks::Arguments* arguments, u64) {
     AmdGpu::Image sharp;
     std::memcpy(&sharp, reinterpret_cast<const void*>(texture + TextureSharp), sizeof(sharp));
     const VAddr blob = Load<VAddr>(texture + TextureBlob);
+#ifndef GR2_HORIZON_NATIVE
     PromptPacks::OnTexture(texture, blob);
+#endif
     std::scoped_lock lock{g_mutex};
     // The handle field starts as heap contents, which can be the handle of an earlier texture
     // at this address.
@@ -648,7 +678,9 @@ void PS4_SYSV_ABI OnDestroy(u32, const Hooks::Registers* registers, u64) {
     if (texture == 0) {
         return;
     }
+#ifndef GR2_HORIZON_NATIVE
     PromptPacks::OnTextureDestroyed(texture);
+#endif
     const u32 handle = Load<u32>(texture + TextureHandle);
     if (handle == 0 || handle >= Capacity ||
         g_sampled[handle].object.load(std::memory_order_relaxed) != texture) {
@@ -664,6 +696,9 @@ void PS4_SYSV_ABI OnDestroy(u32, const Hooks::Registers* registers, u64) {
 // The worker's loop: copies each job's data while its texture lives, a chunk per lock.
 void Work() {
     Common::SetCurrentThreadName("GR2port:Textures");
+#ifdef GR2_HORIZON_NATIVE
+    LOG_INFO(Render_Vulkan, "Horizon texture worker entered");
+#endif
     for (;;) {
         Job* job = nullptr;
         {
@@ -890,7 +925,7 @@ bool CreateDetile(const Device& d) {
             }
             std::array<vk::SpecializationMapEntry, 12> entries{};
             for (u32 i = 0; i < entries.size(); i++) {
-                entries[i] = {i, i * static_cast<u32>(sizeof(u32)), sizeof(u32)};
+                entries[i] = vk::SpecializationMapEntry{i, i * static_cast<u32>(sizeof(u32)), sizeof(u32)};
             }
             const u32 count = macro ? 12 : 4;
             const vk::SpecializationInfo specialization{
@@ -998,6 +1033,10 @@ bool CreateSet(const Device& d) {
                     Descriptors);
     }
     const u32 descriptors = g_streaming ? Descriptors : Capacity;
+#ifdef GR2_HORIZON_NATIVE
+    LOG_INFO(Render_Vulkan, "Horizon texture descriptor array: {} requested, {} allowed",
+             descriptors, bound);
+#endif
     constexpr vk::ShaderStageFlags Stages = vk::ShaderStageFlagBits::eVertex |
                                             vk::ShaderStageFlagBits::eFragment |
                                             vk::ShaderStageFlagBits::eCompute;
@@ -1045,6 +1084,9 @@ bool CreateSet(const Device& d) {
         return false;
     }
     g_set = sets.front();
+#ifdef GR2_HORIZON_NATIVE
+    LOG_INFO(Render_Vulkan, "Horizon texture descriptor array allocated");
+#endif
     return SetAnisotropy(Settings::Get().graphics.anisotropic_filtering);
 }
 
@@ -1607,7 +1649,16 @@ u32 g_parkable = 0;
 
 void Plan() {
     const Memory::Budget budget = g_memory->DeviceBudget();
-    const u64 other = budget.usage > g_allocated ? budget.usage - g_allocated : 0;
+#ifdef GR2_HORIZON_NATIVE
+    // Meshes and textures share the default VMA pool; credit 2/3 of free space inside
+    // already-allocated VMA blocks (leaving 1/3 margin for alignment/fragmentation) so
+    // freed meshes/textures unlock higher texture tiers without forcing new Vulkan blocks.
+    const u64 reusable = (budget.vma_free * 2u) / 3u;
+    const u64 effective_usage = budget.usage > reusable ? budget.usage - reusable : 0;
+#else
+    const u64 effective_usage = budget.usage;
+#endif
+    const u64 other = effective_usage > g_allocated ? effective_usage - g_allocated : 0;
     const u64 kept = other + g_memory->Headroom() + SpareBytes;
     g_limit = std::max(budget.budget > kept ? budget.budget - kept : 0, LeastBudget);
     const u32 tick = g_tick.load(std::memory_order_relaxed);
@@ -1646,7 +1697,7 @@ void Plan() {
                   ? static_cast<double>(g_stats.resident_bytes) / static_cast<double>(estimated)
                   : 1.0;
     u32 quality = Qualities.size() - 1;
-    for (u32 q = 0; q < Qualities.size(); q++) {
+    for (u32 q = MinQuality; q < Qualities.size(); q++) {
         const u64 margin = q < g_quality ? RaiseMargin : 0;
         if (static_cast<double>(wanted[q]) * g_scale + static_cast<double>(margin) <=
             static_cast<double>(g_limit)) {
@@ -1655,8 +1706,14 @@ void Plan() {
         }
     }
     if (!g_streaming) {
-        quality = 0;
+        quality = MinQuality;
     }
+#ifdef GR2_HORIZON_NATIVE
+    // Step up at most one quality tier per tick to avoid streaming oscillation spikes.
+    if (quality < g_quality) {
+        quality = g_quality - 1;
+    }
+#endif
     if (quality != g_quality) {
         LOG_INFO(Render_Vulkan,
                  "GR2port textures: quality {} (textures in use up to {} px, others {} px): "
@@ -1668,6 +1725,7 @@ void Plan() {
                  budget.usage >> 20);
         g_quality = quality;
     }
+    g_reported_quality.store(g_quality, std::memory_order_relaxed);
     g_stats.limit_bytes = g_limit;
     g_stats.allocated_bytes = g_allocated;
     g_stats.quality = g_quality;
@@ -1769,6 +1827,16 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     }
     return true;
 }
+
+#ifdef GR2_HORIZON_NATIVE
+bool InstallSwitch2(VAddr base, Gr2GuestReadable readable, void* context) {
+    const auto init = Switch2::CheckedEntry(base, Init, readable, context);
+    const auto destroy = Switch2::CheckedEntry(base, Destroy, readable, context);
+    const auto text = Switch2::CheckedEntry(base, TextJob, readable, context);
+    return init && destroy && text && Switch2::ObserveReturn<&OnInit>(init) &&
+           Switch2::ObserveEntry<&OnDestroy>(destroy) && Switch2::ObserveReturn<&OnTextJob>(text);
+}
+#endif
 
 namespace {
 
@@ -2073,6 +2141,9 @@ bool Start(const Device& device, Memory& memory) {
         LOG_ERROR(Render_Vulkan, "GR2port: the texture array or the detile pipelines failed");
         return false;
     }
+#ifdef GR2_HORIZON_NATIVE
+    LOG_INFO(Render_Vulkan, "Horizon texture detile pipelines created");
+#endif
     g_white = memory.CreateTexture(vk::Format::eR8G8B8A8Unorm, {1, 1}, 1, {});
     if (!g_white.image) {
         return false;
@@ -2091,9 +2162,28 @@ bool Start(const Device& device, Memory& memory) {
         .pImageInfo = white.data(),
     };
     device.device.updateDescriptorSets(write, {}, device.dispatch);
+#ifdef GR2_HORIZON_NATIVE
+    LOG_INFO(Render_Vulkan, "Horizon texture white descriptors written");
+#endif
     if (g_worker == nullptr) {
         g_worker = new Worker;
+#ifdef GR2_HORIZON_NATIVE
+        LOG_INFO(Render_Vulkan, "Horizon texture worker state created");
+        pthread_t worker;
+        const int result = Horizon::StartThread(worker, [](void*) -> void* {
+            Work();
+            return nullptr;
+        }, 512_KB, true);
+        if (result) {
+            LOG_ERROR(Render_Vulkan, "Horizon texture worker creation failed ({})", result);
+            delete g_worker;
+            g_worker = nullptr;
+            return false;
+        }
+        LOG_INFO(Render_Vulkan, "Horizon texture worker created");
+#else
         std::thread{Work}.detach();
+#endif
     }
     return true;
 }
@@ -2178,6 +2268,18 @@ Stats TakeStats() {
 
 bool Squeezed() {
     return g_streaming && Qualities[g_quality].used != 0;
+}
+
+u32 CurrentQuality() {
+    return g_reported_quality.load(std::memory_order_relaxed);
+}
+
+u64 CurrentResidentBytes() {
+    return g_stats.resident_bytes;
+}
+
+u32 CurrentCount() {
+    return g_stats.textures;
 }
 
 } // namespace Gr2Port::Textures

@@ -107,10 +107,15 @@ struct Slot {
     std::array<std::vector<Segment>, Lists.size()> segments;
 };
 
+#ifdef GR2_HORIZON_NATIVE
+constexpr u32 MergedSlots = 2;
+#else
+constexpr u32 MergedSlots = SceneRing::Slots;
+#endif
 const Device* g_device = nullptr;
 Memory* g_memory = nullptr;
 Pipeline g_pipeline;
-std::array<Slot, SceneRing::Slots> g_slots;
+std::array<Slot, MergedSlots> g_slots;
 
 // Makes buffer anew, at least twice as large, when it holds less than bytes: the slot's last frame
 // is done with it.
@@ -118,10 +123,23 @@ bool Hold(Buffer& buffer, u64 bytes, vk::BufferUsageFlags usage, Placement place
     if (buffer.size >= bytes) {
         return true;
     }
-    u64 size = std::max<u64>(2 * buffer.size, 64 << 10);
+    u64 size;
+#ifdef GR2_HORIZON_NATIVE
+    constexpr u64 Step = 4ULL << 20;
+    if (bytes > Step) {
+        size = ((bytes + Step - 1) / Step) * Step;
+    } else {
+        size = std::max<u64>(2 * buffer.size, 64 << 10);
+        while (size < bytes) {
+            size *= 2;
+        }
+    }
+#else
+    size = std::max<u64>(2 * buffer.size, 64 << 10);
     while (size < bytes) {
         size *= 2;
     }
+#endif
     g_memory->Destroy(buffer);
     buffer = g_memory->CreateBuffer(size, usage, placement);
     return static_cast<bool>(buffer.buffer);
@@ -143,7 +161,7 @@ void DeviceGone() {
 void Record(vk::CommandBuffer cmd, const Scene::Header& header,
             const SceneRing::Commands& packet_commands, u32 slot_index) {
     const auto& dl = g_device->dispatch;
-    Slot& slot = g_slots[slot_index];
+    Slot& slot = g_slots[slot_index % MergedSlots];
     for (std::vector<Segment>& segments : slot.segments) {
         segments.clear();
     }
@@ -231,7 +249,7 @@ namespace {
 // Draws list l's segments as merged for scene ring slot slot_index.
 void DrawSegments(vk::CommandBuffer cmd, u32 l, u32 slot_index) {
     const auto& dl = g_device->dispatch;
-    const Slot& slot = g_slots[slot_index];
+    const Slot& slot = g_slots[slot_index % MergedSlots];
     std::optional<bool> bound;
     for (const Segment& segment : slot.segments[l]) {
         if (bound != segment.merged) {

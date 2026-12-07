@@ -198,7 +198,7 @@ int guest_cpu_trap_state(GuestTrapState *state) {
     return 1;
 }
 
-/* On arm64 a 1.6 GHz counter, like the PS4's TSC (GUEST_CPU_TSC_HZ): the virtual counter scaled by
+/* On arm64 a 1.6 GHz counter, like the PS4's TSC (GUEST_CPU_TSC_HZ): the platform counter scaled by
  * num / den, which translated rdtsc computes the same way (jit_arm64.c). On x86-64 the host's
  * TSC, as guest code running natively reads it and the host's kernel library reports it (a clock
  * read costs a system call where the host's clock source is not the TSC). */
@@ -217,10 +217,9 @@ void guest_cpu_tsc_scale(uint64_t *num, uint64_t *den) {
     *den = __atomic_load_n(&tsc_den, __ATOMIC_ACQUIRE);
 }
 uint64_t guest_cpu_tsc(void) {
-    uint64_t num, den, counter;
+    uint64_t num, den;
     guest_cpu_tsc_scale(&num, &den);
-    __asm__ volatile("mrs %0, cntvct_el0" : "=r"(counter));
-    return counter * num / den;
+    return guest_cpu_arch_counter() * num / den;
 }
 #else
 uint64_t guest_cpu_tsc(void) { return __builtin_ia32_rdtsc(); }

@@ -27,7 +27,7 @@ layout(push_constant) uniform Constants {
 // A pixel at depth that moves with the camera: its place in the last frame's clip space less its
 // place in this frame's.
 vec2 CameraMotion(ivec2 pixel, ivec2 size, float depth) {
-    const vec2 center = (vec2(pixel) + 0.5) / vec2(size);
+    const vec2 center = (vec2(pixel) + 0.5 - vec2(light.jitter[0], light.jitter[1])) / vec2(size);
     const vec2 ndc = vec2(2.0 * center.x - 1.0, 1.0 - 2.0 * center.y);
     const float distance_to_eye =
         1.0 / (light.inverse_projection.z * (1.0 - 2.0 * depth) + light.inverse_projection.w);

@@ -9,6 +9,7 @@
 #include "graphics/gr2port/look.h"
 #include "graphics/gr2port/memory.h"
 #include "graphics/gr2port/merged_draws.h"
+#include "graphics/gr2port/pass_times.h"
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/scene.h"
 #include "graphics/gr2port/settings.h"
@@ -152,8 +153,11 @@ Image g_scene;
 Image g_toned;
 std::array<Image, AntialiasImages> g_antialiased;
 std::array<vk::ImageView, AntialiasImages> g_antialiased_read;
+std::array<Image, AntialiasImages> g_render_aa;
+std::array<vk::ImageView, AntialiasImages> g_render_aa_read;
 u32 g_antialiased_image = 0;
 bool g_antialiased_cleared = false;
+bool g_render_aa_cleared = false;
 vk::Extent2D g_extent;
 vk::Sampler g_scene_sampler;
 vk::Sampler g_depth_sampler;
@@ -168,6 +172,8 @@ Buffer g_antialias_constants;
 // Each indexed by the antialias image that holds the output.
 std::array<vk::DescriptorSet, AntialiasImages> g_picture_sets;
 std::array<vk::DescriptorSet, AntialiasImages> g_antialias_sets;
+// Render-resolution TAA sets used before spatial upscaling.
+std::array<vk::DescriptorSet, AntialiasImages> g_render_aa_sets;
 // With an upscaler, the sets that encode its output into each antialias image.
 std::array<vk::DescriptorSet, AntialiasImages> g_upscaled_sets;
 // The antialias images' size: the picture's, which the upscaler fills from the scene's.
@@ -264,15 +270,15 @@ bool CreateSceneSet(const Device& d) {
         {5, vk::DescriptorType::eSampledImage, 1, vk::ShaderStageFlagBits::eCompute},
     }};
     g_antialias_layout = CreateSetLayout(d, antialias);
-    // The antialias sets twice: the game's antialiasing's and the upscaler's encode.
+    // The antialias sets three times: native AA, upscaler encode, and render-res AA before spatial upscale.
     const std::array<vk::DescriptorPoolSize, 4> sizes{{
         {vk::DescriptorType::eCombinedImageSampler, 2 * Sets + 3 * BloomImages},
-        {vk::DescriptorType::eSampledImage, 2 * 4 * AntialiasImages},
-        {vk::DescriptorType::eSampler, 2 * AntialiasImages},
-        {vk::DescriptorType::eStorageImage, 2 * AntialiasImages},
+        {vk::DescriptorType::eSampledImage, 3 * 4 * AntialiasImages},
+        {vk::DescriptorType::eSampler, 3 * AntialiasImages},
+        {vk::DescriptorType::eStorageImage, 3 * AntialiasImages},
     }};
     g_pool = d.device
-                 .createDescriptorPool({.maxSets = Sets + BloomImages + 2 * AntialiasImages,
+                 .createDescriptorPool({.maxSets = Sets + BloomImages + 3 * AntialiasImages,
                                         .poolSizeCount = static_cast<u32>(sizes.size()),
                                         .pPoolSizes = sizes.data()},
                                        nullptr, dl)
@@ -296,11 +302,11 @@ bool CreateSceneSet(const Device& d) {
         g_down_sets[i] = sets[1 + 2 * BloomImages + i];
     }
     g_extract_set = sets[1 + 3 * BloomImages];
-    std::array<vk::DescriptorSetLayout, 2 * AntialiasImages> antialias_layouts;
+    std::array<vk::DescriptorSetLayout, 3 * AntialiasImages> antialias_layouts;
     antialias_layouts.fill(g_antialias_layout);
     const auto [antialias_result, antialias_sets] =
         d.device.allocateDescriptorSets({.descriptorPool = g_pool,
-                                         .descriptorSetCount = 2 * AntialiasImages,
+                                         .descriptorSetCount = 3 * AntialiasImages,
                                          .pSetLayouts = antialias_layouts.data()},
                                         dl);
     if (antialias_result != vk::Result::eSuccess) {
@@ -310,6 +316,7 @@ bool CreateSceneSet(const Device& d) {
         g_picture_sets[i] = sets[2 + 3 * BloomImages + i];
         g_antialias_sets[i] = antialias_sets[i];
         g_upscaled_sets[i] = antialias_sets[AntialiasImages + i];
+        g_render_aa_sets[i] = antialias_sets[2 * AntialiasImages + i];
     }
     std::array<vk::DescriptorSetLayout, BloomImages> fused_layouts;
     fused_layouts.fill(g_fused_layout);
@@ -568,9 +575,14 @@ void Choose(bool bloom, bool antialiasing, u32 sharpening) {
     if (g_bloom_enabled && !bloom) {
         g_bloom_cleared = false;
     }
+    if (!g_antialias_enabled && antialiasing) {
+        g_antialiased_cleared = false;
+        g_render_aa_cleared = false;
+    }
     g_bloom_enabled = bloom;
     g_antialias_enabled = antialiasing;
     g_sharpening = static_cast<float>(sharpening) / 100.0f;
+    Upscaler::SetSharpening(g_sharpening);
 }
 
 bool Resize(vk::Extent2D extent, vk::Extent2D output, vk::Format picture_format,
@@ -624,7 +636,8 @@ bool Resize(vk::Extent2D extent, vk::Extent2D output, vk::Format picture_format,
     g_memory->Destroy(g_toned);
     g_toned = g_memory->CreateImage(SceneFormat, extent,
                                     vk::ImageUsageFlagBits::eColorAttachment |
-                                        vk::ImageUsageFlagBits::eSampled,
+                                        vk::ImageUsageFlagBits::eSampled |
+                                        vk::ImageUsageFlagBits::eTransferSrc,
                                     vk::ImageAspectFlagBits::eColor);
     if (!g_toned.image) {
         return false;
@@ -644,23 +657,58 @@ bool Resize(vk::Extent2D extent, vk::Extent2D output, vk::Format picture_format,
             return false;
         }
         const vk::ImageViewUsageCreateInfo read_usage{.usage = vk::ImageUsageFlagBits::eSampled};
-        g_antialiased_read[i] =
-            g_device->device
-                .createImageView(
-                    {
-                        .pNext = &read_usage,
-                        .image = g_antialiased[i].image,
-                        .viewType = vk::ImageViewType::e2D,
-                        .format = AntialiasReadFormat,
-                        .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
-                    },
-                    nullptr, dl)
-                .value;
-        if (!g_antialiased_read[i]) {
+#ifdef GR2_HORIZON_NATIVE
+        LOG_INFO(Render_Vulkan, "GR2port Horizon Look: creating antialias sRGB view {}", i);
+#endif
+        const auto [result, read_view] = g_device->device.createImageView(
+            {
+                .pNext = &read_usage,
+                .image = g_antialiased[i].image,
+                .viewType = vk::ImageViewType::e2D,
+                .format = AntialiasReadFormat,
+                .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
+            },
+            nullptr, dl);
+        g_antialiased_read[i] = read_view;
+        if (result != vk::Result::eSuccess || !read_view) {
+            LOG_ERROR(Render_Vulkan, "GR2port: could not create antialias sRGB view {}: {}", i,
+                      vk::to_string(result));
             return false;
         }
+        g_device->device.destroyImageView(g_render_aa_read[i], nullptr, dl);
+        g_render_aa_read[i] = nullptr;
+        g_memory->Destroy(g_render_aa[i]);
+        if (Upscaler::IsSpatial()) {
+            g_render_aa[i] = g_memory->CreateImage(
+                AntialiasFormat, extent,
+                vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eSampled |
+                    vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eColorAttachment,
+                vk::ImageAspectFlagBits::eColor, 1, 1, vk::ImageCreateFlagBits::eMutableFormat,
+                Settings::Speedups() ? std::span<const vk::Format>{AntialiasViewFormats}
+                                     : std::span<const vk::Format>{});
+            if (!g_render_aa[i].image) {
+                return false;
+            }
+            const auto [rres, rview] = g_device->device.createImageView(
+                {
+                    .pNext = &read_usage,
+                    .image = g_render_aa[i].image,
+                    .viewType = vk::ImageViewType::e2D,
+                    .format = AntialiasReadFormat,
+                    .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
+                },
+                nullptr, dl);
+            g_render_aa_read[i] = rview;
+            if (rres != vk::Result::eSuccess || !rview) {
+                return false;
+            }
+        }
     }
+#ifdef GR2_HORIZON_NATIVE
+    LOG_INFO(Render_Vulkan, "GR2port Horizon Look: writing antialias descriptors");
+#endif
     g_antialiased_cleared = false;
+    g_render_aa_cleared = false;
     g_picture_extent = output;
     const vk::DescriptorImageInfo toned_info{.imageView = g_toned.view, .imageLayout = Read};
     const vk::DescriptorImageInfo velocity_info{
@@ -700,6 +748,39 @@ bool Resize(vk::Extent2D extent, vk::Extent2D output, vk::Format picture_format,
             sampled(5, scene_info),
         }};
         g_device->device.updateDescriptorSets(antialias_writes, {}, dl);
+        if (Upscaler::IsSpatial() && g_render_aa[i].image) {
+            const vk::DescriptorImageInfo render_aa_out{
+                .imageView = g_render_aa[i].view,
+                .imageLayout = vk::ImageLayout::eGeneral,
+            };
+            const vk::DescriptorImageInfo render_aa_hist{
+                .imageView = g_render_aa_read[(i + 1) % AntialiasImages],
+                .imageLayout = Read,
+            };
+            const auto rsampled = [&](u32 binding, const vk::DescriptorImageInfo& image_info) {
+                return vk::WriteDescriptorSet{
+                    .dstSet = g_render_aa_sets[i],
+                    .dstBinding = binding,
+                    .descriptorCount = 1,
+                    .descriptorType = vk::DescriptorType::eSampledImage,
+                    .pImageInfo = &image_info,
+                };
+            };
+            const std::array<vk::WriteDescriptorSet, 5> render_aa_writes{{
+                rsampled(0, toned_info),
+                {
+                    .dstSet = g_render_aa_sets[i],
+                    .dstBinding = 2,
+                    .descriptorCount = 1,
+                    .descriptorType = vk::DescriptorType::eStorageImage,
+                    .pImageInfo = &render_aa_out,
+                },
+                rsampled(3, render_aa_hist),
+                rsampled(4, velocity_info),
+                rsampled(5, scene_info),
+            }};
+            g_device->device.updateDescriptorSets(render_aa_writes, {}, dl);
+        }
         if (Upscaler::Active()) {
             const vk::DescriptorImageInfo upscaled_info{
                 .imageView = Upscaler::OutputView(),
@@ -726,6 +807,9 @@ bool Resize(vk::Extent2D extent, vk::Extent2D output, vk::Format picture_format,
         WritePair(g_picture_sets[i], g_antialiased_read[i], g_scene_sampler, Read, g_toned.view,
                   g_scene_sampler, Read);
     }
+#ifdef GR2_HORIZON_NATIVE
+    LOG_INFO(Render_Vulkan, "GR2port Horizon Look: updating constants and bloom descriptors");
+#endif
     const float width = static_cast<float>(extent.width);
     const float height = static_cast<float>(extent.height);
     const AntialiasConstants antialias_constants{
@@ -760,6 +844,10 @@ bool Resize(vk::Extent2D extent, vk::Extent2D output, vk::Format picture_format,
         WritePair(g_down_sets[i], next, g_scene_sampler, Read, last, g_scene_sampler, Read);
     }
     if (g_picture_format != picture_format) {
+#ifdef GR2_HORIZON_NATIVE
+        LOG_INFO(Render_Vulkan, "GR2port Horizon Look: creating composite pipelines for {}",
+                 vk::to_string(picture_format));
+#endif
         const std::array scene_set{g_pair_layout};
         DestroyPipeline(*g_device, g_composite);
         const std::span<const u32> composite_fragment =
@@ -776,6 +864,9 @@ bool Resize(vk::Extent2D extent, vk::Extent2D output, vk::Format picture_format,
                                                   .set_layouts = scene_set,
                                               });
         DestroyPipeline(*g_device, g_fused_composite);
+#ifdef GR2_HORIZON_NATIVE
+        LOG_INFO(Render_Vulkan, "GR2port Horizon Look: creating fused composite pipeline");
+#endif
         const std::array fused_set{g_fused_layout};
         g_fused_composite = CreateGraphicsPipeline(
             *g_device, {
@@ -788,6 +879,9 @@ bool Resize(vk::Extent2D extent, vk::Extent2D output, vk::Format picture_format,
                            .set_layouts = fused_set,
                        });
         DestroyPipeline(*g_device, g_composite_hdr);
+#ifdef GR2_HORIZON_NATIVE
+        LOG_INFO(Render_Vulkan, "GR2port Horizon Look: creating HDR composite pipeline");
+#endif
         const std::array hdr_colors{picture_format, Ui::GainFormat};
         g_composite_hdr =
             CreateGraphicsPipeline(*g_device, {
@@ -799,6 +893,9 @@ bool Resize(vk::Extent2D extent, vk::Extent2D output, vk::Format picture_format,
                                               });
         g_picture_format = picture_format;
     }
+#ifdef GR2_HORIZON_NATIVE
+    LOG_INFO(Render_Vulkan, "GR2port Horizon Look: resize finished");
+#endif
     return g_composite.pipeline && g_fused_composite.pipeline && g_composite_hdr.pipeline;
 }
 
@@ -1018,11 +1115,20 @@ void RecordBloom(vk::CommandBuffer cmd, const Scene::Header& header, u64 packet_
 }
 
 void RecordAntialias(vk::CommandBuffer cmd, u64 packet_address, const u8* packet, bool hdr,
-                     vk::Extent2D world) {
+                     vk::Extent2D world, vk::QueryPool query_pool, u32 upscaler_start_query,
+                     u32 upscaler_end_query) {
     const auto& dl = g_device->dispatch;
     constexpr auto Compute = vk::PipelineStageFlagBits2::eComputeShader;
     constexpr auto Fragment = vk::PipelineStageFlagBits2::eFragmentShader;
     constexpr auto Read = vk::AccessFlagBits2::eShaderSampledRead;
+    const auto write_zero_upscaler = [&] {
+        if (query_pool) {
+            cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, query_pool,
+                                upscaler_start_query, dl);
+            cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, query_pool,
+                                upscaler_end_query, dl);
+        }
+    };
     if (!g_decode_ready) {
         g_decode_ready = true;
         ImageBarrier(*g_device, cmd, g_decode.image, vk::ImageLayout::eUndefined,
@@ -1060,6 +1166,25 @@ void RecordAntialias(vk::CommandBuffer cmd, u64 packet_address, const u8* packet
                          Compute | Fragment, Read);
         }
     }
+    if (Upscaler::IsSpatial() && !g_render_aa_cleared) {
+        g_render_aa_cleared = true;
+        const vk::ImageSubresourceRange range{vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
+        for (const Image& image : g_render_aa) {
+            if (!image.image) {
+                continue;
+            }
+            ImageBarrier(*g_device, cmd, image.image, vk::ImageLayout::eUndefined,
+                         vk::ImageLayout::eTransferDstOptimal, vk::PipelineStageFlagBits2::eNone,
+                         vk::AccessFlagBits2::eNone, vk::PipelineStageFlagBits2::eClear,
+                         vk::AccessFlagBits2::eTransferWrite);
+            cmd.clearColorImage(image.image, vk::ImageLayout::eTransferDstOptimal,
+                                vk::ClearColorValue{.float32 = std::array<float, 4>{}}, range, dl);
+            ImageBarrier(*g_device, cmd, image.image, vk::ImageLayout::eTransferDstOptimal,
+                         vk::ImageLayout::eShaderReadOnlyOptimal,
+                         vk::PipelineStageFlagBits2::eClear, vk::AccessFlagBits2::eTransferWrite,
+                         Compute | Fragment, Read);
+        }
+    }
     const CompositePush tonemap{
         .grade = packet_address + Scene::GradeOffset,
         .meter = g_meter.address,
@@ -1078,11 +1203,13 @@ void RecordAntialias(vk::CommandBuffer cmd, u64 packet_address, const u8* packet
     std::memcpy(&grade, packet + Scene::GradeOffset, sizeof(grade));
     g_fused = encoded && grade.distorted == 0 && world == g_picture_extent;
     if (g_fused) {
+        write_zero_upscaler();
         return;
     }
     if (!encoded) {
         FullscreenPass(cmd, g_toned, g_tonemap, g_composite_sets[g_bloom_image], &tonemap,
-                       sizeof(tonemap), Compute);
+                       sizeof(tonemap), Compute | Fragment);
+        PassTimes::Mark(cmd, PassTimes::Pass::Tonemap);
     }
     g_antialiased_image = (g_antialiased_image + 1) % AntialiasImages;
     if (encoded) {
@@ -1090,18 +1217,53 @@ void RecordAntialias(vk::CommandBuffer cmd, u64 packet_address, const u8* packet
         FullscreenPass(cmd, g_antialiased[g_antialiased_image], g_tonemap_encode,
                        g_composite_sets[g_bloom_image], &tonemap, sizeof(tonemap),
                        Compute | Fragment);
+        PassTimes::Mark(cmd, PassTimes::Pass::Tonemap);
+        write_zero_upscaler();
         return;
     }
     const vk::Image output = g_antialiased[g_antialiased_image].image;
+    constexpr auto ColorOut = vk::PipelineStageFlagBits2::eColorAttachmentOutput;
     // The last frame read this image as its history.
     ImageBarrier(*g_device, cmd, output, vk::ImageLayout::eUndefined, vk::ImageLayout::eGeneral,
-                 Compute, vk::AccessFlagBits2::eNone, Compute,
-                 vk::AccessFlagBits2::eShaderStorageWrite);
+                 Compute | Fragment, vk::AccessFlagBits2::eNone, Compute | ColorOut,
+                 vk::AccessFlagBits2::eShaderStorageWrite |
+                     vk::AccessFlagBits2::eColorAttachmentWrite);
     const Image& picture = g_antialiased[g_antialiased_image];
+    vk::ImageView spatial_color = g_toned.view;
+    if (Upscaler::IsSpatial() && g_antialias_enabled && g_render_aa[g_antialiased_image].image) {
+        const Image& render_out = g_render_aa[g_antialiased_image];
+        ImageBarrier(*g_device, cmd, render_out.image, vk::ImageLayout::eUndefined,
+                     vk::ImageLayout::eGeneral, Compute, vk::AccessFlagBits2::eNone, Compute,
+                     vk::AccessFlagBits2::eShaderStorageWrite);
+        const u64 constants = g_antialias_constants.address;
+        cmd.bindPipeline(vk::PipelineBindPoint::eCompute, g_antialias.pipeline, dl);
+        cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, g_antialias.layout, 0,
+                               g_render_aa_sets[g_antialiased_image], {}, dl);
+        cmd.pushConstants(g_antialias.layout, vk::ShaderStageFlagBits::eCompute, 0,
+                          sizeof(constants), &constants, dl);
+        cmd.dispatch((g_extent.width + AntialiasGroupPixels - 1) / AntialiasGroupPixels,
+                     (g_extent.height + AntialiasGroupPixels - 1) / AntialiasGroupPixels, 1, dl);
+        ImageBarrier(*g_device, cmd, render_out.image, vk::ImageLayout::eGeneral,
+                     vk::ImageLayout::eShaderReadOnlyOptimal, Compute,
+                     vk::AccessFlagBits2::eShaderStorageWrite, Compute | Fragment, Read);
+        spatial_color = g_render_aa_read[g_antialiased_image];
+    }
     // The upscaler fills the picture from the toned scene: its sRGB, or an output image that the
     // encode writes the sRGB of.
-    if (!Upscaler::Active() || !Upscaler::Record(cmd, picture.image, picture.view)) {
-        if (Upscaler::Active()) {
+    if (query_pool) {
+        cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, query_pool,
+                            upscaler_start_query, dl);
+    }
+    const bool upscaler_active = Upscaler::Active();
+    const bool upscaler_encoded =
+        upscaler_active && Upscaler::Record(cmd, picture.image, picture.view, spatial_color);
+    if (query_pool) {
+        cmd.writeTimestamp2(vk::PipelineStageFlagBits2::eAllCommands, query_pool,
+                            upscaler_end_query, dl);
+    }
+    PassTimes::Mark(cmd, PassTimes::Pass::Upscaler);
+    if (!upscaler_encoded) {
+        if (upscaler_active) {
             const Pipeline& encode = g_sharpening > 0.0f ? g_upscale_sharpen : g_antialias_off;
             cmd.bindPipeline(vk::PipelineBindPoint::eCompute, encode.pipeline, dl);
             cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, encode.layout, 0,
@@ -1127,8 +1289,10 @@ void RecordAntialias(vk::CommandBuffer cmd, u64 packet_address, const u8* packet
     }
     // The picture reads the output, and the next frame reads it as its history.
     ImageBarrier(*g_device, cmd, output, vk::ImageLayout::eGeneral,
-                 vk::ImageLayout::eShaderReadOnlyOptimal, Compute,
-                 vk::AccessFlagBits2::eShaderStorageWrite, Compute | Fragment, Read);
+                 vk::ImageLayout::eShaderReadOnlyOptimal, Compute | ColorOut,
+                 vk::AccessFlagBits2::eShaderStorageWrite |
+                     vk::AccessFlagBits2::eColorAttachmentWrite,
+                 Compute | Fragment, Read);
 }
 
 void RecordComposite(vk::CommandBuffer cmd, u64 packet_address, const u8* packet,

@@ -75,6 +75,9 @@ typedef void (*GuestEntryHook)(GuestHookCpu *cpu, void *data, void (*function)(G
  * was before. A second hook of the function runs first. 0: no recompiled function starts there,
  * or no room for another hook. */
 int guest_cpu_recomp_hook_entry(uint64_t address, GuestEntryHook hook, void *data, uint64_t unhooked);
+/* Replaces the recompiled function at `address` with an immediate return without invoking a host bridge.
+ * Returns 1 on success, or 0 if no recompiled function starts at `address`. */
+int guest_cpu_recomp_return_void(uint64_t address);
 /* In a hook: runs host function `fn` as the guest's call it handles (arguments in the guest's
  * registers, results in rax, rdx, xmm0 and xmm1), and pops the return address into rip. */
 void guest_cpu_hook_call_host(GuestHookCpu *cpu, const void *fn);
@@ -167,6 +170,8 @@ int guest_cpu_describe_fault(void *context, char *out, size_t size);
 
 /* Statistics and the guest location of this thread, for logs. */
 uint64_t guest_cpu_guest_rip(void);
+/* The guest stack pointer at the current host import, or 0 outside guest execution. */
+uint64_t guest_cpu_import_stack(void);
 /* In a host import called from guest code: the guest return address (the game's call site,
  * past its call), read at the guest stack pointer; 0 when not known. */
 uint64_t guest_cpu_import_return(void);
@@ -192,6 +197,7 @@ static inline void guest_cpu_set_fp_control(uint32_t mxcsr, uint16_t fcw) { (voi
 static inline void guest_cpu_watch_write(uintptr_t address, size_t size) { (void)address; (void)size; }
 static inline uint64_t guest_cpu_tsc(void) { return 0; }
 static inline uint64_t guest_cpu_import_return(void) { return 0; }
+static inline uint64_t guest_cpu_import_stack(void) { return 0; }
 static inline uint64_t guest_cpu_guest_return(uint64_t value) { return value; }
 static inline int guest_cpu_handle_alignment_fault(void *context) { (void)context; return 0; }
 static inline int guest_cpu_describe_fault(void *context, char *out, size_t size) { (void)context; (void)out; (void)size; return 0; }

@@ -1006,7 +1006,7 @@ void CopyLiveDescriptions(vk::CommandBuffer cmd, const Scene::ParticleHeader& fr
         if (indices[i] >= DescriptionBytes / Scene::ParticleDescriptionBytes) {
             continue;
         }
-        regions[copies++] = {
+        regions[copies++] = vk::BufferCopy{
             .srcOffset = offset + Scene::ParticleLiveOffset + i * Scene::ParticleDescriptionBytes,
             .dstOffset = indices[i] * Scene::ParticleDescriptionBytes,
             .size = Scene::ParticleDescriptionBytes,
@@ -2551,6 +2551,11 @@ void RecordShadows(vk::CommandBuffer cmd, const Scene::Header& header, const u8*
     }
     DrawOwnRuns(cmd, header, packet, address, buffer, offset, Scene::ParticleShadowMode + cascade,
                 g_shadow_pipelines);
+}
+
+bool HasSurfaces(const Scene::Header& header) {
+    return g_ready.load(std::memory_order_acquire) && g_pool_ready && g_depth_copy_ready &&
+           header.particles.surface_runs != 0;
 }
 
 void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8* packet,

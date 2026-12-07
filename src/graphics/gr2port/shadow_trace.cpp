@@ -3,6 +3,7 @@
 
 #include <array>
 
+#include "common/logging/log.h"
 #include "graphics/gr2port/memory.h"
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/point_lights.h"
@@ -16,7 +17,12 @@ namespace Gr2Port::ShadowTrace {
 namespace {
 
 // The program exports two half floats; the light pass reads the first.
+#ifdef GR2_HORIZON_NATIVE
+// Use the half-float attachment layout already used by the other Horizon scene targets.
+constexpr vk::Format Format = vk::Format::eR16G16B16A16Sfloat;
+#else
 constexpr vk::Format Format = vk::Format::eR16G16Sfloat;
+#endif
 
 struct Push {
     u64 constants;
@@ -92,6 +98,9 @@ bool Resize(vk::Extent2D extent, vk::ImageView depth) {
     if (!g_image.image) {
         return false;
     }
+#ifdef GR2_HORIZON_NATIVE
+    LOG_INFO(Render_Vulkan, "GR2port Horizon: shadow image view ready; updating depth descriptor");
+#endif
     g_cleared = false;
     const vk::DescriptorImageInfo depth_info{
         .imageView = depth,

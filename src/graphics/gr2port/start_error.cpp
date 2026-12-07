@@ -12,8 +12,10 @@
 #include <thread>
 #include <vector>
 
+#ifndef GR2_HORIZON_NATIVE
 #include <SDL3/SDL_messagebox.h>
 #include <SDL3/SDL_misc.h>
+#endif
 #include <fmt/format.h>
 
 #ifdef _WIN32
@@ -30,6 +32,21 @@
 
 namespace Gr2Port::StartError {
 
+#ifdef GR2_HORIZON_NATIVE
+
+bool Run(const std::function<bool()>& start, const char* const& step) {
+    try {
+        return start();
+    } catch (const std::exception& error) {
+        LOG_CRITICAL(Render_Vulkan, "GR2port: graphics start failed while {}: {}", step, error.what());
+    } catch (...) {
+        LOG_CRITICAL(Render_Vulkan, "GR2port: graphics start failed while {}", step);
+    }
+    Common::Log::Flush();
+    return false;
+}
+
+#else
 namespace {
 
 // The thread that runs a start, the step it is at, and the terminate handler from before it.
@@ -270,5 +287,6 @@ bool Run(const std::function<bool()>& start, const char* const& step) {
     g_thread = std::thread::id{};
     return ready;
 }
+#endif
 
 } // namespace Gr2Port::StartError

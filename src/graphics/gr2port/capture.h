@@ -22,10 +22,14 @@ void OnParticleList(VAddr fx);
 /// frame's scene, or to a packet of its own when the frame graph did not run, and publishes it.
 void OnFrameEnd();
 
+/// Ends a world-only boot frame while the guest UI hooks are still unavailable.
+void OnWorldFrameEnd();
+
 /// The frames the game has started.
 u64 Frames();
 
 /// Any thread: stops or restarts the capture, so that the game runs without the renderer's work.
 void ToggleCapture();
+void SetCaptureEnabled(bool enabled);
 
 } // namespace Gr2Port::Capture

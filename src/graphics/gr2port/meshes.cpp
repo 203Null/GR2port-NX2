@@ -20,6 +20,9 @@
 #include "common/logging/log.h"
 #include "graphics/gr2port/capture_math.h"
 #include "graphics/gr2port/hooks.h"
+#ifdef GR2_HORIZON_NATIVE
+#include "graphics/gr2port/switch2/aot-observer.h"
+#endif
 #include "graphics/gr2port/memory.h"
 #include "graphics/gr2port/meshes.h"
 #include "graphics/gr2port/settings.h"
@@ -110,9 +113,15 @@ constexpr u64 SmallIndexCapacity = 48ull << 20;
 constexpr u64 SmallBudget = 3_GB;
 // While the textures are squeezed, a static mesh no draw has asked for in EvictSeconds gives its
 // memory back; the collector looks every ScanFrames frames and evicts at most EvictsPerScan.
+#ifdef GR2_HORIZON_NATIVE
+constexpr u32 EvictSeconds = 45;
+constexpr u64 ScanFrames = 32;
+constexpr u32 EvictsPerScan = 512;
+#else
 constexpr u32 EvictSeconds = 60;
 constexpr u64 ScanFrames = 64;
 constexpr u32 EvictsPerScan = 256;
+#endif
 // Mesh::eviction.
 constexpr u8 Kept = 0;
 constexpr u8 Evicting = 1;
@@ -222,7 +231,11 @@ Buffer CreateIndexBuffer(u64 capacity) {
 // cmd; the old buffer goes once this frame has run. False while device memory has no room for it.
 bool GrowIndices(vk::CommandBuffer cmd, u64 frame, u32 count) {
     const u64 old_capacity = g_stats.index_capacity;
+#ifdef GR2_HORIZON_NATIVE
+    const u64 capacity = std::max<u64>(old_capacity + (u64{16} << 20), old_capacity + count);
+#else
     const u64 capacity = std::max(2 * old_capacity, old_capacity + count);
+#endif
     if (capacity > std::numeric_limits<u32>::max() || !g_memory->Reserve(2 * capacity)) {
         return false;
     }
@@ -782,6 +795,15 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     return true;
 }
 
+#ifdef GR2_HORIZON_NATIVE
+bool InstallSwitch2(VAddr base, Gr2GuestReadable readable, void* context) {
+    const auto builder = Switch2::CheckedEntry(base, Builder, readable, context);
+    const auto unload = Switch2::CheckedEntry(base, Unload, readable, context);
+    return builder && unload && Switch2::ObserveReturn<&OnBuilt>(builder) &&
+           Switch2::ObserveEntry<&OnUnload>(unload);
+}
+#endif
+
 void CopyVertices(vk::CommandBuffer cmd, const Mesh& mesh, vk::Buffer destination, u64 offset) {
     const Resident& resident = g_resident[&mesh - g_meshes.data()];
     const vk::BufferCopy copy{.dstOffset = offset, .size = mesh.vertex_bytes};
@@ -969,7 +991,14 @@ void Update(vk::CommandBuffer cmd, u64 frame, u64 completed) {
         std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - g_start)
             .count());
     g_seconds.store(seconds, std::memory_order_relaxed);
+#ifdef GR2_HORIZON_NATIVE
+    const auto dev_budget = g_memory->DeviceBudget();
+    const bool pressure =
+        Textures::Squeezed() || (dev_budget.budget != 0 && dev_budget.usage * 10 >= dev_budget.budget * 7);
+    if (frame % ScanFrames == 0 && pressure) {
+#else
     if (frame % ScanFrames == 0 && Textures::Squeezed()) {
+#endif
         u32 evicts = 0;
         const u32 high = [] {
             std::scoped_lock lock{g_mutex};
@@ -1224,6 +1253,18 @@ Stats TakeStats() {
     g_stats.bad_indices = 0;
     g_stats.bad_cloth = 0;
     return stats;
+}
+
+u64 CurrentResidentBytes() {
+    return g_stats.resident_bytes;
+}
+
+u64 CurrentIndexBytes() {
+    return 2 * g_stats.index_capacity;
+}
+
+u32 CurrentCount() {
+    return g_stats.meshes;
 }
 
 } // namespace Gr2Port::Meshes

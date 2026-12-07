@@ -27,7 +27,9 @@
 #include <sys/ioctl.h>
 #include <unistd.h>
 #endif
+#ifndef __SWITCH2__
 #include <SDL3/SDL_vulkan.h>
+#endif
 
 #include "common/logging/log.h"
 #include "graphics/gr2port/catcher.h"
@@ -40,6 +42,20 @@
 #include "graphics/gr2port/pipeline.h"
 #include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/upscaler.h"
+
+#ifdef __SWITCH2__
+#include <vulkan/vulkan_vi.h>
+
+// OunceVK provides this symbol directly. Vulkan-Hpp still uses the per-device dispatch table.
+extern "C" VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vkGetInstanceProcAddr(VkInstance, const char*);
+#ifdef GR2_HORIZON_NATIVE
+#include "graphics/gr2port/switch2/horizon-window.h"
+#else
+// switch/types.h and common/types.h both define u128. Only the window pointer is needed here.
+struct NWindow;
+extern "C" NWindow* nwindowGetDefault();
+#endif
+#endif
 
 namespace Gr2Port {
 
@@ -262,20 +278,17 @@ PFN_vkGetInstanceProcAddr AndroidLoader() {
 bool CreateInstance(Device& d) {
 #ifdef __ANDROID__
     const auto get_proc = AndroidLoader();
-    // Max GPU Clock: KGSL keeps the GPU at its top clock while GR2port's commands run (the bundled
-    // Turnip's TU_KGSL_PWR, which it reads as it makes the device's queue). Left to its governor,
-    // the clock under a frame cap falls until a frame fills most of the cap's time: on the Adreno
-    // 740 at 30 fps a frame of 21.5 ms took 27 ms, and one in 200 ran past the cap's 33.3 ms where
-    // none does at the top clock, which costs 0.2 W more of 8.9 W.
     if (Settings::Get().graphics.max_gpu_clock) {
         setenv("TU_KGSL_PWR", "max", 0);
     }
+#elif defined(__SWITCH2__)
+    const auto get_proc = &vkGetInstanceProcAddr;
 #else
     const auto get_proc =
         reinterpret_cast<PFN_vkGetInstanceProcAddr>(SDL_Vulkan_GetVkGetInstanceProcAddr());
 #endif
     if (get_proc == nullptr) {
-        LOG_ERROR(Render_Vulkan, "GR2port: no Vulkan loader: {}", SDL_GetError());
+        LOG_ERROR(Render_Vulkan, "GR2port: no Vulkan loader");
         return false;
     }
     d.dispatch.init(get_proc);
@@ -285,6 +298,11 @@ bool CreateInstance(Device& d) {
                                                          VK_KHR_ANDROID_SURFACE_EXTENSION_NAME};
     const Uint32 count = static_cast<Uint32>(AndroidSurfaceExtensions.size());
     const char* const* surface_extensions = AndroidSurfaceExtensions.data();
+#elif defined(__SWITCH2__)
+    static constexpr std::array ViSurfaceExtensions{VK_KHR_SURFACE_EXTENSION_NAME,
+                                                    VK_NN_VI_SURFACE_EXTENSION_NAME};
+    const auto count = ViSurfaceExtensions.size();
+    const char* const* surface_extensions = ViSurfaceExtensions.data();
 #else
     Uint32 count = 0;
     const char* const* surface_extensions = SDL_Vulkan_GetInstanceExtensions(&count);
@@ -349,7 +367,8 @@ bool CreateInstance(Device& d) {
 std::optional<u32> PresentFamily(const Device& d, vk::PhysicalDevice gpu) {
     const auto families = gpu.getQueueFamilyProperties(d.dispatch);
     for (u32 i = 0; i < families.size(); i++) {
-        if (!(families[i].queueFlags & vk::QueueFlagBits::eGraphics)) {
+        constexpr auto required = vk::QueueFlagBits::eGraphics | vk::QueueFlagBits::eCompute;
+        if ((families[i].queueFlags & required) != required) {
             continue;
         }
         const auto [result, present] = gpu.getSurfaceSupportKHR(i, d.surface, d.dispatch);
@@ -878,11 +897,29 @@ bool CreateDevice(SDL_Window* window, Device& d) {
     surface = request.surface;
 #elif defined(__ANDROID__)
     const bool made = MakeAndroidSurface(window, d, surface);
+#elif defined(__SWITCH2__)
+    (void)window;
+    const VkViSurfaceCreateInfoNN surface_info{
+        .sType = VK_STRUCTURE_TYPE_VI_SURFACE_CREATE_INFO_NN,
+#ifdef GR2_HORIZON_NATIVE
+        .window = gr2_horizon_window(),
+#else
+        .window = nwindowGetDefault(),
+#endif
+    };
+    const auto create_surface = reinterpret_cast<PFN_vkCreateViSurfaceNN>(
+        d.dispatch.vkGetInstanceProcAddr(d.instance, "vkCreateViSurfaceNN"));
+    const bool made = surface_info.window != nullptr && create_surface != nullptr &&
+                      create_surface(d.instance, &surface_info, nullptr, &surface) == VK_SUCCESS;
 #else
     const bool made = SDL_Vulkan_CreateSurface(window, d.instance, nullptr, &surface);
 #endif
     if (!made) {
+#ifdef __SWITCH2__
+        LOG_ERROR(Render_Vulkan, "GR2port: no VI surface");
+#else
         LOG_ERROR(Render_Vulkan, "GR2port: no surface: {}", SDL_GetError());
+#endif
         return false;
     }
     d.surface = surface;

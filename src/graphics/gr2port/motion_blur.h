@@ -21,9 +21,9 @@ bool Start(const Device& device, Memory& memory, vk::Format scene_format);
 /// images unmade, as they vanish with the device.
 void DeviceGone();
 
-/// Render thread, between frames: whether the blur is motion blur Low's. With an upscaler on, it
-/// always is.
-void Choose(bool low);
+/// Render thread, between frames: whether the blur is motion blur Low's, and whether motion blur
+/// is enabled. With an upscaler on, it is always Low when enabled.
+void Choose(bool low, bool enabled = true);
 
 /// With the GPU idle: creates the images at extent. velocity is read in the general layout, the
 /// scene's and the characters' depth in the depth read-only layout; scene is the colour it blurs.

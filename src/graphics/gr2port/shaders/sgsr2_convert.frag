@@ -33,44 +33,32 @@ void main() {
     mediump float h0 = params.preExposure;
     vec2 ViewportSizeInverse = params.renderSizeRcp;
     uvec2 InputPos = uvec2(gl_FragCoord.xy);
-
-    vec2 gatherCoord = vec2(uvec2(gl_FragCoord.xy)) * ViewportSizeInverse;
+    ivec2 MaxPos = max(ivec2(params.renderSize) - ivec2(1), ivec2(0));
+    ivec2 ClampedPos = clamp(ivec2(InputPos), ivec2(0), MaxPos);
 
     // derived from ffx_fsr2_reconstruct_dilated_velocity_and_previous_depth.h
-    // FindNearestDepth
-
-    ivec2 InputPosBtmRight = ivec2(1) + ivec2(uvec2(gl_FragCoord.xy));
-    float NearestZ = 1.0 - texelFetch(InputDepth, InputPosBtmRight, 0).x;
-    vec4 topleft = Standard(textureGather(InputDepth, gatherCoord, 0));
-
-    NearestZ = min(topleft.x, NearestZ);
-    NearestZ = min(topleft.y, NearestZ);
-    NearestZ = min(topleft.z, NearestZ);
-    NearestZ = min(topleft.w, NearestZ);
-
-    vec2 v11 = vec2(ViewportSizeInverse.x, 0.0);
-    vec2 topRight = Standard(textureGather(InputDepth, (gatherCoord + v11), 0)).yz;
-
-    NearestZ = min(topRight.x, NearestZ);
-    NearestZ = min(topRight.y, NearestZ);
-
-    vec2 v13 = vec2(0.0, ViewportSizeInverse.y);
-    vec2 bottomLeft = Standard(textureGather(InputDepth, (gatherCoord + v13), 0)).xy;
-
-    NearestZ = min(bottomLeft.x, NearestZ);
-    NearestZ = min(bottomLeft.y, NearestZ);
+    // FindNearestDepth: use clamped 3x3 texelFetch so bottom/right edges never wrap or smear via gather.
+    float NearestZ = 1.0;
+    for (int dy = -1; dy <= 1; ++dy) {
+        for (int dx = -1; dx <= 1; ++dx) {
+            float d = 1.0 - texelFetch(InputDepth, clamp(ClampedPos + ivec2(dx, dy), ivec2(0), MaxPos), 0).x;
+            NearestZ = min(d, NearestZ);
+        }
+    }
 
     // This frame's place less the last frame's, in clip space with y up.
-    vec2 motion = -texelFetch(InputVelocity, ivec2(InputPos), 0).xy;
+    vec2 motion = -texelFetch(InputVelocity, ClampedPos, 0).xy;
 
     ////////////compute luma
-    mediump vec3 Colorrgb = texelFetch(InputColor, ivec2(InputPos), 0).xyz;
+    mediump vec3 raw_rgb = texelFetch(InputColor, ClampedPos, 0).xyz;
+    mediump vec3 Colorrgb =
+        clamp(mix(raw_rgb, vec3(0.0), isnan(raw_rgb)), vec3(0.0), vec3(65504.0));
 
     ///simple tonemap
     Colorrgb /= vec3(max(max(Colorrgb.x, Colorrgb.y), Colorrgb.z) + h0);
 
     vec3 Colorycocg;
-    Colorycocg.x = 0.25 * (Colorrgb.x + 2.0 * Colorrgb.y + Colorrgb.z);
+    Colorycocg.x = clamp(0.25 * (Colorrgb.x + 2.0 * Colorrgb.y + Colorrgb.z), 0.0, 1.0);
     Colorycocg.y = clamp(0.5 * Colorrgb.x + 0.5 - 0.5 * Colorrgb.z, 0.0, 1.0);
     Colorycocg.z = clamp(Colorycocg.x + Colorycocg.y - Colorrgb.x, 0.0, 1.0);
 

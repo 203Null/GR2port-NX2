@@ -41,6 +41,10 @@ bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_de
 /// Render thread, between frames: whether the decals draw.
 void Choose(bool decals);
 
+/// Render thread, between frames (GPU idle): switches ambient occlusion resolution (half vs full).
+/// Returns true when the occlusion pipeline changed and Resize() should rebuild the occlusion images.
+bool ChooseOcclusion(bool half_res);
+
 /// Render thread, between frames: the next frame starts from clear lines and occlusion, as the
 /// first frame after Resize does. The light reads both, so a pass that stops leaves them clear.
 void ClearHistories();

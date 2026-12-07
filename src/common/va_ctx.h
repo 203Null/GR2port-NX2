@@ -2,6 +2,8 @@
 //  SPDX-License-Identifier: GPL-2.0-or-later
 #pragma once
 
+#include <cstring>
+
 #include "common/arch.h"
 #include "common/types.h"
 
@@ -59,56 +61,71 @@ struct VaCtx {
     VaList va_list;
 };
 
-template <class T, uint32_t Size>
-T vaArgRegSaveAreaGp(VaList* l) {
-    auto* addr = reinterpret_cast<T*>(static_cast<u8*>(l->reg_save_area) + l->gp_offset);
+template <class T, class List>
+T vaRead(List* l, const void* addr) {
+    if constexpr (requires { l->Check(addr, sizeof(T)); }) {
+        l->Check(addr, sizeof(T));
+        T value;
+        std::memcpy(&value, addr, sizeof(T));
+        return value;
+    } else {
+        return *static_cast<const T*>(addr);
+    }
+}
+
+template <class T, uint32_t Size, class List>
+T vaArgRegSaveAreaGp(List* l) {
+    const auto addr = reinterpret_cast<u64>(l->reg_save_area) + l->gp_offset;
     l->gp_offset += Size;
-    return *addr;
+    return vaRead<T>(l, reinterpret_cast<const void*>(addr));
 }
-template <class T, u64 Align, u64 Size>
-T vaArgOverflowArgArea(VaList* l) {
+template <class T, u64 Align, u64 Size, class List>
+T vaArgOverflowArgArea(List* l) {
     auto ptr = ((reinterpret_cast<u64>(l->overflow_arg_area) + (Align - 1)) & ~(Align - 1));
-    auto* addr = reinterpret_cast<T*>(ptr);
     l->overflow_arg_area = reinterpret_cast<void*>(ptr + Size);
-    return *addr;
+    return vaRead<T>(l, reinterpret_cast<const void*>(ptr));
 }
 
-template <class T, uint32_t Size>
-T vaArgRegSaveAreaFp(VaList* l) {
-    auto* addr = reinterpret_cast<T*>(static_cast<u8*>(l->reg_save_area) + l->fp_offset);
+template <class T, uint32_t Size, class List>
+T vaArgRegSaveAreaFp(List* l) {
+    const auto addr = reinterpret_cast<u64>(l->reg_save_area) + l->fp_offset;
     l->fp_offset += Size;
-    return *addr;
+    return vaRead<T>(l, reinterpret_cast<const void*>(addr));
 }
 
-inline int vaArgInteger(VaList* l) {
+template <class List>
+inline int vaArgInteger(List* l) {
     if (l->gp_offset <= 40) {
         return vaArgRegSaveAreaGp<int, 8>(l);
     }
     return vaArgOverflowArgArea<int, 1, 8>(l);
 }
 
-inline long long vaArgLongLong(VaList* l) {
+template <class List>
+inline long long vaArgLongLong(List* l) {
     if (l->gp_offset <= 40) {
         return vaArgRegSaveAreaGp<long long, 8>(l);
     }
     return vaArgOverflowArgArea<long long, 1, 8>(l);
 }
-inline long vaArgLong(VaList* l) {
+template <class List>
+inline long vaArgLong(List* l) {
     if (l->gp_offset <= 40) {
         return vaArgRegSaveAreaGp<long, 8>(l);
     }
     return vaArgOverflowArgArea<long, 1, 8>(l);
 }
 
-inline double vaArgDouble(VaList* l) {
+template <class List>
+inline double vaArgDouble(List* l) {
     if (l->fp_offset <= 160) {
         return vaArgRegSaveAreaFp<double, 16>(l);
     }
     return vaArgOverflowArgArea<double, 1, 8>(l);
 }
 
-template <class T>
-T* vaArgPtr(VaList* l) {
+template <class T, class List>
+T* vaArgPtr(List* l) {
     if (l->gp_offset <= 40) {
         return vaArgRegSaveAreaGp<T*, 8>(l);
     }

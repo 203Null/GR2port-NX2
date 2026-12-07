@@ -22,6 +22,9 @@
 #include "graphics/gr2port/device_lost.h"
 #include "graphics/gr2port/memory.h"
 #include "graphics/gr2port/settings.h"
+#ifdef GR2_HORIZON_NATIVE
+#include "graphics/gr2port/switch2/horizon-window.h"
+#endif
 
 // After vk_common.h, which sets the Vulkan header options.
 #include <vk_mem_alloc.h>
@@ -36,7 +39,11 @@ constexpr u64 HeadroomBytes = 64_MB;
 // A device-local heap at most this size beside the main one is the host-visible BAR window.
 constexpr u64 MaxBarHeap = 512_MB;
 // Small blocks keep the memory the allocator holds close to what the renderer uses.
+#ifdef GR2_HORIZON_NATIVE
+constexpr u64 BlockSize = 16_MB;
+#else
 constexpr u64 BlockSize = 32_MB;
+#endif
 // Device-local allocations at least this large are logged with the code that made them.
 constexpr u64 LoggedBytes = 8_MB;
 // The allocator makes a block in a heap while the heap's budget has room for it, and a block is
@@ -56,7 +63,9 @@ void LogLarge(const std::source_location& where, u64 bytes, std::string_view wha
 // The machine's RAM: on Windows the installed modules', which include what firmware keeps for an
 // integrated GPU; elsewhere what the system manages. 0 when the system does not tell.
 u64 InstalledRam() {
-#ifdef _WIN32
+#ifdef GR2_HORIZON_NATIVE
+    return gr2_horizon_memory_bytes();
+#elif defined(_WIN32)
     ULONGLONG kilobytes = 0;
     if (GetPhysicallyInstalledSystemMemory(&kilobytes)) {
         return u64{kilobytes} << 10;
@@ -126,28 +135,42 @@ bool Memory::Create() {
 
 void Memory::CapBudget(u64 megabytes) {
     // GR2PORT_VRAM_MB in the environment, which tests set, replaces the setting.
-    if (const char* forced = std::getenv("GR2PORT_VRAM_MB"); forced != nullptr) {
+    const char* forced = std::getenv("GR2PORT_VRAM_MB");
+    if (forced != nullptr) {
         megabytes = std::strtoull(forced, nullptr, 10);
     }
+#ifdef GR2_HORIZON_NATIVE
+    if (forced == nullptr && megabytes == 2048) {
+        megabytes = 2304;
+    }
+#endif
     u64 budget = ~u64{0};
     if (megabytes != 0) {
         budget = megabytes << 20;
     } else if (integrated) {
         budget = Settings::RamShare(InstalledRam());
     }
+#ifdef GR2_HORIZON_NATIVE
+    if (forced == nullptr) {
+        // Leave headroom while using the +512 MiB moved from VideoShared to Horizon normal heap.
+        budget = std::min<u64>(budget, 2304ULL << 20);
+    }
+#endif
     if (budget == forced_budget) {
         return;
     }
     forced_budget = budget;
     if (megabytes != 0) {
-        LOG_INFO(Render_Vulkan, "GR2port memory: device-local budget capped at {} MB", megabytes);
+        LOG_INFO(Render_Vulkan, "GR2port memory: device-local budget capped at {} MB",
+                 forced_budget >> 20);
     } else if (integrated) {
         LOG_INFO(Render_Vulkan,
                  "GR2port memory: an integrated GPU draws from every heap, at most {} MB of the "
                  "{} MB of RAM",
                  forced_budget >> 20, InstalledRam() >> 20);
     } else {
-        LOG_INFO(Render_Vulkan, "GR2port memory: device-local budget as the driver gives it");
+        LOG_INFO(Render_Vulkan, "GR2port memory: device-local budget capped at {} MB",
+                 forced_budget >> 20);
     }
 }
 
@@ -178,6 +201,13 @@ Buffer Memory::CreateBuffer(u64 size, vk::BufferUsageFlags usage, Placement plac
         allocation_info.preferredFlags = VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
     }
     allocation_info.memoryTypeBits = TypesWithRoom(size);
+#ifdef GR2_HORIZON_NATIVE
+    const bool trace = placement == Placement::Device && size >= 96_MB;
+    if (trace) {
+        LOG_INFO(Render_Vulkan, "Horizon buffer starts allocation: {} bytes, usage {:#x}, types {:#x}",
+                 size, buffer_info.usage, allocation_info.memoryTypeBits);
+    }
+#endif
     Buffer buffer{.size = size};
     VkBuffer handle = VK_NULL_HANDLE;
     VmaAllocationInfo result{};
@@ -195,14 +225,37 @@ Buffer Memory::CreateBuffer(u64 size, vk::BufferUsageFlags usage, Placement plac
         return {};
     }
     buffer.buffer = handle;
+#ifdef GR2_HORIZON_NATIVE
+    if (trace) {
+        LOG_INFO(Render_Vulkan,
+                 "Horizon buffer: VMA create/memory allocate/bind result {}, type {}, offset {}, "
+                 "size {}, mapped {}",
+                 static_cast<int>(made), result.memoryType, result.offset, result.size,
+                 result.pMappedData != nullptr);
+        const auto requirements = d.device.getBufferMemoryRequirements(handle, d.dispatch);
+        LOG_INFO(Render_Vulkan,
+                 "Horizon buffer: memory requirements size {}, alignment {}, types {:#x}",
+                 requirements.size, requirements.alignment, requirements.memoryTypeBits);
+    }
+#endif
     if (placement == Placement::Device) {
         LogLarge(where, result.size, "a buffer");
     }
     buffer.mapped = static_cast<u8*>(result.pMappedData);
     buffer.address = d.device.getBufferAddress({.buffer = buffer.buffer}, d.dispatch);
+#ifdef GR2_HORIZON_NATIVE
+    if (trace) {
+        LOG_INFO(Render_Vulkan, "Horizon buffer: Vulkan device address {:#x}", buffer.address);
+    }
+#endif
     DeviceLost::AddBuffer(buffer.address, size, where, buffer.mapped,
                           reinterpret_cast<u64>(static_cast<VkBuffer>(buffer.buffer)));
     Track(buffer.allocation, {.buffer = buffer.buffer});
+#ifdef GR2_HORIZON_NATIVE
+    if (trace) {
+        LOG_INFO(Render_Vulkan, "Horizon buffer: address tracking registration complete");
+    }
+#endif
     return buffer;
 }
 
@@ -278,12 +331,16 @@ void Memory::Refresh(u64 frame) {
         if (!integrated && i != main_heap && heap.size <= MaxBarHeap &&
             main.usage >= main.statistics.blockBytes + budgets[i].statistics.blockBytes) {
             device_budget.own += budgets[i].statistics.blockBytes;
+            device_budget.vma_used += budgets[i].statistics.allocationBytes;
             continue;
         }
         device_budget.usage += budgets[i].usage;
         device_budget.budget += budgets[i].budget;
         device_budget.own += budgets[i].statistics.blockBytes;
+        device_budget.vma_used += budgets[i].statistics.allocationBytes;
     }
+    device_budget.vma_free =
+        device_budget.own > device_budget.vma_used ? (device_budget.own - device_budget.vma_used) : 0;
     device_budget.budget = std::min(device_budget.budget, forced_budget);
     reserved = 0;
 }
@@ -353,7 +410,14 @@ Image Memory::CreateImage(vk::Format format, vk::Extent2D extent, vk::ImageUsage
         .format = format,
         .subresourceRange = {aspect, 0, levels, 0, layers},
     };
-    image.view = d.device.createImageView(view_info, nullptr, d.dispatch).value;
+    const auto [result, view] = d.device.createImageView(view_info, nullptr, d.dispatch);
+    if (result != vk::Result::eSuccess || !view) {
+        LOG_ERROR(Render_Vulkan, "GR2port: could not create a {}x{} {} image view: {}",
+                  extent.width, extent.height, vk::to_string(format), vk::to_string(result));
+        Destroy(image);
+        return {};
+    }
+    image.view = view;
     Track(image.allocation, {.image = image.image, .view = image.view});
     return image;
 }
@@ -483,6 +547,12 @@ void Memory::DestroyAll() {
     live.clear();
     vmaDestroyAllocator(allocator);
     allocator = nullptr;
+}
+
+void Memory::Invalidate(const Buffer& buffer) const {
+    if (allocator != nullptr && buffer.allocation != nullptr) {
+        vmaInvalidateAllocation(allocator, buffer.allocation, 0, VK_WHOLE_SIZE);
+    }
 }
 
 } // namespace Gr2Port

@@ -4,7 +4,6 @@
 #include <algorithm>
 #include <memory>
 #include <vector>
-#include <xbyak/xbyak.h>
 
 #include "common/logging/log.h"
 #include "core/recompiled/recompiled.h"
@@ -12,6 +11,11 @@
 #include "graphics/gr2port/hud_items.h"
 #include "graphics/gr2port/ui_items.h"
 #include "graphics/gr2port/ui_items_internal.h"
+#ifdef GR2_HORIZON_NATIVE
+#include <optional>
+#include "graphics/gr2port/switch2/aot-observer.h"
+#include "graphics/gr2port/switch2/ui-aot.h"
+#endif
 
 namespace Gr2Port::UiItems {
 
@@ -190,7 +194,9 @@ u32 Blend(s32 mode) {
            f.color_src;
 }
 
-void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+namespace {
+
+void Prepare(VAddr module_base) {
     g_base = module_base;
     g_arena = std::make_unique<u8[]>(ArenaBytes);
     g_draws.reserve(Scene::StartRoom.ui_draws);
@@ -198,17 +204,16 @@ void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
         g_kinds.insert(g_kinds.end(), kinds.begin(), kinds.end());
     }
     std::ranges::sort(g_kinds, {}, &Kind::vtable);
-    if (!Hooks::Hooked(
-            Hooks::ObserveEntry(module_base, BackgroundEntry, c, capacity, &OnBackground, 0))) {
-        LOG_ERROR(Render_Vulkan, "GR2port: the screen drawing's copy is not the expected code");
-    }
-    if (!Hooks::Hooked(
-            Hooks::ObserveEntry(module_base, ResolveEntry, c, capacity, &OnResolve, 0))) {
-        LOG_ERROR(Render_Vulkan, "GR2port: the targets' resolve is not the expected code");
-    }
 }
 
-void RunItem(VAddr item, bool kept) {
+struct CapturedItem {
+    const Kind* kind;
+    VAddr item;
+    VAddr vtable;
+    size_t first;
+};
+
+CapturedItem CaptureItem(VAddr item, bool kept) {
     Begin(PoolOf(item));
     const VAddr vtable = Load<VAddr>(item);
     g_kept = kept;
@@ -225,14 +230,68 @@ void RunItem(VAddr item, bool kept) {
         LOG_INFO(Render_Vulkan, "GR2port UI: draw item of virtual table {:#x} not read",
                  vtable - g_base + Hooks::CodeBase);
     }
-    Core::Recompiled::Call(Load<ItemFunctionPointer>(vtable + ItemFunction), item);
-    if (known && kind->after != nullptr) {
-        kind->after(item);
+    return {known ? &*kind : nullptr, item, vtable, first};
+}
+
+void FinishItem(const CapturedItem& captured) {
+    if (captured.kind != nullptr && captured.kind->after != nullptr) {
+        captured.kind->after(captured.item);
     }
-    Settle(first);
+    Settle(captured.first);
     g_kept = false;
     g_hud = false;
     g_vtable = 0;
+}
+
+#ifdef GR2_HORIZON_NATIVE
+Switch2::ObserverMemory g_ui_memory{};
+thread_local std::optional<CapturedItem> g_aot_item;
+
+void BeginAotItem(VAddr item) {
+    if (!g_aot_item && item && g_ui_memory.readable(item, sizeof(VAddr), g_ui_memory.context)) {
+        g_aot_item = CaptureItem(item, false);
+    }
+}
+
+void FinishAotItem(VAddr item) {
+    if (g_aot_item && g_aot_item->item == item) {
+        FinishItem(*g_aot_item);
+        g_aot_item.reset();
+    }
+}
+#endif
+
+} // namespace
+
+void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
+    Prepare(module_base);
+    if (!Hooks::Hooked(
+            Hooks::ObserveEntry(module_base, BackgroundEntry, c, capacity, &OnBackground, 0))) {
+        LOG_ERROR(Render_Vulkan, "GR2port: the screen drawing's copy is not the expected code");
+    }
+    if (!Hooks::Hooked(
+            Hooks::ObserveEntry(module_base, ResolveEntry, c, capacity, &OnResolve, 0))) {
+        LOG_ERROR(Render_Vulkan, "GR2port: the targets' resolve is not the expected code");
+    }
+}
+
+#ifdef GR2_HORIZON_NATIVE
+bool InstallSwitch2(VAddr base, Gr2GuestReadable readable, void* context) {
+    const auto background = Switch2::CheckedEntry(base, BackgroundEntry, readable, context);
+    const auto resolve = Switch2::CheckedEntry(base, ResolveEntry, readable, context);
+    if (!background || !resolve) return false;
+    Prepare(base);
+    g_ui_memory = {readable, context};
+    return Switch2::ObserveEntry<&OnBackground>(background) &&
+           Switch2::ObserveEntry<&OnResolve, true>(resolve, &g_ui_memory) &&
+           gr2_bind_aot_ui(base, &BeginAotItem, &FinishAotItem) == 0;
+}
+#endif
+
+void RunItem(VAddr item, bool kept) {
+    const auto captured = CaptureItem(item, kept);
+    Core::Recompiled::Call(Load<ItemFunctionPointer>(captured.vtable + ItemFunction), item);
+    FinishItem(captured);
 }
 
 std::span<const Draw> Draws() {
@@ -240,6 +299,9 @@ std::span<const Draw> Draws() {
 }
 
 void Clear() {
+#ifdef GR2_HORIZON_NATIVE
+    g_aot_item.reset();
+#endif
     g_draws.clear();
     g_arena_used = 0;
     g_started = false;

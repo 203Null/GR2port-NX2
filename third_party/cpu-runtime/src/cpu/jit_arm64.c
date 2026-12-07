@@ -566,7 +566,7 @@ static void watch_move(Tx *t, const GuestInsn *in, const GuestOp *op, int rt, in
     a64_str_uoff(a, 3, rt, T3, offsetof(GuestWatchRecord, value));
     a64_mov_imm(a, T5, t->rip);
     a64_str_uoff(a, 3, T5, T3, offsetof(GuestWatchRecord, rip));
-    a64_mrs_cntvct(a, T5);
+    a64_mrs_guest_counter(a, T5);
     a64_str_uoff(a, 3, T5, T3, offsetof(GuestWatchRecord, tick));
     a64_add_imm(a, 1, T4, T4, 1, 0);
     a64_mov(a, 1, T5, T4);
@@ -1971,7 +1971,7 @@ static int read_tsc(Tx *t) {
     A64 *a = &t->a;
     uint64_t num, den;
     guest_cpu_tsc_scale(&num, &den);
-    a64_mrs_cntvct(a, T0);
+    a64_mrs_guest_counter(a, T0);
     a64_mov_imm(a, T1, num);
     a64_mul(a, 1, T0, T0, T1);
     a64_mov_imm(a, T1, den);

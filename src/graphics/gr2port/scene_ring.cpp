@@ -5,6 +5,7 @@
 #include <array>
 #include <atomic>
 #include <condition_variable>
+#include <limits>
 #include <mutex>
 #include <optional>
 
@@ -42,6 +43,9 @@ std::array<Commands, Slots> g_commands;
 u64 g_taken = 0;
 std::atomic<bool> g_attached{false};
 std::atomic<u64> g_published{0};
+#ifdef GR2_HORIZON_NATIVE
+constexpr u64 StoppedFrame = std::numeric_limits<u64>::max();
+#endif
 std::atomic<u64> g_skipped{0};
 // The slot the draw thread is writing; only the draw thread touches it.
 u32 g_writing = Slots;
@@ -202,6 +206,11 @@ u32 Want(const Scene::Room& room, const Scene::Room& used, const Scene::Room& pa
 
 bool Take(u64 seen, Packet& packet) {
     g_published.wait(seen, std::memory_order_acquire);
+#ifdef GR2_HORIZON_NATIVE
+    if (Stopped()) {
+        return false;
+    }
+#endif
     {
         std::scoped_lock lock{g_mutex};
         u32 newest = Slots;
@@ -248,6 +257,17 @@ bool Take(u64 seen, Packet& packet) {
     g_renderer_moved.notify_one();
     return true;
 }
+
+#ifdef GR2_HORIZON_NATIVE
+void Stop() {
+    g_published.store(StoppedFrame, std::memory_order_release);
+    g_published.notify_all();
+}
+
+bool Stopped() {
+    return g_published.load(std::memory_order_acquire) == StoppedFrame;
+}
+#endif
 
 void Release(u32 slot) {
     {

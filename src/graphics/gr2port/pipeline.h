@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include <source_location>
+
 #include <functional>
 #include <span>
 #include <string>
@@ -97,7 +99,7 @@ public:
     void Add(Pipeline& pipeline, std::span<const u32> code, u32 push_constant_bytes,
              std::span<const vk::DescriptorSetLayout> set_layouts = {});
     /// Makes the pipelines noted since the last Build; true when every one of them was made.
-    bool Build();
+    bool Build(std::source_location where = std::source_location::current());
 
 private:
     const Device& device;

@@ -421,3 +421,13 @@ cmake-build-*
 
 # Nix Result symlink
 result
+
+# Switch 2 build outputs
+*.nro
+*.elf
+*.nacp
+*.o
+*.a
+__pycache__/
+*.pyc
+native-core/

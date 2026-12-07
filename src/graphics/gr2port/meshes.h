@@ -175,5 +175,8 @@ struct Stats {
     u64 shadow_indices;
 };
 Stats TakeStats();
+u64 CurrentResidentBytes();
+u64 CurrentIndexBytes();
+u32 CurrentCount();
 
 } // namespace Gr2Port::Meshes

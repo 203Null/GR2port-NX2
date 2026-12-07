@@ -60,7 +60,7 @@ struct Display {
     /// blend of a skinned vertex's bones for its position and directions, the outlines' bones
     /// blended once and their ribbons listed before they draw, and an anti-aliased image that the
     /// driver may keep compressed.
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(GR2_HORIZON_NATIVE)
     bool experimental_speedups{true};
 #else
     bool experimental_speedups{false};
@@ -171,6 +171,10 @@ enum class Upscaler : u32 {
     Dlss,
     Xess,
     Sgsr2,
+    Bilinear,
+    Fsr1,
+    Nis,
+    Sgsr2TwoPass,
 };
 
 /// How the game's frames keep their latency low. Each starts its frame at the vblank before the
@@ -195,7 +199,12 @@ enum class FrameGenerationVersion : u32 {
 /// Retroid Pocket 6's Adreno driver), and DLSS, which needs NVIDIA's driver. The Android build
 /// leaves out FSR 3.1 too, for SGSR 2.
 constexpr bool Offered([[maybe_unused]] Upscaler upscaler) {
-#if defined(__ANDROID__)
+#if defined(GR2_HORIZON_NATIVE)
+    return upscaler == Upscaler::Off || upscaler == Upscaler::Bilinear ||
+           upscaler == Upscaler::Fsr1 || upscaler == Upscaler::Nis ||
+           upscaler == Upscaler::Sgsr2 || upscaler == Upscaler::Sgsr2TwoPass ||
+           upscaler == Upscaler::Fsr3;
+#elif defined(__ANDROID__)
     return upscaler != Upscaler::Fsr4 && upscaler != Upscaler::Dlss && upscaler != Upscaler::Fsr3;
 #elif defined(__APPLE__)
     return upscaler != Upscaler::Fsr4 && upscaler != Upscaler::Dlss;
@@ -205,7 +214,9 @@ constexpr bool Offered([[maybe_unused]] Upscaler upscaler) {
 }
 
 /// The upscaler a setting of one this build does not offer reads as.
-#ifdef __ANDROID__
+#if defined(GR2_HORIZON_NATIVE)
+inline constexpr Upscaler OfferedFallback = Upscaler::Fsr1;
+#elif defined(__ANDROID__)
 inline constexpr Upscaler OfferedFallback = Upscaler::Sgsr2;
 #else
 inline constexpr Upscaler OfferedFallback = Upscaler::Fsr3;
@@ -215,7 +226,9 @@ inline constexpr Upscaler OfferedFallback = Upscaler::Fsr3;
 /// whose shaders take derivatives in compute shaders; a setting of it reads as FSR 3.1.4 there. The
 /// Android build has no frame generation.
 constexpr bool Offered([[maybe_unused]] FrameGenerationVersion version) {
-#if defined(__ANDROID__)
+#if defined(GR2_HORIZON_NATIVE)
+    return false;
+#elif defined(__ANDROID__)
     return false;
 #elif defined(__APPLE__)
     return version != FrameGenerationVersion::Fsr316;
@@ -225,19 +238,22 @@ constexpr bool Offered([[maybe_unused]] FrameGenerationVersion version) {
 }
 
 /// The upscaler's ratio of output to scene size: Native 1, Quality 1.5, Balanced 1.7, Performance
-/// 2, Ultra Performance 3.
+/// 2, Ultra Performance 3, Scale75 4/3 (1440x810 at 1080p), Scale83 6/5 (1600x900 at 1080p).
 enum class UpscaleQuality : u32 {
     Native,
     Quality,
     Balanced,
     Performance,
     UltraPerformance,
+    Scale75,
+    Scale83,
 };
 
 /// The scene's width and height over the output's for the quality.
 constexpr float UpscaleRatio(UpscaleQuality quality) {
-    constexpr float Ratios[] = {1.0f, 1.5f, 1.7f, 2.0f, 3.0f};
-    return Ratios[static_cast<u32>(quality)];
+    constexpr float Ratios[] = {1.0f, 1.5f, 1.7f, 2.0f, 3.0f, 4.0f / 3.0f, 1.2f};
+    const u32 index = static_cast<u32>(quality);
+    return index < std::size(Ratios) ? Ratios[index] : 1.0f;
 }
 
 /// The choices of Graphics::near_environment_detail, character_detail and object_distance, from
@@ -264,6 +280,21 @@ inline constexpr std::array<u32, 8> HdrPaperWhiteLevels{80, 100, 120, 150, 200, 
 
 /// What the renderer draws and how finely. A preset sets them all; "custom" is any other mix.
 struct Graphics {
+#ifdef GR2_HORIZON_NATIVE
+    std::string preset{"custom"};
+    Quality shadows{Quality::Medium};
+    u32 shadow_distance{100};
+    Quality fog{Quality::Original};
+    Quality ambient_occlusion{Quality::Original};
+    Quality motion_blur{Quality::Original};
+    bool antialiasing{true};
+    bool bloom{true};
+    Outlines outlines{Outlines::Original};
+    bool decals{true};
+    bool glass_refraction{true};
+    bool fog_shadows{true};
+    bool half_resolution_particles{true};
+#else
     std::string preset{"ps4"};
     /// The sun's shadow maps: Max and High 4096, 4096 and 8192 texels a side, Original 2048, 2048
     /// and 4096, Medium 2048 for each, Low 1024, 1024 and 2048; Off draws no shadows. Medium keeps
@@ -296,6 +327,7 @@ struct Graphics {
     bool fog_shadows{true};
     /// Particles and effects draw at half the scene's size and blend into it.
     bool half_resolution_particles{false};
+#endif
     /// The smoke, steam and dust effects: chimneys, steam, fires' and machines' smoke, and the
     /// player's landings, jumps, runs, dodges and slides. Poison clouds always show. It takes
     /// effect at the next start.
@@ -328,18 +360,31 @@ struct Graphics {
     /// The pad's rumble stays. Presets leave it.
     u32 screen_shake{100};
     /// The upscaler and its quality. Presets leave them.
+#ifdef GR2_HORIZON_NATIVE
+    Upscaler upscaler{Upscaler::Fsr1};
+    UpscaleQuality upscale_quality{UpscaleQuality::Quality};
+    /// How strongly the upscaled picture is sharpened, in percent, an UpscaleSharpeningLevels
+    /// entry. 0 leaves the upscaler's picture as it is. Presets leave it.
+    u32 upscale_sharpening{20};
+#else
     Upscaler upscaler{Upscaler::Off};
     UpscaleQuality upscale_quality{UpscaleQuality::Quality};
     /// How strongly the upscaled picture is sharpened, in percent, an UpscaleSharpeningLevels
     /// entry. 0 leaves the upscaler's picture as it is. Presets leave it.
     u32 upscale_sharpening{0};
+#endif
     /// If frame_generation is true, the FSR 3.1 of frame_generation_version makes a frame between
     /// each two of the game's, which the window shows half a frame before the later one while it
     /// is SDR. The renderer reads them when it starts. Presets leave them.
+#ifdef GR2_HORIZON_NATIVE
+    bool frame_generation{false};
+    FrameGenerationVersion frame_generation_version{FrameGenerationVersion::Fsr314};
+#else
     bool frame_generation{false};
     FrameGenerationVersion frame_generation_version{Offered(FrameGenerationVersion::Fsr316)
                                                         ? FrameGenerationVersion::Fsr316
                                                         : FrameGenerationVersion::Fsr314};
+#endif
     /// How the game keeps its latency low; Reflex and Anti-Lag 2 fall back to Universal where the
     /// GPU lacks them. Presets leave it.
     LowLatency low_latency{LowLatency::Off};
@@ -351,7 +396,11 @@ struct Graphics {
     /// Texture streaming: the device memory GR2port keeps within, in MB; 0 takes the budget the
     /// driver gives the process, or on an integrated GPU its share of RAM. With less, textures
     /// keep fewer mip levels. The Steam Deck preset sets 4 GB, the others 0.
+#ifdef GR2_HORIZON_NATIVE
+    u32 texture_streaming_mb{2304};
+#else
     u32 texture_streaming_mb{0};
+#endif
     /// If max_gpu_clock is true, the GPU keeps its top clock while the renderer's commands run, in
     /// place of the clock its governor chooses: Android's Max GPU Clock, for an Adreno that Turnip
     /// draws on. The renderer reads it when it starts. Presets leave it.

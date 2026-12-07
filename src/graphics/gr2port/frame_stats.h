@@ -10,14 +10,23 @@ namespace Gr2Port::FrameStats {
 struct Values {
     /// GR2port draws the game; the timings below are its own.
     bool drawing = false;
-    /// Game frames per second, as the game's own threads finish them.
+    /// Game frames per second, as the game's own threads finish them, and actually presented FPS.
     double game_fps = 0.0;
+    double present_fps = 0.0;
     /// GPU time per drawn frame, render thread work per drawn frame, its wait for a frame slot
     /// and a swapchain image, and the capture on the game's draw thread per game frame.
     double gpu_ms = 0.0;
     double render_ms = 0.0;
     double wait_ms = 0.0;
     double capture_ms = 0.0;
+    double gpu_shadows_ms = 0.0;
+    double gpu_world_ms = 0.0;
+    double gpu_light_ms = 0.0;
+    double gpu_post_ms = 0.0;
+    double gpu_picture_ms = 0.0;
+    double gpu_upscaler_ms = 0.0;
+    double present_interval_ms = 0.0;
+    unsigned long long drawn_frames = 0;
 };
 
 /// Any thread.

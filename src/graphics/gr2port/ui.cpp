@@ -628,7 +628,7 @@ void ClearSides(vk::CommandBuffer cmd, vk::Extent2D target, std::array<float, 2>
     u32 count = 0;
     const auto add = [&](u32 left, u32 top, u32 width, u32 height) {
         if (width != 0 && height != 0) {
-            rects[count++] = {
+            rects[count++] = vk::ClearRect{
                 .rect = {{static_cast<s32>(left), static_cast<s32>(top)}, {width, height}},
                 .layerCount = 1,
             };
@@ -954,6 +954,20 @@ void CopyTarget(vk::CommandBuffer cmd, u32 target, vk::Buffer buffer) {
     };
     cmd.copyImageToBuffer(g_images[target].image, vk::ImageLayout::eTransferSrcOptimal, buffer,
                           region, g_device->dispatch);
+    const vk::BufferMemoryBarrier2 host_barrier{
+        .srcStageMask = vk::PipelineStageFlagBits2::eCopy,
+        .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
+        .dstStageMask = vk::PipelineStageFlagBits2::eHost,
+        .dstAccessMask = vk::AccessFlagBits2::eHostRead,
+        .buffer = buffer,
+        .size = vk::WholeSize,
+    };
+    cmd.pipelineBarrier2(
+        vk::DependencyInfo{
+            .bufferMemoryBarrierCount = 1,
+            .pBufferMemoryBarriers = &host_barrier,
+        },
+        g_device->dispatch);
     TargetBarrier(cmd, target, vk::ImageLayout::eTransferSrcOptimal,
                   vk::ImageLayout::eShaderReadOnlyOptimal, vk::PipelineStageFlagBits2::eCopy,
                   vk::AccessFlagBits2::eTransferRead, vk::PipelineStageFlagBits2::eFragmentShader,

@@ -161,10 +161,8 @@ bool CreateSet(const Device& d) {
     // Depth, the surfaces, the lines, the occlusion and ShadowTrace's shadows.
     std::array<vk::DescriptorSetLayoutBinding, 4 + SurfaceFormats.size()> bindings;
     for (u32 i = 0; i < bindings.size(); i++) {
-        bindings[i] = {i, Combined, 1, vk::ShaderStageFlagBits::eFragment, &g_sampler};
-    }
-    if (g_half_occlusion) {
-        bindings[5].pImmutableSamplers = &g_linear_sampler;
+        bindings[i] = {i, Combined, 1, vk::ShaderStageFlagBits::eFragment,
+                       (i == 5) ? nullptr : &g_sampler};
     }
     const std::array<vk::DescriptorSetLayoutBinding, 4> line_bindings{{
         {0, Combined, 1, Compute, &g_sampler},
@@ -370,6 +368,22 @@ void StartHistories(vk::CommandBuffer cmd) {
     g_lines_frame = (g_lines_frame + 1) % LineFrames;
 }
 
+bool BuildOcclusionPipeline(const Device& device) {
+    const std::array occlusion_sets{g_occlusion_layout};
+    // The scene's pixels per occlusion texel along each axis.
+    const s32 occlusion_scale = g_half_occlusion ? 2 : 1;
+    const vk::SpecializationMapEntry scale_entry{.constantID = 0, .offset = 0, .size = sizeof(s32)};
+    const vk::SpecializationInfo scale_info{
+        .mapEntryCount = 1,
+        .pMapEntries = &scale_entry,
+        .dataSize = sizeof(occlusion_scale),
+        .pData = &occlusion_scale,
+    };
+    g_occlusion_pipeline = CreateComputePipeline(device, OCCLUSION_COMP, sizeof(FramePush),
+                                                 occlusion_sets, &scale_info);
+    return static_cast<bool>(g_occlusion_pipeline.pipeline);
+}
+
 } // namespace
 
 bool Start(const Device& device, Memory& memory, vk::Format depth_format, vk::Format scene_format) {
@@ -440,26 +454,15 @@ bool Start(const Device& device, Memory& memory, vk::Format depth_format, vk::Fo
     const std::array line_sets{g_lines_layout};
     g_lines_pipeline =
         CreateComputePipeline(device, WORLD_LINES_COMP, sizeof(FramePush), line_sets);
-    const std::array occlusion_sets{g_occlusion_layout};
-    // The scene's pixels per occlusion texel along each axis.
-    const s32 occlusion_scale = g_half_occlusion ? 2 : 1;
-    const vk::SpecializationMapEntry scale_entry{.constantID = 0, .offset = 0, .size = sizeof(s32)};
-    const vk::SpecializationInfo scale_info{
-        .mapEntryCount = 1,
-        .pMapEntries = &scale_entry,
-        .dataSize = sizeof(occlusion_scale),
-        .pData = &occlusion_scale,
-    };
-    g_occlusion_pipeline = CreateComputePipeline(device, OCCLUSION_COMP, sizeof(FramePush),
-                                                 occlusion_sets, &scale_info);
+    const bool occlusion_ok = BuildOcclusionPipeline(device);
     const std::array depth_level_sets{g_depth_level_layout};
     g_depth_level_pipeline =
         CreateComputePipeline(device, OCCLUSION_DEPTH_COMP, 0, depth_level_sets);
     return std::ranges::all_of(g_surface_pipelines,
                                [](const Pipeline& pipeline) { return !!pipeline.pipeline; }) &&
            g_decals.pipeline && g_front_decals.pipeline && g_light.pipeline &&
-           g_lines_pipeline.pipeline && g_occlusion_pipeline.pipeline &&
-           g_depth_level_pipeline.pipeline && Metaballs::Start(device, memory, depth_format);
+           g_lines_pipeline.pipeline && occlusion_ok && g_depth_level_pipeline.pipeline &&
+           Metaballs::Start(device, memory, depth_format);
 }
 
 void DeviceGone() {
@@ -472,6 +475,23 @@ void DeviceGone() {
 
 void Choose(bool decals) {
     g_draw_decals = decals;
+}
+
+bool ChooseOcclusion(bool half_res) {
+    if (half_res == g_half_occlusion || g_device == nullptr) {
+        return false;
+    }
+    const auto& dl = g_device->dispatch;
+    if (g_occlusion_pipeline.pipeline) {
+        g_device->device.destroyPipeline(g_occlusion_pipeline.pipeline, nullptr, dl);
+        g_occlusion_pipeline.pipeline = vk::Pipeline{};
+    }
+    if (g_occlusion_pipeline.layout) {
+        g_device->device.destroyPipelineLayout(g_occlusion_pipeline.layout, nullptr, dl);
+        g_occlusion_pipeline.layout = vk::PipelineLayout{};
+    }
+    g_half_occlusion = half_res;
+    return BuildOcclusionPipeline(*g_device);
 }
 
 void ClearHistories() {
@@ -575,8 +595,11 @@ bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_de
         const u32 last = (i + 1) % LineImages;
         const vk::DescriptorImageInfo output = read_info(g_lines[i], vk::ImageLayout::eGeneral);
         const vk::DescriptorImageInfo history = read_info(g_lines[last], vk::ImageLayout::eGeneral);
-        const vk::DescriptorImageInfo occlusion =
-            read_info(g_occlusion[i], vk::ImageLayout::eGeneral);
+        const vk::DescriptorImageInfo occlusion{
+            .sampler = g_half_occlusion ? g_linear_sampler : g_sampler,
+            .imageView = g_occlusion[i].view,
+            .imageLayout = vk::ImageLayout::eGeneral,
+        };
         const vk::DescriptorImageInfo occlusion_history =
             read_info(g_occlusion[last], vk::ImageLayout::eGeneral);
         const std::array<vk::WriteDescriptorSet, 17> writes{
@@ -720,26 +743,33 @@ void RecordSurfaces(vk::CommandBuffer cmd, const Scene::Header& header, const u8
                             .pDepthAttachment = &depth_attachment},
                            dl);
     }
+    bool rendering = true;
     if (drawn) {
         Vegetation::RecordSurfaces(cmd, header, address, buffer, offset);
         PassTimes::Mark(cmd, PassTimes::Pass::Vegetation);
         // The particles collide with the world without the mesh particles and characters.
         cmd.endRendering(dl);
+        rendering = false;
         Particles::RecordCollision(cmd, depth);
-        for (vk::RenderingAttachmentInfo& color : colors) {
-            color.loadOp = vk::AttachmentLoadOp::eLoad;
+        if (Particles::HasSurfaces(header)) {
+            for (vk::RenderingAttachmentInfo& color : colors) {
+                color.loadOp = vk::AttachmentLoadOp::eLoad;
+            }
+            depth_attachment.loadOp = vk::AttachmentLoadOp::eLoad;
+            cmd.beginRendering({.renderArea = {{0, 0}, g_extent},
+                                .layerCount = 1,
+                                .colorAttachmentCount = static_cast<u32>(colors.size()),
+                                .pColorAttachments = colors.data(),
+                                .pDepthAttachment = &depth_attachment},
+                               dl);
+            Particles::RecordSurfaces(cmd, header, packet, address, buffer, offset);
+            rendering = true;
         }
-        depth_attachment.loadOp = vk::AttachmentLoadOp::eLoad;
-        cmd.beginRendering({.renderArea = {{0, 0}, g_extent},
-                            .layerCount = 1,
-                            .colorAttachmentCount = static_cast<u32>(colors.size()),
-                            .pColorAttachments = colors.data(),
-                            .pDepthAttachment = &depth_attachment},
-                           dl);
-        Particles::RecordSurfaces(cmd, header, packet, address, buffer, offset);
         PassTimes::Mark(cmd, PassTimes::Pass::ParticleSurfaces);
     }
-    cmd.endRendering(dl);
+    if (rendering) {
+        cmd.endRendering(dl);
+    }
     for (vk::ImageMemoryBarrier2& barrier : barriers) {
         barrier.srcStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput;
         barrier.srcAccessMask = vk::AccessFlagBits2::eColorAttachmentWrite;

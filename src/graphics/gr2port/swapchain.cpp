@@ -157,9 +157,10 @@ bool Swapchain::Create(u32 width, u32 height) {
         views.push_back(d.device.createImageView(view_info, nullptr, dl).value);
         rendered.push_back(d.device.createSemaphore({}, nullptr, dl).value);
     }
-    LOG_INFO(Render_Vulkan, "GR2port: swapchain {}x{}, {} images, {}, {}{}", extent.width,
-             extent.height, images.size(), vk::to_string(info.presentMode), hdr ? "HDR10" : "SDR",
-             paced ? ", paced presents" : "");
+    LOG_INFO(Render_Vulkan,
+             "GR2port: swapchain {}x{}, {} images (min {} max {}), {}, {}, takes_two={}, paced={}",
+             extent.width, extent.height, images.size(), caps.minImageCount, caps.maxImageCount,
+             vk::to_string(info.presentMode), hdr ? "HDR10" : "SDR", takes_two, paced);
     Vblank::SetSynced(info.presentMode != vk::PresentModeKHR::eImmediate);
     return true;
 }

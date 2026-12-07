@@ -4553,7 +4553,9 @@ void LogFrameRate(std::chrono::steady_clock::time_point now, bool capturing) {
              "GR2port {}",
              rate, std::chrono::duration<double, std::milli>(g_rate_longest).count(),
              g_rate_long_gaps, capturing ? "on" : "off");
+#ifndef GR2_HORIZON_NATIVE
     EffectEmitter::Report();
+#endif
     if (!capturing) {
         FrameStats::Publish({.game_fps = rate});
     }
@@ -4862,12 +4864,21 @@ void OnFrameEnd() {
     PublishPending();
 }
 
+void OnWorldFrameEnd() {
+    g_skipped_frame = false;
+    PublishPending();
+}
+
 u64 Frames() {
     return g_frames.load(std::memory_order_relaxed);
 }
 
 void ToggleCapture() {
     g_capturing.store(!g_capturing.load(std::memory_order_relaxed), std::memory_order_relaxed);
+}
+
+void SetCaptureEnabled(bool enabled) {
+    g_capturing.store(enabled, std::memory_order_relaxed);
 }
 
 } // namespace Gr2Port::Capture

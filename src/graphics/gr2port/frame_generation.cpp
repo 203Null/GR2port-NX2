@@ -28,11 +28,31 @@
 #include "graphics/gr2port/upscaler.h"
 #include "graphics/gr2port/vblank.h"
 
+#ifndef GR2_HORIZON_NATIVE
 // <vulkan/vulkan.h> must first be included through vk_common.h, which configures it.
 #include <ffx_vk_fsr3_3_1_5_bridge.h>
 #include <ffx_vk_portable.h>
+#endif
 
 namespace Gr2Port::FrameGeneration {
+
+#ifdef GR2_HORIZON_NATIVE
+
+void Start(const Device&, Memory&, vk::Extent2D, vk::Extent2D) {}
+void DeviceGone() {}
+bool Made() { return false; }
+void Resize(vk::Extent2D, vk::Extent2D, vk::ImageView) {}
+bool Presents(bool) { return false; }
+void CopyHudless(vk::CommandBuffer, vk::Image, vk::Extent2D) {}
+const Image* Hudless() { return nullptr; }
+bool Record(vk::CommandBuffer, u64, u64, vk::Image, vk::Image, vk::Image, vk::Extent2D, bool) {
+    return false;
+}
+void WaitHalfFrame(std::chrono::steady_clock::time_point) {}
+void HandPresents(Swapchain&, vk::Fence, u32, u32, u64, bool) {}
+bool WaitPresents(u32) { return true; }
+
+#else
 
 namespace {
 
@@ -164,7 +184,11 @@ bool MakeFsr314(vk::Extent2D render, vk::Extent2D picture) {
         .instance = static_cast<VkInstance>(g_device->instance),
         .physicalDevice = static_cast<VkPhysicalDevice>(g_device->gpu),
         .device = static_cast<VkDevice>(g_device->device),
+#ifdef GR2_HORIZON_NATIVE
+        .getDeviceProcAddr = g_device->dispatch.vkGetDeviceProcAddr,
+#else
         .getDeviceProcAddr = Gr2Fsr3::DeviceProcAddr(),
+#endif
         .queue = static_cast<VkQueue>(g_device->queue),
         .queueFamilyIndex = g_device->queue_family,
         // Upscaler::ExtendDevice enables it with frame generation; every Vulkan 1.3 GPU has it.
@@ -528,19 +552,29 @@ void Start(const Device& device, Memory& memory, vk::Extent2D render, vk::Extent
     const auto& vk11 = properties.get<vk::PhysicalDeviceVulkan11Properties>();
     // The FidelityFX calls go through the dispatcher, which Upscaler::Start sets only with an
     // upscaler chosen.
+#ifndef GR2_HORIZON_NATIVE
     Gr2Fsr3::SetDispatcher(device.dispatch);
     Gr2Fsr3::SetPipelineCache(static_cast<VkPipelineCache>(device.pipeline_cache));
+#endif
     FfxVkPortableDeviceCapabilities caps{.structSize = sizeof(caps)};
-    if (ffxVkPortableQueryDeviceCapabilities(static_cast<VkPhysicalDevice>(device.gpu), &caps) !=
-            FFX_VK_PORTABLE_OK ||
-        caps.fsr3FrameGenerationPrerequisites != VK_TRUE ||
-        features.shaderStorageImageWriteWithoutFormat == VK_FALSE ||
-        features.shaderStorageImageReadWithoutFormat == VK_FALSE ||
-        !device.storage_extended_formats ||
-        !(vk11.subgroupSupportedStages & vk::ShaderStageFlagBits::eCompute) ||
-        (vk11.subgroupSupportedOperations & SubgroupOperations) != SubgroupOperations) {
-        LOG_WARNING(Render_Vulkan, "GR2port frame generation: the GPU cannot run FSR 3.1's frame "
-                                   "generation; it stays off");
+    const FfxVkPortableResult caps_res =
+        ffxVkPortableQueryDeviceCapabilities(static_cast<VkPhysicalDevice>(device.gpu), &caps);
+    const bool ok_prereq = caps_res == FFX_VK_PORTABLE_OK &&
+                           caps.fsr3FrameGenerationPrerequisites == VK_TRUE;
+    const bool ok_write = features.shaderStorageImageWriteWithoutFormat != VK_FALSE;
+    const bool ok_read = features.shaderStorageImageReadWithoutFormat != VK_FALSE;
+    const bool ok_ext = device.storage_extended_formats;
+    const bool ok_sg_stages =
+        static_cast<bool>(vk11.subgroupSupportedStages & vk::ShaderStageFlagBits::eCompute);
+    const bool ok_sg_ops =
+        (vk11.subgroupSupportedOperations & SubgroupOperations) == SubgroupOperations;
+    if (!ok_prereq || !ok_write || !ok_read || !ok_ext || !ok_sg_stages || !ok_sg_ops) {
+        LOG_WARNING(
+            Render_Vulkan,
+            "GR2port frame generation: the GPU cannot run FSR 3.1's frame generation "
+            "(caps={} prereq={} writeNoFmt={} readNoFmt={} extFmt={} sgStages={} sgOps={}); it stays off",
+            static_cast<s32>(caps_res), caps.fsr3FrameGenerationPrerequisites == VK_TRUE, ok_write,
+            ok_read, ok_ext, ok_sg_stages, ok_sg_ops);
         return;
     }
     const bool fsr316_chosen = Settings::Get().graphics.frame_generation_version ==
@@ -849,5 +883,7 @@ bool WaitPresents(u32 kept) {
         lock, [kept] { return kept == 0 ? g_paced.empty() : g_fences_waited + kept >= g_handed; });
     return !std::exchange(g_paced_stale, false);
 }
+
+#endif
 
 } // namespace Gr2Port::FrameGeneration

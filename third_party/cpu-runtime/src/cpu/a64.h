@@ -358,8 +358,14 @@ static inline void a64_fmov_reg(A64 *a, int dbl, int rd, int rn) {
 static inline void a64_csinv(A64 *a, int sf, int rd, int rn, int rm, int cc) {
     a64_emit(a, (uint32_t)sf << 31 | 0x5a800000u | (uint32_t)rm << 16 | (uint32_t)cc << 12 | (uint32_t)rn << 5 | (uint32_t)rd);
 }
-/* mrs xt, cntvct_el0 (the virtual counter, readable at EL0 on macOS) */
-static inline void a64_mrs_cntvct(A64 *a, int rt) { a64_emit(a, 0xd53be040u | (uint32_t)rt); }
+/* Match guest_cpu_arch_counter() in cpu_internal.h. */
+static inline void a64_mrs_guest_counter(A64 *a, int rt) {
+#ifdef __SWITCH__
+    a64_emit(a, 0xd53be020u | (uint32_t)rt); /* cntpct_el0 */
+#else
+    a64_emit(a, 0xd53be040u | (uint32_t)rt); /* cntvct_el0 */
+#endif
+}
 /* mov vd.16b, vn.16b */
 static inline void a64_vmov(A64 *a, int rd, int rn) { a64_vlogic(a, 1, rd, rn, rn); }
 /* movi vd.2d, #0 */

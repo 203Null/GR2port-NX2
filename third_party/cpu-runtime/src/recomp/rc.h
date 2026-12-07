@@ -288,16 +288,22 @@ __attribute__((always_inline)) static inline int rc_cond(int cc, int kind, uint6
 /* Guest memory: x86 ordering between threads (guest_load/guest_store: acquire/release). The stack too:
  * other threads read and write structures on it (the game's jobs report into their creator's
  * stack), so plain accesses there let the compiler reorder or merge what another thread sees. */
-static inline uint64_t rc_ld(uint64_t address, int size) { return guest_load(address, size); }
+__attribute__((always_inline)) static inline uint64_t rc_ld(uint64_t address, int size) { return guest_load(address, size); }
 /* A field of an instruction that patches set (RcFunction.live), as the code holds it now. */
 static inline uint64_t rc_code(uint64_t address, int size) {
     uint64_t v = 0;
     __builtin_memcpy(&v, (const void *)(uintptr_t)address, (size_t)size);
     return v;
 }
-static inline void rc_st(uint64_t address, int size, uint64_t value) { guest_store(address, size, value); }
-static inline uint64_t rc_lds(uint64_t address, int size) { return guest_load(address, size); }
-static inline void rc_sts(uint64_t address, int size, uint64_t value) { guest_store(address, size, value); }
+__attribute__((always_inline)) static inline void rc_st(uint64_t address, int size, uint64_t value) { guest_store(address, size, value); }
+__attribute__((always_inline)) static inline uint64_t rc_lds(uint64_t address, int size) {
+    uint64_t v = 0;
+    __builtin_memcpy(&v, (const void *)(uintptr_t)address, (size_t)size);
+    return v;
+}
+__attribute__((always_inline)) static inline void rc_sts(uint64_t address, int size, uint64_t value) {
+    __builtin_memcpy((void *)(uintptr_t)address, &value, (size_t)size);
+}
 
 /* One atomic compare-and-exchange (lock prefixes; the interpreter's atomic_cas): *seen gets the
  * value the operation found. */
@@ -537,7 +543,7 @@ static inline void rc_fldenv(GuestCpu *c, uint64_t a) {
 }
 
 /* SZP of a result into flags f (the interpreter's set_szp). */
-static inline uint64_t rc_szp(uint64_t f, uint64_t r, int size) {
+__attribute__((always_inline)) static inline uint64_t rc_szp(uint64_t f, uint64_t r, int size) {
     r &= rc_mask(size);
     f &= ~(uint64_t)(F_ZF | F_SF | F_PF);
     if (!r) f |= F_ZF;
@@ -586,7 +592,7 @@ static inline int64_t rc_f2i64(double x, int truncate, uint32_t mxcsr) {
 }
 
 /* Flags after shl/shr/sar of `a` by `count` (masked, non-zero) giving `r` (the interpreter's). */
-static inline uint64_t rc_shift_flags(uint64_t f, int kind, uint64_t a, unsigned count, uint64_t r, int size) {
+__attribute__((always_inline)) static inline uint64_t rc_shift_flags(uint64_t f, int kind, uint64_t a, unsigned count, uint64_t r, int size) {
     const int bits = size * 8;
     const uint64_t sign = UINT64_C(1) << (bits - 1);
     int cf;
@@ -606,16 +612,24 @@ static inline uint64_t rc_shift_flags(uint64_t f, int kind, uint64_t a, unsigned
 
 /* Vector operands (the interpreter's vread/vwrite): memory loads and stores with x86 ordering;
  * a register destination gets `bytes`, VEX forms zeros above them. */
-static inline GuestVec rc_vld(uint64_t address, int size) {
+__attribute__((always_inline)) static inline GuestVec rc_vld(uint64_t address, int size) {
     GuestVec v;
-    memset(&v, 0, sizeof(v));
-    memcpy(v.b, (const void *)address, (size_t)size);
-    guest_fence_load();
+    if (size == 16) {
+        __builtin_memcpy(v.b, (const void *)(uintptr_t)address, 16);
+        v.q[2] = 0;
+        v.q[3] = 0;
+        return v;
+    }
+    if (size == 32) {
+        __builtin_memcpy(v.b, (const void *)(uintptr_t)address, 32);
+        return v;
+    }
+    __builtin_memset(&v, 0, sizeof(v));
+    __builtin_memcpy(v.b, (const void *)(uintptr_t)address, (size_t)size);
     return v;
 }
-static inline void rc_vst(uint64_t address, int size, GuestVec v) {
-    guest_fence_store();
-    memcpy((void *)address, v.b, (size_t)size);
+__attribute__((always_inline)) static inline void rc_vst(uint64_t address, int size, GuestVec v) {
+    __builtin_memcpy((void *)(uintptr_t)address, v.b, (size_t)size);
 }
 /* pause: the host's spin-wait hint (pause on x86-64, yield on arm64), which leaves a spinning
  * thread's core to its other hardware thread as the instruction does natively. */
@@ -626,21 +640,26 @@ static inline void rc_pause(void) {
     __asm__ __volatile__("yield");
 #endif
 }
-/* The SQRT instructions' square root. __builtin_sqrtf keeps errno for a negative operand: a branch
- * to libm in every lane, which also stops clang from making the lanes one instruction. */
+/* The SQRT instructions' square root. Avoid -D__builtin_elementwise_sqrt=__builtin_sqrtf
+ * truncating double-precision rc_sqrt(double) to float on GCC. */
+#if defined(__GNUC__) && !defined(__clang__)
+static inline float rc_sqrtf(float x) { return __builtin_sqrtf(x); }
+static inline double rc_sqrt(double x) { return __builtin_sqrt(x); }
+#else
 static inline float rc_sqrtf(float x) { return __builtin_elementwise_sqrt(x); }
 static inline double rc_sqrt(double x) { return __builtin_elementwise_sqrt(x); }
+#endif
 /* rcpss/rsqrtss and rcpps/rsqrtps (over `bytes`, 16 or 32, of x): on x86-64 the host's
  * approximations, the values the game gets running natively there, three or four cycles where a
  * division takes ten or more; 1/x and 1/sqrt(x) elsewhere. */
-static inline float rc_rcpf(float x) {
+__attribute__((always_inline)) static inline float rc_rcpf(float x) {
 #if defined(__x86_64__)
     return _mm_cvtss_f32(_mm_rcp_ss(_mm_set_ss(x)));
 #else
     return 1.0f / x;
 #endif
 }
-static inline float rc_rsqrtf(float x) {
+__attribute__((always_inline)) static inline float rc_rsqrtf(float x) {
 #if defined(__x86_64__)
     return _mm_cvtss_f32(_mm_rsqrt_ss(_mm_set_ss(x)));
 #else
@@ -795,17 +814,17 @@ __attribute__((always_inline)) static inline GuestVec rc_vshift(GuestVec x, Gues
  * GuestVec operand, rc_vset from a result. */
 typedef uint32_t RcU4 __attribute__((vector_size(16)));
 typedef struct { RcU4 lo, hi; } RcV;
-static inline RcV rc_cv_get(const GuestVec *v) {
+__attribute__((always_inline)) static inline RcV rc_cv_get(const GuestVec *v) {
     RcV x;
     memcpy(&x.lo, v->b, 16);
     memcpy(&x.hi, v->b + 16, 16);
     return x;
 }
-static inline void rc_cv_put(GuestVec *v, RcV x) {
+__attribute__((always_inline)) static inline void rc_cv_put(GuestVec *v, RcV x) {
     memcpy(v->b, &x.lo, 16);
     memcpy(v->b + 16, &x.hi, 16);
 }
-static inline GuestVec rc_gv(RcV x) {
+__attribute__((always_inline)) static inline GuestVec rc_gv(RcV x) {
     GuestVec v;
     memcpy(v.b, &x.lo, 16);
     memcpy(v.b + 16, &x.hi, 16);
@@ -822,7 +841,7 @@ static inline RcU4 rc_low_bytes(int bytes) {
 /* Writes `bytes` of v to register `reg` at d (VEX forms zero the rest) and marks it in the
  * function's mask of vector registers written since the entry or the last reload, which tells
  * the copies to the GuestCpu what to store on paths that do not all write it (recompile). */
-static inline void rc_vset_reg(RcV *d, GuestVec v, int bytes, int vex, uint32_t *dirty, int reg) {
+__attribute__((always_inline)) static inline void rc_vset_reg(RcV *d, GuestVec v, int bytes, int vex, uint32_t *dirty, int reg) {
     RcU4 lo, hi;
     memcpy(&lo, v.b, 16);
     memcpy(&hi, v.b + 16, 16);
@@ -841,7 +860,7 @@ static inline void rc_vset_reg(RcV *d, GuestVec v, int bytes, int vex, uint32_t 
 }
 /* In a generated function: its locals xmm[] and dv. */
 #define rc_vset(d, v, bytes, vex) rc_vset_reg((d), (v), (bytes), (vex), &dv, (int)((d) - xmm))
-static inline GuestVec rc_vgpr(uint64_t value) {
+__attribute__((always_inline)) static inline GuestVec rc_vgpr(uint64_t value) {
     GuestVec v;
     memset(&v, 0, sizeof(v));
     v.q[0] = value;
@@ -972,24 +991,30 @@ static inline uint8_t rc_usat8(int32_t v) { return v > 255 ? 255 : v < 0 ? 0 : (
 #if defined(__aarch64__)
 static inline uint64_t rc_tsc(void) {
     static uint64_t num, den;
-    if (!__atomic_load_n(&den, __ATOMIC_ACQUIRE)) {
+    uint64_t d = __atomic_load_n(&den, __ATOMIC_RELAXED);
+    if (__builtin_expect(!d, 0)) {
         uint64_t hz;
         __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(hz));
         uint64_t x = GUEST_CPU_TSC_HZ, y = hz ? hz : 24000000;
         while (y) { const uint64_t r = x % y; x = y; y = r; }
         num = GUEST_CPU_TSC_HZ / x;
-        __atomic_store_n(&den, (hz ? hz : 24000000) / x, __ATOMIC_RELEASE);
+        d = (hz ? hz : 24000000) / x;
+        __atomic_store_n(&den, d, __ATOMIC_RELEASE);
     }
-    uint64_t counter;
-    __asm__ volatile("mrs %0, cntvct_el0" : "=r"(counter));
-    return counter * num / __atomic_load_n(&den, __ATOMIC_ACQUIRE);
+    return guest_cpu_arch_counter() * num / d;
 }
 #else
 static inline uint64_t rc_tsc(void) { return __builtin_ia32_rdtsc(); }
 #endif
 
 /* vcvtps2ph and vcvtph2ps (the interpreter's f32_to_f16 and f16_to_f32: round to nearest even). */
-static inline uint16_t rc_f32_to_f16(float value) {
+__attribute__((always_inline)) static inline uint16_t rc_f32_to_f16(float value) {
+#if defined(__aarch64__)
+    __fp16 h = (__fp16)value;
+    uint16_t u;
+    __builtin_memcpy(&u, &h, 2);
+    return u;
+#else
     uint32_t x;
     memcpy(&x, &value, 4);
     const uint32_t sign = (x >> 16) & 0x8000;
@@ -1010,8 +1035,14 @@ static inline uint16_t rc_f32_to_f16(float value) {
     const uint32_t rest = mant & 0x1fff;
     if (rest > 0x1000 || (rest == 0x1000 && (half & 1))) ++half;
     return (uint16_t)(sign | half);
+#endif
 }
-static inline float rc_f16_to_f32(uint16_t h) {
+__attribute__((always_inline)) static inline float rc_f16_to_f32(uint16_t h) {
+#if defined(__aarch64__)
+    __fp16 fp;
+    __builtin_memcpy(&fp, &h, 2);
+    return (float)fp;
+#else
     const uint32_t sign = (uint32_t)(h & 0x8000) << 16;
     uint32_t exp = (h >> 10) & 0x1f, mant = h & 0x3ff, x;
     if (exp == 0) {
@@ -1026,6 +1057,7 @@ static inline float rc_f16_to_f32(uint16_t h) {
     float f;
     memcpy(&f, &x, 4);
     return f;
+#endif
 }
 
 /* cpuid: the CPU the interpreter reports (its cpuid), from rax and rcx in r. */

@@ -41,7 +41,12 @@ bool g_character_motion = false;
 Image g_character_motion_image;
 Buffer g_clip_history;
 // The vertices each half holds; the capture reads it on the game's draw thread.
-std::atomic<u32> g_clip_room{Scene::ClipHistoryVertices};
+#ifdef GR2_HORIZON_NATIVE
+constexpr u32 InitialClipVertices = 256u * 1024u;
+#else
+constexpr u32 InitialClipVertices = Scene::ClipHistoryVertices;
+#endif
+std::atomic<u32> g_clip_room{InitialClipVertices};
 // After a growth found no memory, the frame of the next try, a report later.
 u64 g_clip_retry = 0;
 constexpr u64 ClipRetryFrames = 600;
@@ -100,7 +105,7 @@ bool Start(const Device& device, Memory& memory) {
     g_character_motion = g_upscaler_motion && device.vertex_stores;
     if (g_character_motion) {
         g_clip_history =
-            memory.CreateBuffer(2 * u64{Scene::ClipHistoryVertices} * ClipBytes,
+            memory.CreateBuffer(2 * u64{InitialClipVertices} * ClipBytes,
                                 vk::BufferUsageFlagBits::eStorageBuffer, Placement::Device);
         if (!g_clip_history.buffer) {
             return false;
@@ -130,6 +135,43 @@ void DeviceGone() {
     g_clip_room.store(Scene::ClipHistoryVertices, std::memory_order_relaxed);
     g_clip_retry = 0;
     g_old_clip_histories.clear();
+}
+
+bool Reconfigure() {
+    if (g_device == nullptr || g_memory == nullptr) {
+        return false;
+    }
+    const bool want_up = Upscaler::Active() || FrameGeneration::Made();
+    const bool want_char = want_up && g_device->vertex_stores;
+    if (want_up == g_upscaler_motion && want_char == g_character_motion) {
+        return true;
+    }
+    if (want_char && !g_clip_history.buffer) {
+        g_clip_history = g_memory->CreateBuffer(
+            2 * u64{g_clip_room.load(std::memory_order_relaxed)} * ClipBytes,
+            vk::BufferUsageFlagBits::eStorageBuffer, Placement::Device);
+        if (!g_clip_history.buffer) {
+            return false;
+        }
+    }
+    g_upscaler_motion = want_up;
+    g_character_motion = want_char;
+    const std::array set_layouts{g_layout};
+    const std::array<vk::Bool32, 2> constants{g_upscaler_motion, g_character_motion};
+    const std::array<vk::SpecializationMapEntry, 2> entries{{
+        {.constantID = 0, .offset = 0, .size = sizeof(vk::Bool32)},
+        {.constantID = 1, .offset = sizeof(vk::Bool32), .size = sizeof(vk::Bool32)},
+    }};
+    const vk::SpecializationInfo specialization{
+        .mapEntryCount = static_cast<u32>(entries.size()),
+        .pMapEntries = entries.data(),
+        .dataSize = sizeof(constants),
+        .pData = constants.data(),
+    };
+    DestroyPipeline(*g_device, g_pipeline);
+    g_pipeline =
+        CreateComputePipeline(*g_device, VELOCITY_COMP, sizeof(u64), set_layouts, &specialization);
+    return static_cast<bool>(g_pipeline.pipeline);
 }
 
 bool Resize(vk::Extent2D extent, vk::ImageView depth, vk::ImageView character_depth) {

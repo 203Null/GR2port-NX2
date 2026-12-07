@@ -14,7 +14,9 @@
 #include <thread>
 #include <vector>
 
+#ifndef GR2_HORIZON_NATIVE
 #include <xbyak/xbyak.h>
+#endif
 
 #include "common/logging/log.h"
 #include "core/game_check/game_patches.h"
@@ -1914,6 +1916,7 @@ bool Replace(VAddr module_base, const Hooks::Entry& entry, Xbyak::CodeGenerator&
 
 } // namespace
 
+#ifndef GR2_HORIZON_NATIVE
 bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     SetBase(module_base);
     g_started = Settings::Get();
@@ -1935,6 +1938,7 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     LOG_INFO(Render_Vulkan, "GR2port: the System Menu has a Graphics Settings row");
     return true;
 }
+#endif
 
 u64 FindText(u64 texts, const char* key, FindTextFunction find) {
     const std::string_view name{key};

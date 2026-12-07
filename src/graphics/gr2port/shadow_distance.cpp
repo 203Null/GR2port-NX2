@@ -5,7 +5,9 @@
 #include <atomic>
 #include <cstddef>
 
+#ifndef GR2_HORIZON_NATIVE
 #include <xbyak/xbyak.h>
+#endif
 
 #include "common/logging/log.h"
 #include "graphics/gr2port/hooks.h"
@@ -89,6 +91,7 @@ float CastingShare(Settings::Quality quality) {
 
 } // namespace
 
+#ifndef GR2_HORIZON_NATIVE
 bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     using namespace Xbyak::util;
     if (capacity - c.getSize() < StubBytes) {
@@ -161,6 +164,7 @@ bool Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity) {
     LOG_INFO(Render_Vulkan, "GR2port: shadow draw distance {}%", graphics.shadow_distance);
     return true;
 }
+#endif
 
 void SetQuality(Settings::Quality quality) {
     if (g_values == nullptr) {

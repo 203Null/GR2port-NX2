@@ -24,4 +24,8 @@ namespace Gr2Port::FrameGraphDraws {
 /// of its buffer.
 void Install(VAddr module_base, Xbyak::CodeGenerator& c, size_t capacity);
 
+#ifdef GR2_HORIZON_NATIVE
+bool InstallSwitch2(VAddr base, bool (*readable)(uintptr_t, size_t, void*), void* context);
+#endif
+
 } // namespace Gr2Port::FrameGraphDraws

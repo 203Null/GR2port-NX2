@@ -3,8 +3,10 @@
 
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <ctime>
 #include <filesystem>
+#include <mutex>
 #include <string>
 #include <system_error>
 #include <thread>
@@ -22,6 +24,7 @@
 #include "graphics/gr2port/screenshot.h"
 #include "graphics/gr2port/settings.h"
 #include "graphics/gr2port/ui.h"
+#include "graphics/gr2port/upscaler.h"
 #include "imgui/notifications_layer.h"
 
 namespace Gr2Port::Screenshot {
@@ -69,6 +72,69 @@ u32 g_slot = NoSlot;
 vk::Extent2D g_extent;
 u64 g_taken = 0;
 
+// Dev Wi-Fi lossless screenshot readback state (idle zero-copy / zero-lock fast path).
+std::atomic<bool> g_has_frame{false};
+std::atomic<bool> g_dev_pending{false};
+std::atomic<u32> g_dev_slot{NoSlot};
+Buffer g_dev_buffer;
+
+struct DevState {
+    std::mutex mutex;
+    std::condition_variable cv;
+    bool in_flight = false;
+    bool pending_gpu = false;
+    bool waiting_collect = false;
+    bool completed = false;
+    bool abandoned = false;
+    std::string error_code;
+    std::string error_msg;
+    std::vector<u8> raw_pixels;
+    DevMetadata meta;
+    vk::Extent2D extent{};
+    u32 slot = NoSlot;
+};
+DevState g_dev;
+
+const char* QualityKey(Settings::UpscaleQuality q) {
+    switch (q) {
+    case Settings::UpscaleQuality::Native:
+        return "native";
+    case Settings::UpscaleQuality::Scale83:
+        return "83";
+    case Settings::UpscaleQuality::Scale75:
+        return "75";
+    case Settings::UpscaleQuality::Quality:
+        return "quality";
+    case Settings::UpscaleQuality::Balanced:
+        return "balanced";
+    case Settings::UpscaleQuality::Performance:
+        return "performance";
+    case Settings::UpscaleQuality::UltraPerformance:
+        return "ultra";
+    default:
+        return "unknown";
+    }
+}
+
+std::vector<u8> EncodeOpaquePng(std::vector<u8>& pixels, vk::Extent2D extent) {
+    for (size_t i = 0; i + 3 < pixels.size(); i += PixelBytes) {
+        pixels[i + 3] = 0xff;
+    }
+    std::vector<u8> png;
+    stbi_write_png_to_func(
+        [](void* context, void* data, int size) {
+            if (!data || size <= 0) {
+                return;
+            }
+            auto* out = static_cast<std::vector<u8>*>(context);
+            const auto* bytes = static_cast<const u8*>(data);
+            out->insert(out->end(), bytes, bytes + size);
+        },
+        &png, static_cast<int>(extent.width), static_cast<int>(extent.height), PixelBytes,
+        pixels.data(), static_cast<int>(extent.width * PixelBytes));
+    return png;
+}
+
 // The game's serial, the local time to the millisecond and the screenshot's number in this run.
 std::filesystem::path NextPath() {
     const auto now = std::chrono::system_clock::now();
@@ -115,11 +181,13 @@ void Save(std::vector<u8> pixels, vk::Extent2D extent, std::filesystem::path pat
         }
         LOG_INFO(Render_Vulkan, "GR2port: saved a screenshot of {}x{} to {}", extent.width,
                  extent.height, shown);
+#ifndef GR2_HORIZON_NATIVE
         if (Settings::Get().game.screenshot_popup) {
             shadNotifications::QueueNotification("Saved screenshot:\n" + shown, NoticeSeconds,
                                                  shadNotifications::position::BottomRight,
                                                  std::move(png));
         }
+#endif
     }).detach();
 }
 
@@ -152,12 +220,72 @@ void PlayShutter() {
     }
 }
 
-void Record(Memory& memory, vk::CommandBuffer cmd, const Scene::Header& header, u32 slot) {
+void Record(Memory& memory, vk::CommandBuffer cmd, const Scene::Header& header, u32 slot,
+            vk::Extent2D render_extent) {
+    const vk::Extent2D extent = Ui::TargetExtent(header.ui.picture);
+    const u64 bytes = u64{extent.width} * extent.height * PixelBytes;
+    if (extent.width > 0 && extent.height > 0) {
+        g_has_frame.store(true, std::memory_order_release);
+    }
+
+    if (g_dev_pending.exchange(false, std::memory_order_acq_rel)) {
+        std::lock_guard lock(g_dev.mutex);
+        if (g_dev.pending_gpu && !g_dev.abandoned) {
+            if (bytes == 0) {
+                g_dev.pending_gpu = false;
+                g_dev.error_code = "no_frame";
+                g_dev.error_msg = "picture target extent is empty";
+                g_dev.completed = true;
+                g_dev.cv.notify_all();
+            } else {
+                if (g_dev_buffer.size < bytes) {
+                    memory.Destroy(g_dev_buffer);
+                    g_dev_buffer = memory.CreateBuffer(
+                        bytes, vk::BufferUsageFlagBits::eTransferDst, Placement::Readback);
+                }
+                if (g_dev_buffer.mapped == nullptr) {
+                    g_dev.pending_gpu = false;
+                    g_dev.error_code = "readback_failed";
+                    g_dev.error_msg = "no memory to read back screenshot";
+                    g_dev.completed = true;
+                    g_dev.cv.notify_all();
+                } else {
+                    const vk::Extent2D ren =
+                        (render_extent.width > 0 && render_extent.height > 0) ? render_extent
+                                                                              : extent;
+                    const Settings::Graphics gfx = Settings::Get().graphics;
+                    const char* aa = Upscaler::IsTemporal() ? "temporal"
+                                                            : (gfx.antialiasing ? "taa" : "off");
+                    Ui::CopyTarget(cmd, header.ui.picture, g_dev_buffer.buffer);
+                    g_dev.pending_gpu = false;
+                    g_dev.waiting_collect = true;
+                    g_dev.slot = slot;
+                    g_dev.extent = extent;
+                    g_dev.meta = {
+                        .frame_id = header.frame,
+                        .render_width = ren.width,
+                        .render_height = ren.height,
+                        .output_width = extent.width,
+                        .output_height = extent.height,
+                        .active_upscaler = Upscaler::ActiveKey(),
+                        .requested_upscaler = Upscaler::RequestedKey(),
+                        .fallback_reason = Upscaler::FallbackReason(),
+                        .quality = QualityKey(gfx.upscale_quality),
+                        .antialiasing = aa,
+                        .sharpening = gfx.upscale_sharpening,
+                    };
+                    g_dev_slot.store(slot, std::memory_order_release);
+                }
+            }
+        } else if (g_dev.abandoned) {
+            g_dev.pending_gpu = false;
+            g_dev.in_flight = false;
+        }
+    }
+
     if (g_slot != NoSlot) {
         return;
     }
-    const vk::Extent2D extent = Ui::TargetExtent(header.ui.picture);
-    const u64 bytes = u64{extent.width} * extent.height * PixelBytes;
     if (bytes == 0 || !g_requested.exchange(false, std::memory_order_relaxed)) {
         return;
     }
@@ -177,6 +305,28 @@ void Record(Memory& memory, vk::CommandBuffer cmd, const Scene::Header& header, 
 }
 
 void Collect(u32 slot) {
+    if (g_dev_slot.load(std::memory_order_acquire) == slot) {
+        std::lock_guard lock(g_dev.mutex);
+        if (g_dev.waiting_collect && g_dev.slot == slot) {
+            g_dev.waiting_collect = false;
+            g_dev.slot = NoSlot;
+            g_dev_slot.store(NoSlot, std::memory_order_release);
+            if (g_dev.abandoned) {
+                g_dev.in_flight = false;
+            } else {
+                const u64 bytes = u64{g_dev.extent.width} * g_dev.extent.height * PixelBytes;
+                if (g_dev_buffer.mapped == nullptr || bytes == 0) {
+                    g_dev.error_code = "readback_failed";
+                    g_dev.error_msg = "mapped readback buffer unavailable";
+                } else {
+                    g_dev.raw_pixels.assign(g_dev_buffer.mapped, g_dev_buffer.mapped + bytes);
+                }
+                g_dev.completed = true;
+            }
+            g_dev.cv.notify_all();
+        }
+    }
+
     if (g_slot != slot) {
         return;
     }
@@ -189,6 +339,66 @@ void Collect(u32 slot) {
 void DeviceGone() {
     g_buffer = {};
     g_slot = NoSlot;
+}
+
+DevCaptureResult CaptureSilent(u32 timeout_ms) {
+    DevCaptureResult out{};
+    if (!g_has_frame.load(std::memory_order_acquire)) {
+        out.error_code = "no_frame";
+        out.error_msg = "renderer has not produced a frame yet";
+        return out;
+    }
+    std::vector<u8> pixels;
+    vk::Extent2D extent{};
+    {
+        std::unique_lock lock(g_dev.mutex);
+        if (g_dev.in_flight) {
+            out.error_code = "busy";
+            out.error_msg = "another screenshot capture is already in progress";
+            return out;
+        }
+        g_dev.in_flight = true;
+        g_dev.pending_gpu = true;
+        g_dev.waiting_collect = false;
+        g_dev.completed = false;
+        g_dev.abandoned = false;
+        g_dev.error_code.clear();
+        g_dev.error_msg.clear();
+        g_dev.raw_pixels.clear();
+        g_dev.meta = {};
+        g_dev.extent = vk::Extent2D{};
+        g_dev.slot = NoSlot;
+        g_dev_pending.store(true, std::memory_order_release);
+
+        const auto limit = std::chrono::milliseconds(timeout_ms > 0 ? timeout_ms : 5000u);
+        if (!g_dev.cv.wait_for(lock, limit, [] { return g_dev.completed; })) {
+            g_dev_pending.store(false, std::memory_order_release);
+            if (!g_dev.waiting_collect) {
+                g_dev.pending_gpu = false;
+                g_dev.in_flight = false;
+            } else {
+                g_dev.abandoned = true;
+            }
+            out.error_code = "timeout";
+            out.error_msg = "timed out waiting for frame readback";
+            return out;
+        }
+        pixels = std::move(g_dev.raw_pixels);
+        out.meta = std::move(g_dev.meta);
+        extent = g_dev.extent;
+        out.error_code = std::move(g_dev.error_code);
+        out.error_msg = std::move(g_dev.error_msg);
+        g_dev.in_flight = false;
+    }
+    if (!out.error_code.empty()) {
+        return out;
+    }
+    out.png_bytes = EncodeOpaquePng(pixels, extent);
+    if (out.png_bytes.empty()) {
+        out.error_code = "readback_failed";
+        out.error_msg = "PNG encoding produced no bytes";
+    }
+    return out;
 }
 
 } // namespace Gr2Port::Screenshot

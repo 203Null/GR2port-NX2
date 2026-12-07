@@ -133,6 +133,9 @@ fs::path GetExecutableFile() {
 }
 
 fs::path GetExecutableDirectory() {
+#ifdef GR2_HORIZON_NATIVE
+    return "sdmc:/switch/gr2port";
+#else
 #ifdef __APPLE__
     if (const auto bundle = GetBundleDirectory()) {
         return bundle->extension() == ".app" ? bundle->parent_path() : *bundle;
@@ -162,6 +165,7 @@ fs::path GetExecutableDirectory() {
     }
 #endif
     return file.parent_path();
+#endif
 #endif
 }
 
@@ -286,7 +290,7 @@ static bool UseGlobalFolder(const fs::path& portable, const fs::path& global) {
     return now_global;
 }
 
-static auto UserPaths = [] {
+static auto CreateUserPaths() {
 #ifdef _WIN32
     // The run that restarted the executable holds the user folder until it ends.
     if (const char* const process = std::getenv(RESTART_PROCESS)) {
@@ -301,14 +305,23 @@ static auto UserPaths = [] {
     // GR2port keeps every file of its own in one user folder, made if missing: userdata beside
     // the executable or, in the global mode, GR2port in the account's application data.
     const fs::path portable = GetExecutableDirectory() / PORTABLE_DIR;
+#ifdef GR2_HORIZON_NATIVE
+    const auto& user_dir = portable;
+#else
     const fs::path global = GetGlobalUserFolder();
     g_global_user_folder = UseGlobalFolder(portable, global);
     const auto user_dir = g_global_user_folder ? global : portable;
+#endif
 
     std::unordered_map<PathType, fs::path> paths;
 
     const auto create_path = [&](PathType shad_path, const fs::path& new_path) {
+#ifdef GR2_HORIZON_NATIVE
+        std::error_code error;
+        std::filesystem::create_directory(new_path, error);
+#else
         std::filesystem::create_directory(new_path);
+#endif
         paths.insert_or_assign(shad_path, new_path);
     };
 
@@ -321,7 +334,18 @@ static auto UserPaths = [] {
     create_path(PathType::SaveDataDir, user_dir / SAVEDATA_DIR);
 
     return paths;
-}();
+}
+
+#ifndef GR2_HORIZON_NATIVE
+static auto UserPaths = CreateUserPaths();
+#endif
+
+static auto& GetUserPaths() {
+#ifdef GR2_HORIZON_NATIVE
+    static auto UserPaths = CreateUserPaths();
+#endif
+    return UserPaths;
+}
 
 UserFolderMode GetUserFolderMode() {
     return g_global_user_folder ? UserFolderMode::Global : UserFolderMode::Portable;
@@ -406,7 +430,7 @@ std::string PathToUTF8String(const std::filesystem::path& path) {
 }
 
 const fs::path& GetUserPath(PathType shad_path) {
-    return UserPaths.at(shad_path);
+    return GetUserPaths().at(shad_path);
 }
 
 std::string GetUserPathString(PathType shad_path) {
@@ -420,7 +444,7 @@ void SetUserPath(PathType shad_path, const fs::path& new_path) {
         return;
     }
 
-    UserPaths.insert_or_assign(shad_path, new_path);
+    GetUserPaths().insert_or_assign(shad_path, new_path);
 }
 
 std::optional<fs::path> FindGameByID(const fs::path& dir, const std::string& game_id,

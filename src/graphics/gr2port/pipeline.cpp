@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <initializer_list>
 #include <mutex>
+#include <new>
 #include <optional>
 #include <shared_mutex>
 #include <span>
@@ -113,6 +114,9 @@ struct Stage {
 constexpr size_t MaxStages = 5;
 using Stages = std::array<Stage, MaxStages>;
 thread_local Stages t_building{};
+#ifdef GR2_HORIZON_NATIVE
+thread_local bool t_trace_particle_pipeline;
+#endif
 
 // The pipelines in the making on every thread, each with the time its build began, and the
 // number made so far, for the report of a build that does not return.
@@ -219,6 +223,10 @@ Pipeline CreateGraphicsPipeline(const Device& d, const GraphicsPipelineInfo& inf
                             {"tessellation evaluation", info.tessellation_evaluation},
                             {"geometry", info.geometry},
                             {"fragment", info.fragment}};
+#ifdef GR2_HORIZON_NATIVE
+    if (t_trace_particle_pipeline)
+        LOG_INFO(Render_Vulkan, "Horizon particle shader stages: {}", PipelineBeingBuilt());
+#endif
     const auto& dl = d.dispatch;
     Pipeline result;
     const vk::PushConstantRange push{
@@ -413,6 +421,10 @@ Pipeline CreateComputePipeline(const Device& d, std::span<const u32> code, u32 p
                                std::span<const vk::DescriptorSetLayout> set_layouts,
                                const vk::SpecializationInfo* specialization) {
     const Building building{{"compute", code}};
+#ifdef GR2_HORIZON_NATIVE
+    if (t_trace_particle_pipeline)
+        LOG_INFO(Render_Vulkan, "Horizon particle shader stages: {}", PipelineBeingBuilt());
+#endif
     const auto& dl = d.dispatch;
     Pipeline result;
     const vk::PushConstantRange push{
@@ -425,8 +437,23 @@ Pipeline CreateComputePipeline(const Device& d, std::span<const u32> code, u32 p
         .pushConstantRangeCount = push_constant_bytes != 0 ? 1u : 0u,
         .pPushConstantRanges = &push,
     };
-    result.layout = d.device.createPipelineLayout(layout_info, nullptr, dl).value;
+    const auto [layout_status, layout] = d.device.createPipelineLayout(layout_info, nullptr, dl);
+    if (layout_status != vk::Result::eSuccess) {
+        LOG_ERROR(Render_Vulkan, "GR2port: no compute pipeline layout: {}", vk::to_string(layout_status));
+        return result;
+    }
+    result.layout = layout;
+#ifdef GR2_HORIZON_NATIVE
+    if (t_trace_particle_pipeline)
+        LOG_INFO(Render_Vulkan, "Horizon compute layout ready ({} push bytes, {} sets)",
+                 push_constant_bytes, set_layouts.size());
+#endif
     const vk::ShaderModule module = CreateModule(d, code);
+    if (!module) {
+        LOG_ERROR(Render_Vulkan, "GR2port: no compute shader module");
+        DestroyPipeline(d, result);
+        return result;
+    }
     const vk::ComputePipelineCreateInfo info{
         .stage =
             {
@@ -438,6 +465,10 @@ Pipeline CreateComputePipeline(const Device& d, std::span<const u32> code, u32 p
         .layout = result.layout,
     };
     std::shared_lock use{g_cache_use};
+#ifdef GR2_HORIZON_NATIVE
+    if (t_trace_particle_pipeline)
+        LOG_INFO(Render_Vulkan, "Horizon compute module ready; calling vkCreateComputePipelines");
+#endif
     const auto [pipeline_result, pipeline] =
         d.device.createComputePipeline(d.pipeline_cache, info, nullptr, dl);
     use.unlock();
@@ -445,6 +476,7 @@ Pipeline CreateComputePipeline(const Device& d, std::span<const u32> code, u32 p
     if (pipeline_result != vk::Result::eSuccess) {
         LOG_ERROR(Render_Vulkan, "GR2port: no compute pipeline: {}",
                   vk::to_string(pipeline_result));
+        DestroyPipeline(d, result);
         return result;
     }
     result.pipeline = pipeline;
@@ -485,7 +517,19 @@ void PipelineBatch::Add(Pipeline& pipeline, std::span<const u32> code, u32 push_
     pipelines.push_back(&pipeline);
 }
 
-bool PipelineBatch::Build() {
+bool PipelineBatch::Build([[maybe_unused]] std::source_location where) {
+#ifdef GR2_HORIZON_NATIVE
+    const auto name = std::filesystem::path{where.file_name()}.filename().string();
+    LOG_INFO(Render_Vulkan, "Horizon starting {}:{} shader batch ({} pipelines)",
+             name, where.line(), builds.size());
+    t_trace_particle_pipeline = name == "particles.cpp";
+    for (size_t i = 0; i < builds.size(); ++i) {
+        if (t_trace_particle_pipeline)
+            LOG_INFO(Render_Vulkan, "Horizon compiling particle pipeline {}/{}", i + 1, builds.size());
+        builds[i]();
+    }
+    t_trace_particle_pipeline = false;
+#else
     // Each thread takes the next pipeline nobody has taken; the caller's thread is one of them.
     std::atomic<size_t> next{0};
     const auto take = [this, &next] {
@@ -507,6 +551,7 @@ bool PipelineBatch::Build() {
         }
         take();
     }
+#endif
     const bool made = std::ranges::all_of(
         pipelines, [](const Pipeline* pipeline) { return !!pipeline->pipeline; });
     builds.clear();
@@ -589,10 +634,16 @@ void LoadPipelineCache(Device& d, u64 setup) {
 
 void StartPipelineBuild(void (*build)()) {
     PipelineBuildStarted();
+#ifdef GR2_HORIZON_NATIVE
+    // Keep NVK initialization and pipeline creation on the configured render stack.
+    build();
+    PipelineBuildDone();
+#else
     std::thread{[build] {
         build();
         PipelineBuildDone();
     }}.detach();
+#endif
 }
 
 void PipelineBuildStarted() {
@@ -650,35 +701,43 @@ void SavePipelineCache(const Device& d) {
     size_t size = 0;
     if (d.device.getPipelineCacheData(d.pipeline_cache, &size, nullptr, d.dispatch) !=
             vk::Result::eSuccess ||
-        size == g_file_size) {
+        size == 0 || size == g_file_size || size > 64u * 1024u * 1024u) {
         return;
     }
-    const auto start = std::chrono::steady_clock::now();
-    const auto [result, data] = d.device.getPipelineCacheData(d.pipeline_cache, d.dispatch);
-    use.unlock();
-    if (result != vk::Result::eSuccess || data.empty()) {
-        return;
-    }
-    // Written beside the last file and renamed over it, so that a run ending mid-write keeps it.
-    const std::filesystem::path& path = g_cache_path;
-    std::filesystem::path written = path;
-    written += ".new";
-    std::error_code error;
-    std::filesystem::create_directories(path.parent_path(), error);
-    {
-        const Common::FS::IOFile file{written, Common::FS::FileAccessMode::Create};
-        if (!file.IsOpen() || file.WriteRaw<u8>(data.data(), data.size()) != data.size()) {
+    try {
+        const auto start = std::chrono::steady_clock::now();
+        const auto [result, data] = d.device.getPipelineCacheData(d.pipeline_cache, d.dispatch);
+        use.unlock();
+        if (result != vk::Result::eSuccess || data.empty()) {
             return;
         }
+        // Written beside the last file and renamed over it, so that a run ending mid-write keeps it.
+        const std::filesystem::path& path = g_cache_path;
+        std::filesystem::path written = path;
+        written += ".new";
+        std::error_code error;
+        std::filesystem::create_directories(path.parent_path(), error);
+        {
+            const Common::FS::IOFile file{written, Common::FS::FileAccessMode::Create};
+            if (!file.IsOpen() || file.WriteRaw<u8>(data.data(), data.size()) != data.size()) {
+                return;
+            }
+        }
+        std::filesystem::rename(written, path, error);
+        if (!error) {
+            g_file_size = data.size();
+        }
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - start);
+        LOG_INFO(Render_Vulkan, "GR2port: pipeline cache of {} bytes saved in {} ms{}", data.size(),
+                 ms.count(), error ? ": " + error.message() : "");
+    } catch (const std::bad_alloc&) {
+        if (use.owns_lock()) {
+            use.unlock();
+        }
+        LOG_WARNING(Render_Vulkan,
+                    "GR2port: skipped saving pipeline cache of {} bytes (out of memory)", size);
     }
-    std::filesystem::rename(written, path, error);
-    if (!error) {
-        g_file_size = data.size();
-    }
-    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now() - start);
-    LOG_INFO(Render_Vulkan, "GR2port: pipeline cache of {} bytes saved in {} ms{}", data.size(),
-             ms.count(), error ? ": " + error.message() : "");
 }
 
 } // namespace Gr2Port

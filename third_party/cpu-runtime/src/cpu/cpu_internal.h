@@ -147,8 +147,20 @@ void guest_cpu_call_host_at_rip(GuestCpu *cpu);
 GuestBlock *guest_cpu_block_uncached(uint64_t rip); /* decode.c: the caller frees it */
 /* JIT (jit_arm64.c, arm64 hosts): runs like guest_cpu_run; 0 when unavailable (GUEST_JIT=0). */
 int guest_cpu_jit_run(GuestCpu *cpu, uint64_t stop);
-/* The guest TSC as virtual counter * num / den (arm64; interp.c). */
+/* The guest TSC as the platform counter scaled by num / den (arm64; interp.c). */
 void guest_cpu_tsc_scale(uint64_t *num, uint64_t *den);
+#if defined(__aarch64__)
+static inline uint64_t guest_cpu_arch_counter(void) {
+    uint64_t ticks;
+#ifdef __SWITCH__
+    /* Horizon uses the physical counter exposed by armGetSystemTick(). */
+    __asm__ volatile("mrs %0, cntpct_el0" : "=r"(ticks));
+#else
+    __asm__ volatile("mrs %0, cntvct_el0" : "=r"(ticks));
+#endif
+    return ticks;
+}
+#endif
 /* Whether the JIT translates the instruction itself (not through the interpreter). */
 int guest_cpu_jit_translates(const GuestInsn *in, uint64_t rip);
 /* Vector and x87 instructions (interp_vec.c, interp_x87.c); return 0 when not theirs. */
@@ -171,46 +183,75 @@ void guest_cpu_write(GuestCpu *cpu, const GuestInsn *in, const GuestOp *op, uint
 #define guest_fence_load() ((void)0)
 #define guest_fence_store() ((void)0)
 #endif
-static inline uint64_t guest_load(uint64_t address, int size) {
 #if defined(__aarch64__)
-    if (!(address & (uint64_t)(size - 1))) {
-        switch (size) {
-        case 1: return __atomic_load_n((const uint8_t *)address, __ATOMIC_ACQUIRE);
-        case 2: return __atomic_load_n((const uint16_t *)address, __ATOMIC_ACQUIRE);
-        case 4: return __atomic_load_n((const uint32_t *)address, __ATOMIC_ACQUIRE);
-        default: return __atomic_load_n((const uint64_t *)address, __ATOMIC_ACQUIRE);
-        }
-    }
+static __attribute__((noinline, cold)) uint64_t guest_load_unaligned(uint64_t address, int size) {
     uint64_t v = 0;
-    memcpy(&v, (const void *)address, (size_t)size);
+    memcpy(&v, (const void *)(uintptr_t)address, (size_t)size);
     guest_fence_load();
     return v;
+}
+static __attribute__((noinline, cold)) void guest_store_unaligned(uint64_t address, int size, uint64_t value) {
+    guest_fence_store();
+    memcpy((void *)(uintptr_t)address, &value, (size_t)size);
+}
 #endif
+__attribute__((always_inline)) static inline uint64_t guest_load(uint64_t address, int size) {
+#if defined(__aarch64__) && defined(__SWITCH__)
+    switch (size) {
+    case 1: return __atomic_load_n((const uint8_t *)(uintptr_t)address, __ATOMIC_RELAXED);
+    case 2: return __atomic_load_n((const uint16_t *)(uintptr_t)address, __ATOMIC_RELAXED);
+    case 4: return __atomic_load_n((const uint32_t *)(uintptr_t)address, __ATOMIC_RELAXED);
+    default: return __atomic_load_n((const uint64_t *)(uintptr_t)address, __ATOMIC_RELAXED);
+    }
+#elif defined(__aarch64__)
+    if (size == 1)
+        return __atomic_load_n((const uint8_t *)(uintptr_t)address, __ATOMIC_ACQUIRE);
+    if (__builtin_expect(!(address & (uint64_t)(size - 1)), 1)) {
+        switch (size) {
+        case 2: return __atomic_load_n((const uint16_t *)(uintptr_t)address, __ATOMIC_ACQUIRE);
+        case 4: return __atomic_load_n((const uint32_t *)(uintptr_t)address, __ATOMIC_ACQUIRE);
+        default: return __atomic_load_n((const uint64_t *)(uintptr_t)address, __ATOMIC_ACQUIRE);
+        }
+    }
+    return guest_load_unaligned(address, size);
+#else
     switch (size) {
     case 1: return *(const uint8_t *)address;
     case 2: { uint16_t v; memcpy(&v, (const void *)address, 2); return v; }
     case 4: { uint32_t v; memcpy(&v, (const void *)address, 4); return v; }
     default: { uint64_t v; memcpy(&v, (const void *)address, 8); return v; }
     }
+#endif
 }
-static inline void guest_store(uint64_t address, int size, uint64_t value) {
-#if defined(__aarch64__)
-    if (!(address & (uint64_t)(size - 1))) {
+__attribute__((always_inline)) static inline void guest_store(uint64_t address, int size, uint64_t value) {
+#if defined(__aarch64__) && defined(__SWITCH__)
+    switch (size) {
+    case 1: __atomic_store_n((uint8_t *)(uintptr_t)address, (uint8_t)value, __ATOMIC_RELAXED); return;
+    case 2: __atomic_store_n((uint16_t *)(uintptr_t)address, (uint16_t)value, __ATOMIC_RELAXED); return;
+    case 4: __atomic_store_n((uint32_t *)(uintptr_t)address, (uint32_t)value, __ATOMIC_RELAXED); return;
+    default: __atomic_store_n((uint64_t *)(uintptr_t)address, value, __ATOMIC_RELAXED); return;
+    }
+#elif defined(__aarch64__)
+    if (size == 1) {
+        __atomic_store_n((uint8_t *)(uintptr_t)address, (uint8_t)value, __ATOMIC_RELEASE);
+        return;
+    }
+    if (__builtin_expect(!(address & (uint64_t)(size - 1)), 1)) {
         switch (size) {
-        case 1: __atomic_store_n((uint8_t *)address, (uint8_t)value, __ATOMIC_RELEASE); return;
-        case 2: __atomic_store_n((uint16_t *)address, (uint16_t)value, __ATOMIC_RELEASE); return;
-        case 4: __atomic_store_n((uint32_t *)address, (uint32_t)value, __ATOMIC_RELEASE); return;
-        default: __atomic_store_n((uint64_t *)address, value, __ATOMIC_RELEASE); return;
+        case 2: __atomic_store_n((uint16_t *)(uintptr_t)address, (uint16_t)value, __ATOMIC_RELEASE); return;
+        case 4: __atomic_store_n((uint32_t *)(uintptr_t)address, (uint32_t)value, __ATOMIC_RELEASE); return;
+        default: __atomic_store_n((uint64_t *)(uintptr_t)address, value, __ATOMIC_RELEASE); return;
         }
     }
-    guest_fence_store();
-#endif
+    guest_store_unaligned(address, size, value);
+#else
     switch (size) {
     case 1: *(uint8_t *)address = (uint8_t)value; break;
     case 2: { uint16_t v = (uint16_t)value; memcpy((void *)address, &v, 2); break; }
     case 4: { uint32_t v = (uint32_t)value; memcpy((void *)address, &v, 4); break; }
     default: memcpy((void *)address, &value, 8); break;
     }
+#endif
 }
 static inline uint64_t guest_mask(int size) {
     return size >= 8 ? ~UINT64_C(0) : (UINT64_C(1) << (size * 8)) - 1;
