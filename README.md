@@ -60,7 +60,7 @@ Screenshot © Sony Interactive Entertainment LLC. Not covered by this project's 
 
 # **System Requirements**
 Generally, a GPU with **Vulkan 1.3** support is required. 
-For NVIDIA GPUs, a GPU architecture equivalent to or newer than Maxwell is required. For AMD GPUs, a GPU architecture equivalent to or newer than Polaris is required. For Intel GPUs, a GPU as new as Intel UHD Graphics is required (2017+). 
+For NVIDIA GPUs, a GPU architecture equivalent to or newer than Maxwell is required. For AMD GPUs, a GPU architecture equivalent to or newer than Polaris is required. For Intel GPUs, a GPU as new as Intel UHD Graphics is required on Windows(2017+). 
 
 <b>
   
