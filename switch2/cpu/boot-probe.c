@@ -183,9 +183,25 @@ static void publish_live(const char *line, size_t length) {
 }
 #endif
 
+extern void gr2_horizon_log_write(FILE *fallback, const char *data, size_t bytes) __attribute__((weak));
+static pthread_mutex_t report_lock = PTHREAD_MUTEX_INITIALIZER;
+
 static bool logging_enabled_flag(void) {
     extern bool gr2_logging_enabled(void) __attribute__((weak));
     return !gr2_logging_enabled || gr2_logging_enabled();
+}
+
+static void write_report_bytes(const char *data, size_t len) {
+    if (!data || !len || !logging_enabled_flag() || !report)
+        return;
+    if (gr2_horizon_log_write) {
+        gr2_horizon_log_write(report, data, len);
+        return;
+    }
+    pthread_mutex_lock(&report_lock);
+    fwrite(data, 1, len, report);
+    fflush(report);
+    pthread_mutex_unlock(&report_lock);
 }
 
 static void log_line(const char *format, ...) {
@@ -196,22 +212,20 @@ static void log_line(const char *format, ...) {
     va_end(args);
     if (written <= 0)
         return;
-    if (logging_enabled_flag() && report) {
-        fputs(line, report);
-        fflush(report);
-    }
+    const size_t len = (size_t)written < sizeof(line) ? (size_t)written : sizeof(line) - 1;
+    write_report_bytes(line, len);
 #ifdef __SWITCH__
-    publish_live(line, strlen(line));
+    publish_live(line, len);
 #endif
 }
 
 static void guest_stdio_line(const char *line) {
-    if (logging_enabled_flag() && report) {
-        fputs(line, report);
-        fflush(report);
-    }
+    if (!line)
+        return;
+    const size_t len = strlen(line);
+    write_report_bytes(line, len);
 #ifdef __SWITCH__
-    publish_live(line, strlen(line));
+    publish_live(line, len);
 #endif
 }
 

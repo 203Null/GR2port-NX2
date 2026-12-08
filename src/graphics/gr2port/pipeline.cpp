@@ -724,6 +724,14 @@ void SavePipelineCache(const Device& d) {
             }
         }
         std::filesystem::rename(written, path, error);
+#ifdef GR2_HORIZON_NATIVE
+        if (error) {
+            std::error_code rm_err;
+            std::filesystem::remove(path, rm_err);
+            error.clear();
+            std::filesystem::rename(written, path, error);
+        }
+#endif
         if (!error) {
             g_file_size = data.size();
         }

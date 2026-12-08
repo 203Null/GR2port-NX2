@@ -59,6 +59,18 @@ extern "C" void gr2_horizon_set_log(FILE* stream) {
     log_stream = stream;
 }
 
+extern "C" void gr2_horizon_log_write(FILE* fallback, const char* data, size_t bytes) {
+    if (!data || bytes == 0) {
+        return;
+    }
+    const std::scoped_lock lock(log_mutex);
+    FILE* const sink = log_stream ? log_stream : (fallback ? fallback : stderr);
+    if (sink) {
+        std::fwrite(data, 1, bytes, sink);
+        std::fflush(sink);
+    }
+}
+
 extern "C" void gr2_horizon_set_log_observer(Gr2HorizonLogObserver observer) {
     const std::scoped_lock lock(log_mutex);
     log_observer = observer;
@@ -79,23 +91,29 @@ void Flush() {
 
 void VLog(Class log_class, Level level, const char* file, int line, const char* function,
           fmt::string_view format, fmt::format_args args) {
-    if (!gr2_logging_enabled() && level < Level::Error) {
+    const bool write_file = gr2_logging_enabled();
+    if (!write_file && level < Level::Error) {
         return;
     }
     constexpr std::array Labels{"TRACE", "DEBUG", "INFO", "WARN", "ERROR", "CRITICAL", "OFF"};
+    const char* const label = Labels[static_cast<unsigned>(level)];
+    const std::string body = fmt::vformat(format, args);
+    std::string full_line;
+    if (write_file) {
+        full_line = fmt::format("[{} {}] {}:{} {}: {}\n", label,
+                                static_cast<unsigned>(log_class), file, line, function, body);
+    }
     const std::scoped_lock lock(log_mutex);
-    if (gr2_logging_enabled()) {
+    if (write_file) {
         FILE* const sink = log_stream ? log_stream : stderr;
-        std::fprintf(sink, "[%s %u] %s:%d %s: ", Labels[static_cast<unsigned>(level)],
-                     static_cast<unsigned>(log_class), file, line, function);
-        fmt::vprint(sink, format, args);
-        std::fputc('\n', sink);
-        if (level >= Level::Warning) std::fflush(sink);
+        if (sink) {
+            std::fwrite(full_line.data(), 1, full_line.size(), sink);
+            std::fflush(sink);
+        }
     }
     if (log_observer) {
-        const std::string line = fmt::format("[{}] {}: {}\n", Labels[static_cast<unsigned>(level)],
-                                             function, fmt::vformat(format, args));
-        log_observer(line.data(), line.size());
+        const std::string obs_line = fmt::format("[{}] {}: {}\n", label, function, body);
+        log_observer(obs_line.data(), obs_line.size());
     }
 }
 

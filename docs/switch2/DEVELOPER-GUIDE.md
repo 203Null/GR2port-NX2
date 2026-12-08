@@ -15,7 +15,7 @@ export DEVKITA64=$DEVKITPRO/devkitA64
 export SWITCH_ZYDIS=/path/to/zydis-aarch64-build
 export GR2_NATIVE_HOST=/path/to/host-renderer-deps-root
 export GR2_NATIVE_BIN=/path/to/host-shader-build-root
-export GR2_GRR_AUDIO_ROOT=/path/to/grr-audio-root   # optional
+export GR2_GRR_AUDIO_ROOT=/path/to/grr-audio-root   # required for playable builds (Audio3d/AudioOut/NGS2/ATRAC9)
 ```
 
 ### Compiling Shaders
@@ -42,6 +42,7 @@ Outputs staged artifacts under `work/release-staging/`:
 `package-switch2-release.sh` automatically verifies:
 1. `aarch64-none-elf-readelf -S work/nro-release/gr2.elf` contains zero `.debug_*` sections.
 2. `strings work/release-staging/GR2port-Switch2-Release.nro` contains no local user/repo host paths.
+3. Both Release and Dev NROs include the `GR2_HAVE_GRR_AUDIO` audio runtime (`Horizon audio`, not the stub-only fallback).
 
 ## Dev Wi-Fi Debug & Lossless Screenshot Client
 

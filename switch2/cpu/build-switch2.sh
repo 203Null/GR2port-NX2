@@ -123,10 +123,14 @@ audio_sources=()
 audio_flags=()
 if [[ -n ${GR2_GRR_AUDIO_ROOT:-} ]]; then
     grr_audio=$(realpath "$GR2_GRR_AUDIO_ROOT")
-    prefix_map_flags+=("-ffile-prefix-map=$grr_audio=grr-audio" "-fdebug-prefix-map=$grr_audio=grr-audio")
-    flags+=("-ffile-prefix-map=$grr_audio=grr-audio" "-fdebug-prefix-map=$grr_audio=grr-audio")
     grr_runtime="$grr_audio/PS4Recomp/pkg/runtime"
     audio3d="$grr_runtime/modules/libSceAudio3d"
+    if [[ ! -d "$audio3d" ]]; then
+        echo "FAIL: GR2_GRR_AUDIO_ROOT=$grr_audio is missing $audio3d" >&2
+        exit 1
+    fi
+    prefix_map_flags+=("-ffile-prefix-map=$grr_audio=grr-audio" "-fdebug-prefix-map=$grr_audio=grr-audio")
+    flags+=("-ffile-prefix-map=$grr_audio=grr-audio" "-fdebug-prefix-map=$grr_audio=grr-audio")
     audioout="$grr_runtime/modules/libSceAudioOut"
     ngs2="$grr_runtime/modules/libSceNgs2"
     atrac9="$grr_audio/PS4Recomp/3rdparty/libatrac9/C/src"
@@ -139,6 +143,8 @@ if [[ -n ${GR2_GRR_AUDIO_ROOT:-} ]]; then
                    "$audio3d/ps4_audio3d_mix.c" "$audioout/ps4_audioout.c"
                    "$audioout/ps4_audioout_mastering.c" "$grr_horizon/audioout-switch.c"
                    "$grr_horizon/atrac9-reset.c" "$atrac9/"*.c)
+else
+    echo "WARNING: GR2_GRR_AUDIO_ROOT is not set — building WITHOUT Audio3d/AudioOut/NGS2 runtime; the resulting NRO will fail during game audio init!" >&2
 fi
 objects=()
 compile() {

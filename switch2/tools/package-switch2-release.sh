@@ -11,6 +11,13 @@ game=${GR2_GAME_DIR:-$work/game}
 : "${DEVKITPRO:?Set DEVKITPRO to the Switch 2 SDK directory}"
 : "${DEVKITA64:?Set DEVKITA64 to the Switch 2 devkitA64 directory}"
 : "${SWITCH_ZYDIS:?Set SWITCH_ZYDIS to the AArch64 Zydis build directory}"
+if [[ ${GR2_ALLOW_NO_AUDIO:-0} != 1 ]]; then
+    : "${GR2_GRR_AUDIO_ROOT:?Set GR2_GRR_AUDIO_ROOT to the GRR audio runtime root (required for playable Switch 2 NROs; set GR2_ALLOW_NO_AUDIO=1 only for headless probe builds)}"
+    if [[ ! -d "$GR2_GRR_AUDIO_ROOT/PS4Recomp/pkg/runtime/modules/libSceAudio3d" ]]; then
+        echo "FAIL: GR2_GRR_AUDIO_ROOT=$GR2_GRR_AUDIO_ROOT is missing PS4Recomp/pkg/runtime/modules/libSceAudio3d" >&2
+        exit 1
+    fi
+fi
 
 git_sha=$(git -C "$repo" rev-parse --short=8 HEAD 2>/dev/null || echo "local")
 build_id=${GR2_BUILD_ID:-$git_sha}
@@ -96,6 +103,25 @@ if [[ -n "$leak_hits" ]]; then
 fi
 echo "Verified Release NRO strings: 0 local host path leaks"
 
+if [[ ${GR2_ALLOW_NO_AUDIO:-0} != 1 ]]; then
+    echo "==> Verifying Release and Dev NROs include GR2_HAVE_GRR_AUDIO audio runtime"
+    python3 - "$rel_nro" "$dev_nro" <<'PY'
+import sys
+from pathlib import Path
+
+for nro in sys.argv[1:]:
+    data = Path(nro).read_bytes()
+    has_grr = b"Horizon audio %s" in data
+    has_stub = b"Original Audio3d initialized" in data
+    if not has_grr or has_stub:
+        raise SystemExit(
+            f"FAIL: {nro} is missing GR2_HAVE_GRR_AUDIO runtime "
+            f"(has_grr={has_grr}, has_stub_fallback={has_stub})"
+        )
+    print(f"Verified audio runtime in {nro}")
+PY
+fi
+
 echo "==> Staging artifacts into $stage"
 rm -rf "$stage"
 mkdir -p "$stage/tools" "$stage/docs"
@@ -116,6 +142,7 @@ cp -f "$repo/docs/switch2/DEVELOPER-GUIDE.md" "$stage/docs/DEVELOPER-GUIDE.md"
 python3 - "$stage" "$build_id" "$git_sha" <<'PY'
 import hashlib
 import json
+import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -147,6 +174,7 @@ manifest = {
     "checks": {
         "release_elf_debug_stripped": True,
         "release_nro_no_host_path_leaks": True,
+        "release_nro_has_audio_runtime": os.environ.get("GR2_ALLOW_NO_AUDIO", "0") != "1",
     },
     "artifacts": artifacts,
 }
